@@ -196,6 +196,15 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
   }
+  if (!is.null(seed) && (length(seed) != 1L || !is.numeric(seed) || !is.finite(seed))) {
+    stop("`seed` must be NULL or a single finite number.", call. = FALSE)
+  }
+  for (nm in c("robust_nles", "collapse_both")) {
+    x <- get(nm)
+    if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+      stop(sprintf("`%s` must be TRUE or FALSE.", nm), call. = FALSE)
+    }
+  }
 
   v <- validate_inputs(ranked_genes, rank_stat, weight, p_adjust_method)
   sets <- coerce_gene_sets(gene_sets)
