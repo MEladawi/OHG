@@ -97,13 +97,14 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
 
 # Besag-Clifford (1991) sequential Monte-Carlo p-value for ONE pathway, read off a
 # stream of null log-statistics. `obs` is the observed log-statistic; an exceedance
-# is a draw at least as enriched (`log_stat_b <= obs`). If the h-th exceedance is
+# is a draw at least as enriched (`log_stat_b <= obs`, up to the .log_le tie
+# tolerance). If the h-th exceedance is
 # reached at draw L, p_hat = h / L (resolved); otherwise the stream is capped and
 # p_hat = (c + 1) / (b_max + 1), a conservative bound flagged resolution_limited.
 # Do NOT replace this with (1 + c)/(1 + B_used) under adaptive stopping -- that
 # estimator is only valid for a fixed, pre-chosen B. Internal kernel helper.
 .bc_finalize <- function(log_stat_b, obs, h, b_max) {
-  cs <- cumsum(log_stat_b <= obs)
+  cs <- cumsum(.log_le(log_stat_b, obs))
   c_final <- cs[length(cs)]
   if (c_final >= h) {
     list(
@@ -141,7 +142,7 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
   delta_c <- integer(length(obs_log_stats))
   L_hit <- rep(NA_integer_, length(obs_log_stats))
   for (i in seq_along(obs_log_stats)) {
-    hits <- lsb <= obs_log_stats[i]
+    hits <- .log_le(lsb, obs_log_stats[i])
     delta_c[i] <- sum(hits)
     w <- which(c_prev[i] + cumsum(hits) >= target_hits)[1L]
     if (!is.na(w)) L_hit[i] <- as.integer(b_used_prev + w)

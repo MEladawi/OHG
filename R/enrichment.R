@@ -320,7 +320,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           fixed_cache, list(list(boundaries = ctx$boundaries, nb = nb))
         )
       }
-      c_exc <- vapply(obs, function(o) sum(nb$log_stat_b <= o), integer(1))
+      c_exc <- vapply(obs, function(o) sum(.log_le(nb$log_stat_b, o)), integer(1))
 
       summ <- if (is.null(v$weight)) {
         NULL

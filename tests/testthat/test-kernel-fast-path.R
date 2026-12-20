@@ -1,13 +1,23 @@
-# Byte-identity guard for the no-ties mHG kernel fast path. The golden was
-# snapshotted from the pre-refactor build. The O(m) fast path (tie-free) and the
-# O(N) tie-aware fallback must both reproduce it exactly -- every log_stat, overlap,
-# and leading-edge index vector. If this fails, the refactor changed observable
-# kernel output.
-test_that("ohg_permutation_null is byte-identical to the pre-refactor kernel golden", {
+# Regression guard for the mHG kernel (no-ties fast path and tie-aware fallback).
+# log-statistics are compared within a numeric tolerance: phyper() can differ by a
+# few ulps across platforms and R versions. The discrete outputs -- overlaps and
+# leading-edge indices -- must match exactly. The golden was regenerated when the
+# kernel adopted the .log_le tie rule (deepest tolerance-tied minimum wins): before
+# that, an exact `==` on mathematically equal tails let floating-point noise pick
+# the cutoff, which changed 3 draws of the 250_5 group between platforms.
+test_that("ohg_permutation_null matches the kernel golden", {
   golden <- readRDS(test_path("fixtures", "kernel_golden.rds"))
   got <- kernel_fixture()
-  expect_identical(got$tie_free, golden$tie_free) # the fast path
-  expect_identical(got$tied, golden$tied)         # the tie-aware fallback
+  for (grp in c("tie_free", "tied")) { # fast path, tie-aware fallback
+    expect_named(got[[grp]], names(golden[[grp]]))
+    for (nm in names(golden[[grp]])) {
+      a <- got[[grp]][[nm]]
+      b <- golden[[grp]][[nm]]
+      expect_equal(a$log_stat_b, b$log_stat_b, tolerance = 1e-12, label = paste(grp, nm))
+      expect_identical(a$overlap_b, b$overlap_b, label = paste(grp, nm))
+      expect_identical(a$le_idx_b, b$le_idx_b, label = paste(grp, nm))
+    }
+  }
 })
 
 test_that(".mhg_core_pos matches .mhg_core on random tie-free inputs (incl. X, edges)", {

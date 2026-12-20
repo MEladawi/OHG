@@ -34,6 +34,23 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   .mhg_core(is_hit, m, N, boundaries, L = L, X = X)
 }
 
+# Relative tolerance for comparing natural-log tail probabilities. Hypergeometric
+# tails that are mathematically EQUAL but computed from different (q, k) -- e.g.
+# P(3 of the first 3) and P(>= 4 of the first 5) -- come out of phyper() a few ulps
+# apart (~1e-15), and the exact sign of that error is platform-dependent. Exact `==`
+# / `<=` on them made the chosen cutoff and the permutation exceedance count hinge on
+# floating-point noise. Every log-probability comparison in the package goes through
+# .log_le(): values within the tolerance are a tie. The tolerance sits five orders
+# above the observed drift and is negligible on the p-value scale; treating a
+# near-tie as an exceedance can only ADD null mass (the inclusive count never
+# shrinks), so the Monte-Carlo p-value stays valid. Internal kernel helper.
+.LOG_TOL <- 1e-10
+
+# Tolerance-aware `x <= ref` for log probabilities; `ref` is a scalar. Internal.
+.log_le <- function(x, ref) {
+  x <= ref + .LOG_TOL * max(1, abs(ref))
+}
+
 # Internal mHG kernel shared by ohg_statistic() and ohg_permutation_null().
 # Given a length-N hit indicator and the candidate cutoff `boundaries`, evaluates
 # the upper-tail hypergeometric only at boundaries that add a new hit (constant q
@@ -62,7 +79,7 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     lower.tail = FALSE, log.p = TRUE
   )
   log_stat <- min(log_pv)
-  j <- max(which(log_pv == log_stat))
+  j <- max(which(.log_le(log_pv, log_stat))) # deepest (tolerance-)tied minimum
   cutoff <- k[j]
 
   list(
@@ -97,7 +114,7 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     lower.tail = FALSE, log.p = TRUE
   )
   log_stat <- min(log_pv)
-  overlap <- q[max(which(log_pv == log_stat))]
+  overlap <- q[max(which(.log_le(log_pv, log_stat)))] # deepest (tolerance-)tied minimum
   list(
     log_stat = log_stat,
     cutoff = as.integer(pos[overlap]),
