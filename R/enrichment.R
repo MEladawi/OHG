@@ -108,7 +108,10 @@
 #'     \item{`n_perm_used`}{Permutation draws spent on this set size.}
 #'     \item{`n_exceed`}{Null draws at least as enriched as the observed statistic.}
 #'     \item{`resolution_limited`}{`TRUE` when the permutation cap was hit before
-#'       resolving, so `p_value` is a conservative lower bound.}
+#'       reaching `target_hits` exceedances. `p_value` is then
+#'       `(n_exceed + 1) / (n_perm_max + 1)`: a valid Monte-Carlo p-value, but resting
+#'       on fewer than `target_hits` exceedances, so imprecise. It is not a bound on
+#'       the exact p-value and can sit on either side of it.}
 #'     \item{`E_obs`}{Observed leading-edge magnitude: median of `abs(weight)` over
 #'       the leading-edge genes (mean when `robust_nles = FALSE`); `NA` when
 #'       `weight` is `NULL`.}
@@ -567,15 +570,17 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   out$p_adjust <- stats::p.adjust(out$p_value, method = p_adjust_method, n = n_family)
   out$p_adjust_method <- p_adjust_method
 
-  # Honesty flag: a pathway capped at b_max without resolving reports a conservative
-  # lower-bound p (it can only be called LESS significant than truth). Warn once if
-  # any such pathway is at or near significance -- there the imprecision matters.
+  # Honesty flag: a pathway capped at b_max without reaching target_hits reports
+  # (c + 1)/(b_max + 1), a valid Monte-Carlo p-value resting on few exceedances. It
+  # is imprecise, not a bound: the exact p-value can lie on either side of it. Warn
+  # once if any such pathway is at or near significance -- there it matters.
   near_sig <- out$resolution_limited & out$p_adjust <= alpha * 1.5
   if (any(near_sig, na.rm = TRUE)) {
     warning(sprintf(
       paste0(
         "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
-        "their p-values are conservative lower-bounds. Raise n_perm_max (toward ",
+        "their p-values rest on fewer than target_hits exceedances and carry ",
+        "Monte-Carlo uncertainty. Raise n_perm_max (toward ",
         "ceil(target_hits * n_tests / alpha) = %.0f) if you need them resolved."
       ),
       sum(near_sig), b_max, ceiling(target_hits * n_tests / alpha)

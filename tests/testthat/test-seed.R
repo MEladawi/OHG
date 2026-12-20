@@ -10,7 +10,7 @@ test_that("large integer seeds do not overflow set.seed", {
     )
   )
   # suppressWarnings: a tiny null can hit the permutation cap and emit the
-  # legitimate "conservative lower-bound" warning; this test only asserts the
+  # legitimate "permutation cap" warning; this test only asserts the
   # large seed does not abort the run.
   expect_no_error(
     suppressWarnings(

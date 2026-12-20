@@ -8,7 +8,7 @@ test_that("Besag-Clifford estimator: h/L when resolved, (c+1)/(B_max+1) when cap
   expect_equal(r$p_hat, 2 / 4) # 2nd exceedance lands at draw 4
   expect_equal(r$n_exceed, 3L)
 
-  # only 3 exceedances but h = 5 -> capped, conservative (c + 1)/(B_max + 1)
+  # only 3 exceedances but h = 5 -> capped at (c + 1)/(B_max + 1)
   r2 <- .bc_finalize(stream, obs = 0, h = 5L, b_max = 100L)
   expect_true(r2$resolution_limited)
   expect_equal(r2$n_exceed, 3L)

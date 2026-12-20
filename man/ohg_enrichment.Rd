@@ -130,7 +130,10 @@ p-value).}
 \item{\code{n_perm_used}}{Permutation draws spent on this set size.}
 \item{\code{n_exceed}}{Null draws at least as enriched as the observed statistic.}
 \item{\code{resolution_limited}}{\code{TRUE} when the permutation cap was hit before
-resolving, so \code{p_value} is a conservative lower bound.}
+reaching \code{target_hits} exceedances. \code{p_value} is then
+\code{(n_exceed + 1) / (n_perm_max + 1)}: a valid Monte-Carlo p-value, but resting
+on fewer than \code{target_hits} exceedances, so imprecise. It is not a bound on
+the exact p-value and can sit on either side of it.}
 \item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}

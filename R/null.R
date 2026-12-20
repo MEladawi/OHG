@@ -100,7 +100,8 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
 # is a draw at least as enriched (`log_stat_b <= obs`, up to the .log_le tie
 # tolerance). If the h-th exceedance is
 # reached at draw L, p_hat = h / L (resolved); otherwise the stream is capped and
-# p_hat = (c + 1) / (b_max + 1), a conservative bound flagged resolution_limited.
+# p_hat = (c + 1) / (b_max + 1), flagged resolution_limited: the fixed-B estimate
+# at the cap, valid but imprecise (fewer than h exceedances), not a bound.
 # Do NOT replace this with (1 + c)/(1 + B_used) under adaptive stopping -- that
 # estimator is only valid for a fixed, pre-chosen B. Internal kernel helper.
 .bc_finalize <- function(log_stat_b, obs, h, b_max) {
