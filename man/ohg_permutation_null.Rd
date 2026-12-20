@@ -25,9 +25,11 @@ integer), and \code{le_idx_b} (length-\code{B} list of leading-edge position vec
 \description{
 Draws \code{B} random position sets \code{R_b} of size \code{m} uniformly from the universe
 \code{seq_len(N)} (a random placement of \code{m} hits among \code{N} positions) and evaluates
-the identical tie-aware mHG statistic on each. Because every draw is a size-\code{m}
-subset of the universe, each permutation has exactly \code{m} hits and a leading edge
-of size at least 1 -- zero-overlap permutations cannot occur. Position draws and
+the identical tie-aware mHG statistic on each. Every draw is a size-\code{m} subset of
+the universe, so it has exactly \code{m} hits; but with the cutoff restriction a draw
+whose hits all fall below rank \code{L} (or that has fewer than \code{X} hits there) has no
+eligible cutoff and returns \code{log_stat_b = 0} with an empty leading edge, exactly
+as an observed set would. Position draws and
 \code{log_stat_b} depend only on \verb{(N, m, boundaries)} and so are portable across
 datasets; the per-permutation leading-edge indices are returned for the
 call-specific effect-size null.
