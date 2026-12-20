@@ -11,7 +11,7 @@ compute_effect(
   dir_sign,
   robust,
   min_perm_nles,
-  min_nles_support = NULL
+  min_nles_support = 10L
 )
 }
 \arguments{
@@ -23,31 +23,53 @@ compute_effect(
 
 \item{dir_sign}{\code{+1} (up run) or \code{-1} (down run).}
 
-\item{robust}{If \code{TRUE}, center with the median; if \code{FALSE}, the mean.}
+\item{robust}{If \code{TRUE}, use median/MAD; if \code{FALSE}, mean/SD.}
 
-\item{min_perm_nles}{Minimum number of non-empty permutations for a reported NLES.}
+\item{min_perm_nles}{Minimum number of null draws with a non-empty leading edge.}
 
-\item{min_nles_support}{Deprecated and ignored (it guarded the spread of the
-former z-score form of NLES, which the ratio no longer uses).}
+\item{min_nles_support}{Minimum number of distinct null magnitudes for \code{NLES_z}.}
 }
 \value{
-A list with \code{E_obs}, \code{NLES}, and \code{NLES_signed}.
+A list with \code{E_obs}, \code{E_null}, \code{NLES}, \code{NLES_signed}, \code{NLES_z}, and
+\code{NLES_status}.
 }
 \description{
-Expresses the observed leading-edge magnitude as a ratio to the permutation
-null of leading-edge magnitudes for the same set size, in the spirit of GSEA's
-NES (observed score divided by the same-sign null mean). \code{NLES = 1} is a typical
-random leading edge, \verb{> 1} larger effects, \verb{< 1} smaller ones; it is never
-negative, so \code{NLES_signed = dir_sign * NLES} always carries the tested direction
-in its sign. The magnitude axis is always \code{abs(weight)}; the sign of \code{weight} is
-never read (direction comes from \code{dir_sign}). The null is conditioned on a
-non-empty leading edge: permutation draws whose hits all fall below the cutoff
-cap have no leading-edge magnitude and are excluded, matching the event the
-observed statistic conditions on. The column -- not the pathway -- is gated to
-\code{NA} when too few non-empty draws remain or the null center is ~0.
+Sizes the observed leading-edge magnitude against the permutation null of
+leading-edge magnitudes for the same set size and direction. Two forms are
+reported:
+}
+\details{
+\itemize{
+\item \code{NLES = E_obs / E_null}, a ratio to the null median (\code{E_null}). \code{1} is a typical
+random leading edge, \code{2} twice its magnitude, \code{0.5} half. It is never negative,
+so \code{NLES_signed = dir_sign * NLES} carries the tested direction in its sign,
+like GSEA's NES. It is a descriptive relative magnitude, not a significance
+statistic, and it is scale-invariant in \code{weight}.
+\item \code{NLES_z = (E_obs - E_null) / spread(E_b)}, the robust z-score (median/MAD by
+default) that \code{NLES} meant before version 2.0.0. \code{NLES < 1} exactly when
+\code{NLES_z < 0}.
+}
+
+The magnitude axis is always \code{abs(weight)}; the sign of \code{weight} is never read
+(direction comes from \code{dir_sign}). The null is conditioned on a non-empty
+leading edge: draws whose hits all fall below the cutoff cap are excluded. The
+columns -- not the pathway -- are gated to \code{NA}, and \code{NLES_status} names the
+reason for \code{NLES}:
+\itemize{
+\item \code{"ok"}: \code{NLES} reported.
+\item \code{"no_weight"}: \code{weight} is \code{NULL}.
+\item \code{"insufficient_perm"}: fewer than \code{min_perm_nles} null draws with a non-empty
+leading edge (\code{NLES} and \code{NLES_z} are both \code{NA}).
+\item \code{"zero_null_median"}: \code{E_null} is not a positive finite number.
+\item \code{"nonfinite"}: \code{E_obs} is not finite.
+}
+
+\code{NLES_z} keeps its own validity rules on top of these: it is also \code{NA} when the
+null spread is ~0 or the null has fewer than \code{min_nles_support} distinct
+magnitudes. A zero spread does not affect \code{NLES}.
 }
 \examples{
 null <- ohg_permutation_null(N = 100L, m = 8L, B = 1500L)
-compute_effect(1:6, runif(100), null$le_idx_b, 1, TRUE, 1000L)
+compute_effect(1:6, runif(100), null$le_idx_b, 1, TRUE, 1000L, 10L)
 
 }

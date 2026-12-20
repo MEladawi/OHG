@@ -1,39 +1,59 @@
 #' Normalized leading-edge score (NLES) and observed magnitude
 #'
-#' Expresses the observed leading-edge magnitude as a ratio to the permutation
-#' null of leading-edge magnitudes for the same set size, in the spirit of GSEA's
-#' NES (observed score divided by the same-sign null mean). `NLES = 1` is a typical
-#' random leading edge, `> 1` larger effects, `< 1` smaller ones; it is never
-#' negative, so `NLES_signed = dir_sign * NLES` always carries the tested direction
-#' in its sign. The magnitude axis is always `abs(weight)`; the sign of `weight` is
-#' never read (direction comes from `dir_sign`). The null is conditioned on a
-#' non-empty leading edge: permutation draws whose hits all fall below the cutoff
-#' cap have no leading-edge magnitude and are excluded, matching the event the
-#' observed statistic conditions on. The column -- not the pathway -- is gated to
-#' `NA` when too few non-empty draws remain or the null center is ~0.
+#' Sizes the observed leading-edge magnitude against the permutation null of
+#' leading-edge magnitudes for the same set size and direction. Two forms are
+#' reported:
+#'
+#' * `NLES = E_obs / E_null`, a ratio to the null median (`E_null`). `1` is a typical
+#'   random leading edge, `2` twice its magnitude, `0.5` half. It is never negative,
+#'   so `NLES_signed = dir_sign * NLES` carries the tested direction in its sign,
+#'   like GSEA's NES. It is a descriptive relative magnitude, not a significance
+#'   statistic, and it is scale-invariant in `weight`.
+#' * `NLES_z = (E_obs - E_null) / spread(E_b)`, the robust z-score (median/MAD by
+#'   default) that `NLES` meant before version 2.0.0. `NLES < 1` exactly when
+#'   `NLES_z < 0`.
+#'
+#' The magnitude axis is always `abs(weight)`; the sign of `weight` is never read
+#' (direction comes from `dir_sign`). The null is conditioned on a non-empty
+#' leading edge: draws whose hits all fall below the cutoff cap are excluded. The
+#' columns -- not the pathway -- are gated to `NA`, and `NLES_status` names the
+#' reason for `NLES`:
+#'
+#' * `"ok"`: `NLES` reported.
+#' * `"no_weight"`: `weight` is `NULL`.
+#' * `"insufficient_perm"`: fewer than `min_perm_nles` null draws with a non-empty
+#'   leading edge (`NLES` and `NLES_z` are both `NA`).
+#' * `"zero_null_median"`: `E_null` is not a positive finite number.
+#' * `"nonfinite"`: `E_obs` is not finite.
+#'
+#' `NLES_z` keeps its own validity rules on top of these: it is also `NA` when the
+#' null spread is ~0 or the null has fewer than `min_nles_support` distinct
+#' magnitudes. A zero spread does not affect `NLES`.
 #'
 #' @param le_obs Integer positions of the observed leading-edge hits.
 #' @param weight Numeric per-gene magnitude aligned to the ranked list, or `NULL`.
 #' @param le_idx_b List of per-permutation leading-edge position vectors.
 #' @param dir_sign `+1` (up run) or `-1` (down run).
-#' @param robust If `TRUE`, center with the median; if `FALSE`, the mean.
-#' @param min_perm_nles Minimum number of non-empty permutations for a reported NLES.
-#' @param min_nles_support Deprecated and ignored (it guarded the spread of the
-#'   former z-score form of NLES, which the ratio no longer uses).
+#' @param robust If `TRUE`, use median/MAD; if `FALSE`, mean/SD.
+#' @param min_perm_nles Minimum number of null draws with a non-empty leading edge.
+#' @param min_nles_support Minimum number of distinct null magnitudes for `NLES_z`.
 #'
-#' @return A list with `E_obs`, `NLES`, and `NLES_signed`.
+#' @return A list with `E_obs`, `E_null`, `NLES`, `NLES_signed`, `NLES_z`, and
+#'   `NLES_status`.
 #'
 #' @examples
 #' null <- ohg_permutation_null(N = 100L, m = 8L, B = 1500L)
-#' compute_effect(1:6, runif(100), null$le_idx_b, 1, TRUE, 1000L)
+#' compute_effect(1:6, runif(100), null$le_idx_b, 1, TRUE, 1000L, 10L)
 #'
 #' @export
 compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
-                           min_perm_nles, min_nles_support = NULL) {
+                           min_perm_nles, min_nles_support = 10L) {
   if (is.null(weight)) {
-    return(list(E_obs = NA_real_, NLES = NA_real_, NLES_signed = NA_real_))
+    return(.nles_from_summary(le_obs, NULL, dir_sign, NULL))
   }
-  summary <- .nles_null_summary(le_idx_b, weight, robust, min_perm_nles)
+  summary <- .nles_null_summary(
+    le_idx_b, weight, robust, min_perm_nles, min_nles_support
+  )
   .nles_from_summary(le_obs, weight, dir_sign, summary)
 }
 
@@ -56,42 +76,76 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   vapply(le_idx_b, function(idx) center(w[idx]), numeric(1))
 }
 
-# Summarize a precomputed null E_b vector for ONE set size+direction: its center
-# and the stability gates, plus the single warning. Depends only on (E_b, robust,
-# min_perm_nles) -- never on the observed pathway -- so every pathway of a given
-# size+direction shares it. E_b holds one entry per null draw WITH a non-empty
-# leading edge (empty draws are dropped upstream in .eb_from_leidx), so
-# B = length(E_b) counts the informative draws. Two gates: too few informative
-# draws (B < min_perm_nles), or a null center that is ~0 relative to the largest
-# null magnitude, where the ratio E_obs / center would blow up on noise. A zero
-# null SPREAD is not a gate: with constant weights every edge has the same
-# magnitude and the ratio is exactly 1. Internal kernel helper (cf. .mhg_core).
-.nles_summary_from_Eb <- function(E_b, robust, min_perm_nles) {
+# Summarize a precomputed null E_b vector for ONE set size+direction: the null
+# median E_null, the spread, the gates, and at most one warning per gate. Depends
+# only on (E_b, robust, gates) -- never on the observed pathway -- so every pathway
+# of a given size+direction shares it. E_b holds one entry per null draw WITH a
+# non-empty leading edge (empty draws are dropped upstream in .eb_from_leidx), so
+# B = length(E_b) counts the informative draws.
+#
+# Gates. The count gate (B < min_perm_nles) blanks both NLES and NLES_z. The ratio
+# NLES otherwise needs only a positive finite E_null: no threshold, no pseudocount,
+# so it stays scale-invariant. NLES_z keeps its own rules (near-zero spread, too
+# few distinct magnitudes), computed exactly as before so NLES_z reproduces the
+# former NLES on the same E_b. Internal kernel helper (cf. .mhg_core).
+.nles_summary_from_Eb <- function(E_b, robust, min_perm_nles, min_nles_support) {
   center <- if (robust) stats::median else mean
-  B <- length(E_b)
-  center_b <- if (B > 0L) center(E_b) else NA_real_
-  eps <- .Machine$double.eps^0.5
+  scale_fn <- if (robust) stats::mad else stats::sd
 
-  msg <- NULL
-  if (B < min_perm_nles) {
-    msg <- sprintf(
+  B <- length(E_b)
+  spread <- scale_fn(E_b)
+  eps <- .Machine$double.eps^0.5
+  n_distinct <- length(unique(E_b))
+  E_null <- center(E_b)
+
+  status <- if (B < min_perm_nles) {
+    "insufficient_perm"
+  } else if (!is.finite(E_null) || E_null <= 0) {
+    "zero_null_median"
+  } else {
+    "ok"
+  }
+  degenerate_spread <- !is.finite(spread) || spread < eps
+  z_gated <- B < min_perm_nles || degenerate_spread ||
+    n_distinct < min_nles_support
+
+  if (status == "insufficient_perm") {
+    warning(sprintf(
       paste0(
-        "NLES skipped: only %d permutation(s) with a non-empty leading edge ",
-        "(< min_perm_nles = %d), too few to size the effect reliably. Increase ",
-        "`n_perm`."
+        "NLES and NLES_z skipped: only %d permutation(s) with a non-empty leading ",
+        "edge (< min_perm_nles = %d), too few to size the effect reliably. ",
+        "Increase `n_perm`."
       ),
       B, min_perm_nles
-    )
-  } else if (!is.finite(center_b) || center_b <= eps * max(E_b)) {
-    msg <- paste0(
-      "NLES skipped: the permutation null's typical leading-edge magnitude is ~0. ",
-      "This usually means the `weight` vector is dominated by exact-zero values ",
-      "(e.g. heavy shrinkage), so the ratio to the null would be unstable."
-    )
+    ), call. = FALSE)
+  } else {
+    if (status == "zero_null_median") {
+      warning(paste0(
+        "NLES skipped: the permutation null's median leading-edge magnitude is ",
+        "not positive. This usually means `weight` is dominated by exact zeros."
+      ), call. = FALSE)
+    }
+    if (degenerate_spread) {
+      warning(paste0(
+        "NLES_z skipped: the permutation null has near-zero spread (",
+        if (robust) "mad" else "sd", "(E_b) ~= 0), so the z-score is undefined. ",
+        "NLES (the ratio) is unaffected."
+      ), call. = FALSE)
+    } else if (n_distinct < min_nles_support) {
+      warning(sprintf(
+        paste0(
+          "NLES_z skipped: the permutation null has only %d distinct leading-edge ",
+          "magnitude(s) (< min_nles_support = %d), too thin to standardize against."
+        ),
+        n_distinct, min_nles_support
+      ), call. = FALSE)
+    }
   }
-  if (!is.null(msg)) warning(msg, call. = FALSE)
 
-  list(center = center, center_b = center_b, gated = !is.null(msg))
+  list(
+    center = center, E_null = E_null, spread = spread,
+    status = status, z_gated = z_gated
+  )
 }
 
 # Summarize the permutation null of leading-edge magnitudes for ONE set size
@@ -100,24 +154,39 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # The hot path (ohg_enrichment, method = "permutation") computes this once per
 # size and reuses it across all pathways of that size. Internal kernel helper
 # (cf. .mhg_core).
-.nles_null_summary <- function(le_idx_b, weight, robust, min_perm_nles) {
+.nles_null_summary <- function(le_idx_b, weight, robust, min_perm_nles,
+                               min_nles_support) {
   E_b <- .eb_from_leidx(le_idx_b, weight, robust)
-  .nles_summary_from_Eb(E_b, robust, min_perm_nles)
+  .nles_summary_from_Eb(E_b, robust, min_perm_nles, min_nles_support)
 }
 
-# Express ONE observed leading edge as a ratio to a precomputed null summary.
-# Cheap per-pathway step: the observed center and a divide. The ratio is >= 0, so
-# NLES_signed = dir_sign * NLES never points against the tested direction (a
-# centered z-score would: a below-typical down edge would come out positive).
+# Size ONE observed leading edge against a precomputed null summary: the observed
+# center, a ratio and a z-score. NLES is >= 0, so NLES_signed never points against
+# the tested direction. `summary = NULL` (or weight = NULL) means no weight.
 # Internal kernel helper (cf. .mhg_core).
 .nles_from_summary <- function(le_obs, weight, dir_sign, summary) {
-  if (is.null(weight)) {
-    return(list(E_obs = NA_real_, NLES = NA_real_, NLES_signed = NA_real_))
+  if (is.null(weight) || is.null(summary)) {
+    return(list(
+      E_obs = NA_real_, E_null = NA_real_, NLES = NA_real_,
+      NLES_signed = NA_real_, NLES_z = NA_real_, NLES_status = "no_weight"
+    ))
   }
   E_obs <- summary$center(abs(weight)[le_obs])
-  if (summary$gated) {
-    return(list(E_obs = E_obs, NLES = NA_real_, NLES_signed = NA_real_))
+  status <- if (summary$status != "ok") {
+    summary$status
+  } else if (!is.finite(E_obs)) {
+    "nonfinite"
+  } else {
+    "ok"
   }
-  nles <- E_obs / summary$center_b
-  list(E_obs = E_obs, NLES = nles, NLES_signed = dir_sign * nles)
+  nles <- if (status == "ok") E_obs / summary$E_null else NA_real_
+  nles_z <- if (summary$z_gated || !is.finite(E_obs)) {
+    NA_real_
+  } else {
+    (E_obs - summary$E_null) / summary$spread
+  }
+  list(
+    E_obs = E_obs, E_null = summary$E_null, NLES = nles,
+    NLES_signed = dir_sign * nles, NLES_z = nles_z, NLES_status = status
+  )
 }

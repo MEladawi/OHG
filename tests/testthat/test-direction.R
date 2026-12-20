@@ -116,3 +116,42 @@ test_that("direction column is always present, naming the tested end", {
   )
   expect_true(all(res_up$direction == "up"))
 })
+
+test_that("sign(NLES_signed) matches direction; down mirrors up on the reversed list", {
+  set.seed(21)
+  N <- 300L
+  genes <- paste0("g", seq_len(N))
+  rs <- rnorm(N)
+  w <- abs(rnorm(N))
+  top <- genes[order(rs, decreasing = TRUE)]
+  bot <- rev(top)
+  sets <- list(T1 = top[1:10], T2 = top[c(1:5, 100:110)], B1 = bot[1:12],
+               R1 = sample(genes, 15))
+  both <- ohg_enrichment_quiet(genes, sets,
+    rank_stat = rs, weight = w, direction = "both", method = "permutation",
+    n_perm = 1500L, min_perm_nles = 500L, seed = 3
+  )
+  ok <- both$NLES_status == "ok" & both$NLES > 0
+  expect_true(any(ok))
+  expect_identical(
+    sign(both$NLES_signed[ok]),
+    ifelse(both$direction[ok] == "up", 1, -1)
+  )
+  expect_identical(both$NLES < 1, both$NLES_z < 0)
+
+  # Reversing rank_stat swaps the ends: the down rows of the reversed run equal
+  # the up rows of the original run, with the opposite sign.
+  rev_run <- ohg_enrichment_quiet(genes, sets,
+    rank_stat = -rs, weight = w, direction = "both", method = "permutation",
+    n_perm = 1500L, min_perm_nles = 500L, seed = 3
+  )
+  up <- both[both$direction == "up", ]
+  dn <- rev_run[rev_run$direction == "down", ]
+  up <- up[order(up$pathway), ]
+  dn <- dn[order(dn$pathway), ]
+  expect_identical(dn$pathway, up$pathway)
+  expect_identical(dn$p_value, up$p_value)
+  expect_identical(dn$hits, up$hits)
+  expect_identical(dn$NLES, up$NLES)
+  expect_identical(dn$NLES_signed, -up$NLES_signed)
+})

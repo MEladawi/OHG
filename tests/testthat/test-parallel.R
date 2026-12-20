@@ -16,6 +16,28 @@ test_that("identical result for n_cores = 1 vs > 1 with the same seed", {
   expect_equal(r1$neg_log10_mHG, r2$neg_log10_mHG)
 })
 
+test_that("NLES columns are identical for n_cores = 1 vs 2 (both methods)", {
+  skip_if_not_installed("furrr")
+  skip_if_not_installed("future")
+  set.seed(8)
+  ranked <- paste0("g", 1:300)
+  rs <- rnorm(300)
+  w <- abs(rnorm(300))
+  top <- ranked[order(rs, decreasing = TRUE)]
+  sets <- list(A = top[1:12], B = top[c(2:9, 150:160)], C = sample(ranked, 20))
+  for (meth in c("permutation", "adaptive")) {
+    args <- list(ranked, sets,
+      rank_stat = rs, weight = w, direction = "both", method = meth,
+      n_perm = 1200L, min_perm_nles = 500L, n_perm_max = 5000L, seed = 5
+    )
+    r1 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 1L))
+    r2 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 2L))
+    for (col in c("p_value", "E_null", "NLES", "NLES_signed", "NLES_z", "NLES_status")) {
+      expect_identical(r2[[col]], r1[[col]], label = paste(meth, col))
+    }
+  }
+})
+
 test_that("build_nulls is reproducible and keyed by m, not order", {
   b1 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L), seed = 7)
   b2 <- build_nulls(c(8L, 5L), N = 100L, B = 200L, boundaries = seq_len(100L), seed = 7)

@@ -19,7 +19,7 @@ ohg_enrichment(
   alpha = 0.05,
   min_set_size = 3L,
   min_perm_nles = 1000L,
-  min_nles_support = NULL,
+  min_nles_support = 10L,
   robust_nles = TRUE,
   collapse_both = FALSE,
   method = "adaptive",
@@ -78,12 +78,13 @@ decide whether to warn about cap-limited pathways.}
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
 \item{min_perm_nles}{Minimum permutations with a non-empty leading edge before
-\code{NLES} is reported (a stability gate).}
+\code{NLES} and \code{NLES_z} are reported (a stability gate).}
 
-\item{min_nles_support}{Deprecated and ignored; supplying it warns. It gated the
-spread of the former z-score form of \code{NLES}, which the ratio no longer uses.}
+\item{min_nles_support}{Minimum distinct null magnitudes before \code{NLES_z} is
+reported. Does not gate \code{NLES}.}
 
-\item{robust_nles}{Center magnitudes with the median (default) or the mean.}
+\item{robust_nles}{Median/MAD (default) versus mean/SD for \code{E_obs}, \code{E_null}
+and \code{NLES_z}.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
 significant direction per pathway with a x2 Bonferroni penalty before adjustment.}
@@ -129,16 +130,27 @@ p-value).}
 \item{\code{n_exceed}}{Null draws at least as enriched as the observed statistic.}
 \item{\code{resolution_limited}}{\code{TRUE} when the permutation cap was hit before
 resolving, so \code{p_value} is a conservative lower bound.}
-\item{\code{E_obs}}{Observed leading-edge magnitude (center of \code{abs(weight)} over
-the leading-edge genes); \code{NA} when \code{weight} is \code{NULL}.}
-\item{\code{NLES}}{Normalized leading-edge score (magnitude axis): \code{E_obs} divided
-by the center of the permutation null of leading-edge magnitudes for the
-same set size and direction, from the baseline \code{B0} draws. \code{1} = a typical
-random leading edge, \verb{> 1} larger effects, \verb{< 1} smaller; never negative.
-\code{NA} when \code{weight} is \code{NULL} or the null is too thin or centered at ~0.}
-\item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), the
-GSEA NES convention: the sign is the tested direction, the magnitude is
-\code{NLES}.}
+\item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
+the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
+\code{weight} is \code{NULL}.}
+\item{\code{E_null}}{Median of the permutation null of leading-edge magnitudes
+for the same set size and direction. Under \code{method = "adaptive"} the null
+is the baseline \code{B0} draws only, so it does not depend on the stopping rule
+or on other pathways of the same size.}
+\item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
+edge's magnitude in multiples of a typical random leading edge (\code{1} =
+typical, \code{2} = twice). A descriptive relative magnitude, not a significance
+statistic; never negative. Reported separately from significance, but not
+independent of localization: deep, broad leading edges tend to have
+\code{NLES < 1}.}
+\item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
+with GSEA's NES.}
+\item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)} (the meaning of
+\code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
+when the null spread is ~0 or has fewer than \code{min_nles_support} distinct
+values.}
+\item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
+\code{"insufficient_perm"}, \code{"zero_null_median"} or \code{"nonfinite"}.}
 \item{\code{hits}}{Space-separated leading-edge gene names.}
 }
 }

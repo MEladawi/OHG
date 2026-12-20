@@ -128,7 +128,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     }
     if (length(unique(aw)) == 1L) {
       warning(
-        "`abs(weight)` is all-equal; NLES will be 1 for every pathway (uninformative).",
+        "`abs(weight)` is all-equal; NLES will be 1 and NLES_z NA for every pathway.",
         call. = FALSE
       )
     }
