@@ -423,6 +423,10 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         c = stats::setNames(integer(length(keep)), names(obs_named)),
         L_hit = rep(NA_integer_, length(keep)), rng_state = NULL,
         E_b = NULL,
+        # Global draw indices of each pathway's first exceedances (at most
+        # h_max of them), so h / L can later be read at a higher h without
+        # redrawing. ex_pos[[i]][target_hits] is the locked L_hit[i].
+        ex_pos = replicate(length(keep), integer(0), simplify = FALSE),
         status = rep("ramping", length(keep)) # ramping|resolved|capped
       )
     }
@@ -466,7 +470,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           # denominator must not depend on how long the group kept ramping,
           # i.e. on the stopping rule or on other pathways of the same size.
           weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
-          robust = robust_nles
+          robust = robust_nles,
+          pos_quota = pmax(0L, target_hits - lengths(g$ex_pos))
         )
       }
       drawn <- if (use_par) {
@@ -483,6 +488,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         groups[[gi]]$c <- groups[[gi]]$c + d$delta_c
         groups[[gi]]$E_b <- c(groups[[gi]]$E_b, d$delta_E_b)
         groups[[gi]]$rng_state <- d$rng_state
+        groups[[gi]]$ex_pos <- Map(c, groups[[gi]]$ex_pos, d$pos)
         groups[[gi]]$b_used <- b_target
         # lock L_hit and resolve only pathways crossing target_hits this round
         newly <- groups[[gi]]$status == "ramping" & !is.na(d$L_hit)
@@ -498,6 +504,16 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       }
 
       b_target <- as.integer(min(2 * as.double(b_target), b_max)) # no int overflow
+    }
+
+    # The recorded positions must reproduce the locked stopping draws exactly.
+    for (g in groups) {
+      res <- which(g$status == "resolved")
+      if (length(res) > 0L) {
+        stopifnot(identical(
+          vapply(g$ex_pos[res], `[`, integer(1), target_hits), g$L_hit[res]
+        ))
+      }
     }
 
     # Finalize each group from state accumulated during the rounds -- NO redraw.
