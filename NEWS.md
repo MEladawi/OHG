@@ -1,3 +1,81 @@
+# OHG 2.0.0
+
+`NLES` changes meaning, so this is a major release: results from 1.0.0 and 2.0.0
+are not directly comparable on the `NLES` column. Tie handling also changed, so
+p-values, cutoffs and leading edges can differ from 1.0.0 for some pathways.
+
+## Breaking changes
+
+* `NLES` is now a ratio, `E_obs / E_null`: the leading-edge magnitude in multiples
+  of a typical random leading edge (`1` = typical). It was a robust z-score,
+  `(E_obs - median(E_b)) / mad(E_b)`, which is negative for a leading edge smaller
+  than a typical random one. `NLES_signed = dir_sign * NLES` then pointed against
+  the tested direction for such pathways (a below-typical down pathway came out
+  positive). The ratio is never negative, so the sign of `NLES_signed` is always
+  the tested direction, as with GSEA's NES. `NLES < 1` exactly when the old score
+  was negative.
+* New columns: `E_null` (median of the null leading-edge magnitudes), `NLES_z` (the
+  former `NLES`) and `NLES_status` (`"ok"`, `"no_weight"`, `"insufficient_perm"`,
+  `"zero_null_median"`, `"nonfinite"`).
+* The `direction` column is now always present, also for single-direction runs.
+* With `method = "adaptive"`, the null behind `E_null`, `NLES` and `NLES_z` now uses
+  the baseline draws only (`B0 = max(n_perm, min_perm_nles)`), so it no longer
+  depends on the stopping rule or on how many other pathways share the set size.
+  For adaptive runs, `NLES_z` therefore differs slightly from the 1.0.0 `NLES`; with
+  `method = "permutation"` it is identical.
+* `min_nles_support` now gates `NLES_z` only. A null with zero spread (for example,
+  constant weights) gives `NLES = 1` and `NLES_z = NA`; the ratio is gated only by
+  `min_perm_nles` and a non-positive `E_null`.
+
+### Migrating from 1.0.0
+
+* Code that used `NLES` as a z-score: use `NLES_z`.
+* Code that read the direction from the sign of `NLES_signed`: it now works as
+  intended, but prefer the `direction` column, which is present even when `NLES`
+  is `NA` or `0`.
+* Code that dropped or expected a missing `direction` column on single-direction
+  runs: the column is now always there.
+* `NLES` thresholds: the neutral value is `1`, not `0`.
+
+## Bug fixes
+
+* Mathematically equal tail probabilities computed from different cutoffs differ by
+  a few units in the last place, with a platform-dependent sign. Exact comparisons
+  on them decided which cutoff won and whether a permutation counted as an
+  exceedance, which could change a p-value across the 0.05 line (0.044 against an
+  exact 0.050 in a 48-gene example). Log-probability comparisons now use a small
+  relative tolerance; ties go to the deepest tied cutoff and count as exceedances.
+* Missing, empty and whitespace-only gene ids in `ranked_genes` are now an error.
+  They used to match the same values in a gene set, so a set of blank ids could be
+  called significant. A gene-set list with a missing name is rejected too.
+* A duplicated gene now keeps the copy with the largest `|rank_stat|`. It kept the
+  top-most copy, which on a down run was the weakest one.
+* A named `rank_stat` no longer disables the tie-free fast path (about ten times
+  slower, same result).
+* `collapse_both = TRUE` now picks the tail with the smaller raw p-value before the
+  factor-two penalty. Clipping first made both tails 1 whenever both had
+  `p >= 0.5`, and the up row won regardless.
+* `seed = NULL` now draws a fresh base seed from the session RNG on every call.
+  Restoring the RNG state on exit made consecutive `seed = NULL` calls repeat the
+  same permutations. The session RNG advances by one draw, and `set.seed()` before
+  the call reproduces it.
+* The default `n_perm_max` no longer overflows to `NA` for a small `alpha` or many
+  tests, and never sits below the baseline `B0`.
+* `build_nulls()` gives the same draws for any `n_cores`.
+* `plot_ohg_leading_edge()` gains a `direction` argument, prepares the list like
+  `ohg_enrichment()` (de-duplication, id checks), and defaults to
+  `max_cutoff_frac = 0.25`, so its marked cutoff matches `cutoff_rank`. It used to
+  plot the up end only, with an unrestricted scan.
+* `seed`, `robust_nles` and `collapse_both` are validated up front.
+
+## Documentation
+
+* A capped (`resolution_limited`) p-value is described as valid but imprecise. It
+  was described as a conservative lower bound, which it is not.
+* The README states the competitive null hypothesis and its exchangeability
+  assumption, describes `NLES` as a descriptive relative magnitude, and notes its
+  association with cutoff depth.
+
 # OHG 1.0.0
 
 First stable release. The public API and the result schema are now stable.
