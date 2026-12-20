@@ -180,12 +180,14 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   )
   for (nm in names(counts)) {
     x <- counts[[nm]]
-    if (length(x) != 1L || !is.finite(x) || x < 1 || x != round(x)) {
+    if (length(x) != 1L || !is.numeric(x) || !is.finite(x) || x < 1 ||
+      x != round(x) || x > .Machine$integer.max) {
       stop(sprintf("`%s` must be a single integer >= 1.", nm), call. = FALSE)
     }
   }
-  if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.finite(n_perm_max) ||
-    n_perm_max < 1 || n_perm_max != round(n_perm_max))) {
+  if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.numeric(n_perm_max) ||
+    !is.finite(n_perm_max) || n_perm_max < 1 || n_perm_max != round(n_perm_max) ||
+    n_perm_max > .Machine$integer.max)) {
     stop("`n_perm_max` must be NULL or a single integer >= 1.", call. = FALSE)
   }
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
@@ -223,8 +225,14 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # (floor 1/(B_max+1) <= alpha / n_tests). n_perm0 == n_perm when adaptive = FALSE.
   n_tests <- length(pruned$kept) * length(dirs)
   n_perm0 <- if (adaptive) max(n_perm, min_perm_nles) else n_perm
+  # Computed in double precision and capped at the integer range: n_tests / alpha
+  # overflows as.integer() (-> NA) for small alpha or many tests. The default cap
+  # also never sits below the baseline B0.
   b_max <- if (is.null(n_perm_max)) {
-    max(100000L, as.integer(ceiling(n_tests / alpha)))
+    as.integer(min(
+      max(1e5, ceiling(n_tests / alpha), n_perm0),
+      .Machine$integer.max
+    ))
   } else {
     as.integer(n_perm_max)
   }
@@ -468,7 +476,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         break
       }
 
-      b_target <- min(b_target * 2L, b_max)
+      b_target <- as.integer(min(2 * as.double(b_target), b_max)) # no int overflow
     }
 
     # Finalize each group from state accumulated during the rounds -- NO redraw.
@@ -568,9 +576,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       paste0(
         "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
         "their p-values are conservative lower-bounds. Raise n_perm_max (toward ",
-        "ceil(target_hits * n_tests / alpha) = %d) if you need them resolved."
+        "ceil(target_hits * n_tests / alpha) = %.0f) if you need them resolved."
       ),
-      sum(near_sig), b_max, as.integer(ceiling(target_hits * n_tests / alpha))
+      sum(near_sig), b_max, ceiling(target_hits * n_tests / alpha)
     ), call. = FALSE)
   }
 

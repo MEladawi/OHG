@@ -180,3 +180,27 @@ test_that("method 'permutation' reproduces the fixed-B p-value exactly", {
   expect_true(all(!off$resolution_limited))
   expect_equal(off$p_value, (1 + off$n_exceed) / (1 + 600L))
 })
+
+test_that("a tiny alpha does not overflow the default permutation cap", {
+  set.seed(4)
+  ranked <- paste0("g", 1:200)
+  sets <- list(R = sample(ranked, 10)) # random: resolves at the baseline
+  res <- ohg_enrichment_quiet(ranked, sets,
+    alpha = 1e-10, n_perm = 500L, min_perm_nles = 100L, seed = 1
+  )
+  expect_true(is.finite(res$p_value))
+  expect_error(
+    ohg_enrichment(ranked, sets, n_perm = 3e9, seed = 1),
+    "single integer"
+  )
+})
+
+test_that("the default cap never sits below a large baseline", {
+  set.seed(5)
+  ranked <- paste0("g", 1:60)
+  sets <- list(R = sample(ranked, 5))
+  res <- ohg_enrichment_quiet(ranked, sets,
+    n_perm = 100001L, min_perm_nles = 100L, max_cutoff_frac = 1, seed = 1
+  )
+  expect_true(all(res$n_perm_used >= 100001L))
+})
