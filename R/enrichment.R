@@ -76,7 +76,9 @@
 #'   permutations only on near-floor pathways), `"permutation"` (fixed-`n_perm`
 #'   empirical p-value), or `"exact"` (the mHG dynamic program, not yet
 #'   implemented).
-#' @param seed Integer RNG seed or `NULL`.
+#' @param seed Integer RNG seed, or `NULL` to draw one from the session's RNG.
+#'   With `NULL` each call advances the session RNG by one draw, so repeated calls
+#'   differ, and `set.seed()` before the call makes it reproducible.
 #' @param n_cores Worker count. With `> 1` (and `future`/`furrr` installed) the
 #'   per-size work -- null draws and pathway scoring -- runs in parallel. The
 #'   package sets up the `future` plan itself (multicore where supported, else
@@ -259,12 +261,20 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     ), call. = FALSE)
   }
 
+  # seed = NULL: draw the base seed from the caller's RNG ONCE, before its state is
+  # saved below. The restore then leaves the caller's stream advanced by exactly
+  # that one draw, so consecutive calls get different draws while an outer
+  # set.seed() still makes them reproducible. (Restoring the pre-call state instead
+  # made every seed = NULL call repeat the same draws.) From here on the run is
+  # seeded like any other: L'Ecuyer streams keyed to m, identical across n_cores.
+  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
+
   # Always restore the caller's global RNG state, even when seed = NULL: the
   # adaptive path draws a base seed and the per-size workers call set.seed(),
   # which clobbers .GlobalEnv$.Random.seed regardless of whether the user set a
   # seed. Save it on entry and restore (or remove, if we created it) on exit. The
-  # RNGkind switch to L'Ecuyer-CMRG -- used only for reproducible per-size streams
-  # when a seed is given -- stays conditional and is restored first.
+  # RNGkind switch to L'Ecuyer-CMRG (reproducible per-size streams; seed is always
+  # set by now) is restored first.
   had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   old_seed <- if (had_seed) get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   on.exit(
@@ -390,10 +400,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # drawing while any of its pathways is still ramping, doubling the budget each
   # round and capping at n_perm_max.
   run_adaptive <- function() {
-    # Base seed for the per-m streams. A user `seed` switches the run to
-    # L'Ecuyer-CMRG above; with seed = NULL we still draw one internal base so the
-    # per-round redraws and the leading-edge redraw stay mutually consistent.
-    aseed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else seed
+    # Base seed for the per-m streams (seed = NULL was resolved to a drawn seed
+    # above, so it is always set here).
+    aseed <- seed
 
     prep_group <- function(sets_m, m, ctx) {
       stats <- lapply(sets_m, function(set) {

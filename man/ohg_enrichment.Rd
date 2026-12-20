@@ -96,7 +96,9 @@ permutations only on near-floor pathways), \code{"permutation"} (fixed-\code{n_p
 empirical p-value), or \code{"exact"} (the mHG dynamic program, not yet
 implemented).}
 
-\item{seed}{Integer RNG seed or \code{NULL}.}
+\item{seed}{Integer RNG seed, or \code{NULL} to draw one from the session's RNG.
+With \code{NULL} each call advances the session RNG by one draw, so repeated calls
+differ, and \code{set.seed()} before the call makes it reproducible.}
 
 \item{n_cores}{Worker count. With \verb{> 1} (and \code{future}/\code{furrr} installed) the
 per-size work -- null draws and pathway scoring -- runs in parallel. The
