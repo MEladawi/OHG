@@ -1,70 +1,84 @@
 #' Plot the running leading-edge curve for one gene set
 #'
-#' Shows the cumulative hit count of one gene set along the ranked list and marks
-#' the optimal mHG cutoff. Requires the suggested `ggplot2` package.
+#' Shows the cumulative number of pathway genes along the ranked list, scanned from
+#' the tested end, and marks the optimal mHG cutoff. The list is prepared exactly as
+#' in [ohg_enrichment()]: sorted by `rank_stat`, de-duplicated, reversed for
+#' `direction = "down"`, with the same tie blocks and `L`/`X` restriction, so the
+#' marked cutoff and overlap match the result row for the same pathway and
+#' direction. Requires the suggested `ggplot2` package.
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
 #'   irrelevant (the plot sorts by it); with `rank_stat = NULL` it is the ranking.
 #' @param gene_set Character vector of pathway genes.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
-#' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, matching
-#'   [ohg_enrichment()] (`L = ceil(max_cutoff_frac * N)`, `X = min_hits`). Default
-#'   `max_cutoff_frac = 1` (unrestricted); set `0.25` to mirror the default analysis.
+#' @param direction `"up"` (scan from the top of the list) or `"down"` (scan from
+#'   the bottom). Use the `direction` of the result row you are plotting.
+#' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, as in
+#'   [ohg_enrichment()] (`L = ceil(max_cutoff_frac * N)`, `X = min_hits`); the
+#'   defaults match its defaults. Pass the values used for the analysis.
 #'
 #' @return A `ggplot` object.
 #'
 #' @examples
-#' \dontrun{
-#' genes <- paste0("g", 1:50)
-#' lfc <- rnorm(50)
-#' p <- runif(50)
-#' # same recipe as ohg_enrichment(): rank by signed significance sign(lfc) * -log10(p)
-#' plot_ohg_leading_edge(
-#'   genes, genes[c(1, 2, 3, 20)],
-#'   rank_stat = sign(lfc) * -log10(p)
-#' )
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'   genes <- paste0("g", 1:50)
+#'   lfc <- rnorm(50)
+#'   p <- runif(50)
+#'   # same recipe as ohg_enrichment(): rank by signed significance sign(lfc) * -log10(p)
+#'   plot_ohg_leading_edge(
+#'     genes, genes[c(1, 2, 3, 20)],
+#'     rank_stat = sign(lfc) * -log10(p)
+#'   )
 #' }
 #'
 #' @export
 plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
-                                  max_cutoff_frac = 1, min_hits = 1L) {
+                                  direction = c("up", "down"),
+                                  max_cutoff_frac = 0.25, min_hits = 1L) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop(
       "`plot_ohg_leading_edge()` needs the 'ggplot2' package (in Suggests).",
       call. = FALSE
     )
   }
-  N <- length(ranked_genes)
-  if (!is.null(rank_stat) && length(rank_stat) != N) {
-    stop("`rank_stat` must be the same length as `ranked_genes`.", call. = FALSE)
+  direction <- match.arg(direction)
+  # Same preprocessing as ohg_enrichment(): id checks, sort, de-duplication.
+  v <- validate_inputs(ranked_genes, rank_stat, weight = NULL)
+  rg <- v$ranked_genes
+  rs <- v$rank_stat
+  if (direction == "down") {
+    rg <- rev(rg)
+    rs <- if (is.null(rs)) NULL else rev(rs)
   }
-  # Order by rank_stat (descending) so the caller need not pre-sort, like ohg_enrichment().
-  if (!is.null(rank_stat)) {
-    ord <- order(rank_stat, decreasing = TRUE)
-    ranked_genes <- ranked_genes[ord]
-    rank_stat <- rank_stat[ord]
-  }
+  N <- v$N
   L <- as.integer(ceiling(max_cutoff_frac * N))
-  t_eff <- intersect(unique(gene_set), ranked_genes)
-  boundaries <- tie_boundaries(rank_stat, n = N)
+  t_eff <- intersect(unique(gene_set), rg)
   stat <- ohg_statistic(
-    ranked_genes, t_eff, N,
-    boundaries = boundaries, L = L, X = as.integer(min_hits)
+    rg, t_eff, N,
+    boundaries = tie_boundaries(rs, n = N), L = L, X = as.integer(min_hits)
   )
 
-  df <- tibble::tibble(
-    rank = seq_len(N),
-    cum_hits = cumsum(ranked_genes %in% t_eff)
-  )
-  ggplot2::ggplot(df, ggplot2::aes(x = rank, y = cum_hits)) +
-    ggplot2::geom_step() +
-    ggplot2::geom_vline(
+  df <- tibble::tibble(rank = seq_len(N), cum_hits = cumsum(rg %in% t_eff))
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = rank, y = cum_hits)) +
+    ggplot2::geom_step()
+  if (!is.na(stat$cutoff)) {
+    p <- p + ggplot2::geom_vline(
       xintercept = stat$cutoff, linetype = "dashed", colour = "firebrick"
-    ) +
+    )
+  }
+  p +
     ggplot2::labs(
-      x = "Rank position", y = "Cumulative hits",
+      x = sprintf("Rank position (from the %s end)", if (direction == "up") "top" else "bottom"),
+      y = "Cumulative pathway genes",
       title = "OHG leading edge",
-      subtitle = sprintf("cutoff = %s, overlap = %d", stat$cutoff, stat$overlap)
+      subtitle = if (is.na(stat$cutoff)) {
+        sprintf("%s: no eligible cutoff within the top %d", direction, L)
+      } else {
+        sprintf(
+          "%s: cutoff = %d, overlap = %d of %d", direction, stat$cutoff,
+          stat$overlap, length(t_eff)
+        )
+      }
     ) +
     ggplot2::theme_minimal()
 }

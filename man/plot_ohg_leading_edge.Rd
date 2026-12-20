@@ -8,7 +8,8 @@ plot_ohg_leading_edge(
   ranked_genes,
   gene_set,
   rank_stat = NULL,
-  max_cutoff_frac = 1,
+  direction = c("up", "down"),
+  max_cutoff_frac = 0.25,
   min_hits = 1L
 )
 }
@@ -20,27 +21,34 @@ irrelevant (the plot sorts by it); with \code{rank_stat = NULL} it is the rankin
 
 \item{rank_stat}{Optional numeric ordering statistic for a tie-aware cutoff.}
 
-\item{max_cutoff_frac, min_hits}{XL-mHG restriction for the marked cutoff, matching
-\code{\link[=ohg_enrichment]{ohg_enrichment()}} (\code{L = ceil(max_cutoff_frac * N)}, \code{X = min_hits}). Default
-\code{max_cutoff_frac = 1} (unrestricted); set \code{0.25} to mirror the default analysis.}
+\item{direction}{\code{"up"} (scan from the top of the list) or \code{"down"} (scan from
+the bottom). Use the \code{direction} of the result row you are plotting.}
+
+\item{max_cutoff_frac, min_hits}{XL-mHG restriction for the marked cutoff, as in
+\code{\link[=ohg_enrichment]{ohg_enrichment()}} (\code{L = ceil(max_cutoff_frac * N)}, \code{X = min_hits}); the
+defaults match its defaults. Pass the values used for the analysis.}
 }
 \value{
 A \code{ggplot} object.
 }
 \description{
-Shows the cumulative hit count of one gene set along the ranked list and marks
-the optimal mHG cutoff. Requires the suggested \code{ggplot2} package.
+Shows the cumulative number of pathway genes along the ranked list, scanned from
+the tested end, and marks the optimal mHG cutoff. The list is prepared exactly as
+in \code{\link[=ohg_enrichment]{ohg_enrichment()}}: sorted by \code{rank_stat}, de-duplicated, reversed for
+\code{direction = "down"}, with the same tie blocks and \code{L}/\code{X} restriction, so the
+marked cutoff and overlap match the result row for the same pathway and
+direction. Requires the suggested \code{ggplot2} package.
 }
 \examples{
-\dontrun{
-genes <- paste0("g", 1:50)
-lfc <- rnorm(50)
-p <- runif(50)
-# same recipe as ohg_enrichment(): rank by signed significance sign(lfc) * -log10(p)
-plot_ohg_leading_edge(
-  genes, genes[c(1, 2, 3, 20)],
-  rank_stat = sign(lfc) * -log10(p)
-)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  genes <- paste0("g", 1:50)
+  lfc <- rnorm(50)
+  p <- runif(50)
+  # same recipe as ohg_enrichment(): rank by signed significance sign(lfc) * -log10(p)
+  plot_ohg_leading_edge(
+    genes, genes[c(1, 2, 3, 20)],
+    rank_stat = sign(lfc) * -log10(p)
+  )
 }
 
 }
