@@ -8,8 +8,21 @@
 \description{
 Ordered / minimum-hypergeometric (mHG) enrichment test for one ranked gene list against a collection of gene sets. Reports significance (a permutation-calibrated p-value), localization (cutoff rank and leading-edge fraction), and magnitude (a normalized leading-edge score) as three separate, never-pre-mixed axes.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/MEladawi/OHG}
+  \item Report bugs at \url{https://github.com/MEladawi/OHG/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Mahmoud Eladawi \email{eladawimahmoud@tutamail.com} (\href{https://orcid.org/0000-0003-1383-834X}{ORCID})
+
+Authors:
+\itemize{
+  \item Mahmoud Eladawi \email{eladawimahmoud@tutamail.com} (\href{https://orcid.org/0000-0003-1383-834X}{ORCID})
+}
 
 }
 \keyword{internal}

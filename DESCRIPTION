@@ -9,15 +9,16 @@ Description: Ordered / minimum-hypergeometric (mHG) enrichment test for one rank
     fraction), and magnitude (a normalized leading-edge score) as three separate,
     never-pre-mixed axes.
 License: MIT + file LICENSE
+URL: https://github.com/MEladawi/OHG
+BugReports: https://github.com/MEladawi/OHG/issues
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 Depends:
     R (>= 4.2)
 Imports:
     dplyr,
     methods,
-    purrr,
+    purrr (>= 1.0.0),
     stats,
     tibble
 Suggests:
@@ -28,3 +29,4 @@ Suggests:
     GSEABase,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.2
