@@ -59,3 +59,15 @@ test_that("ohg_enrichment sets up and restores the caller's future plan", {
   expect_identical(class(before), class(after))
   expect_true(all(res$p_value > 0))
 })
+
+test_that("build_nulls gives the same draws for n_cores = 1 and 2", {
+  skip_if_not_installed("furrr")
+  skip_if_not_installed("future")
+  kind <- RNGkind()
+  b1 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
+                    seed = 7, n_cores = 1L)
+  b2 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
+                    seed = 7, n_cores = 2L)
+  expect_identical(b2, b1)
+  expect_identical(RNGkind(), kind) # caller's RNG kind restored
+})

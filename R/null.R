@@ -61,9 +61,11 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 #'
 #' Constructs `ohg_permutation_null()` once per distinct `m` (descending, for load
 #' balance). When `n_cores > 1` and both `furrr` and `future` are installed, the
-#' builds run in parallel; each `m` seeds an independent stream keyed to `m` (not
-#' execution order), so results are identical to the sequential path for the same
-#' `seed`.
+#' builds run in parallel under the caller's `future` plan (unlike
+#' [ohg_enrichment()], this helper does not set one up); each `m` seeds an
+#' independent L'Ecuyer-CMRG stream keyed to `m` (not execution order), so results
+#' are identical to the sequential path for the same `seed`. The caller's RNG kind
+#' and state are restored on exit.
 #'
 #' @param ms Integer set sizes (duplicates collapsed internally).
 #' @param N Universe size.
@@ -80,6 +82,22 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
                         L = N, X = 1L) {
   ms <- sort(unique(ms), decreasing = TRUE)
+  if (!is.null(seed)) {
+    # Parallel workers (furrr, seed = TRUE) run L'Ecuyer-CMRG, so set.seed() there
+    # opens an L'Ecuyer stream; use the same kind sequentially or n_cores would
+    # change the draws. Restore the caller's kind and state on exit.
+    had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    old_seed <- if (had_seed) get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    old_kind <- RNGkind("L'Ecuyer-CMRG")
+    on.exit({
+      do.call(RNGkind, as.list(old_kind))
+      if (had_seed) {
+        assign(".Random.seed", old_seed, envir = .GlobalEnv)
+      } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+        rm(".Random.seed", envir = .GlobalEnv)
+      }
+    })
+  }
   one <- function(mm) {
     if (!is.null(seed)) set.seed(.keyed_seed(seed, mm)) # stream keyed to m, not order
     ohg_permutation_null(N, mm, B, boundaries, L = L, X = X)

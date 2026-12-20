@@ -27,8 +27,10 @@ A named list of nulls, keyed by \code{as.character(m)}.
 \description{
 Constructs \code{ohg_permutation_null()} once per distinct \code{m} (descending, for load
 balance). When \code{n_cores > 1} and both \code{furrr} and \code{future} are installed, the
-builds run in parallel; each \code{m} seeds an independent stream keyed to \code{m} (not
-execution order), so results are identical to the sequential path for the same
-\code{seed}.
+builds run in parallel under the caller's \code{future} plan (unlike
+\code{\link[=ohg_enrichment]{ohg_enrichment()}}, this helper does not set one up); each \code{m} seeds an
+independent L'Ecuyer-CMRG stream keyed to \code{m} (not execution order), so results
+are identical to the sequential path for the same \code{seed}. The caller's RNG kind
+and state are restored on exit.
 }
 \keyword{internal}
