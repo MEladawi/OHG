@@ -32,7 +32,7 @@ coerce_gene_sets <- function(gene_sets) {
   }
   if (is.list(gene_sets)) {
     nm <- names(gene_sets)
-    if (is.null(nm) || any(!nzchar(nm))) {
+    if (is.null(nm) || anyNA(nm) || any(!nzchar(trimws(nm)))) {
       stop("`gene_sets` list must be fully named (one name per gene set).", call. = FALSE)
     }
     return(.dedupe_set_names(purrr::map(gene_sets, \(g) unique(as.character(g)))))

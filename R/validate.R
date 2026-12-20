@@ -4,8 +4,11 @@
 #' `rank_stat` (if present), and a `weight` that is finite (hard error) but
 #' otherwise the user's responsibility (soft warnings on pathological-but-finite
 #' values). When `rank_stat` is given, **OHG sorts the genes by it (descending)**
-#' so callers need not pre-sort; ties keep their given order. De-duplicates
-#' `ranked_genes`, keeping the best-ranked copy.
+#' so callers need not pre-sort; ties keep their given order. Missing, empty and
+#' whitespace-only gene ids are an error. De-duplicates `ranked_genes`, keeping the
+#' copy with the largest `abs(rank_stat)` (the strongest evidence in either
+#' direction; the first copy when `rank_stat` is `NULL` or tied). Names on the
+#' inputs are dropped.
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
@@ -24,6 +27,20 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   if (!is.character(ranked_genes) || length(ranked_genes) == 0L) {
     stop("`ranked_genes` must be a non-empty character vector.", call. = FALSE)
   }
+  # A missing or blank id would sit in the universe and match the same junk in a
+  # gene set (intersect() and %in% match NA and "" like any other value).
+  bad_id <- is.na(ranked_genes) | !nzchar(trimws(ranked_genes))
+  if (any(bad_id)) {
+    stop(sprintf(
+      "`ranked_genes` has %d missing, empty or whitespace-only id(s); remove them first.",
+      sum(bad_id)
+    ), call. = FALSE)
+  }
+  # Names would ride along into the tie boundaries and defeat the identical()
+  # check that selects the tie-free fast path; they carry no information here.
+  ranked_genes <- unname(ranked_genes)
+  if (!is.null(rank_stat)) rank_stat <- unname(rank_stat)
+  if (!is.null(weight)) weight <- unname(weight)
   if (!p_adjust_method %in% stats::p.adjust.methods) {
     stop(
       "`p_adjust_method` must be one of: ",
@@ -50,14 +67,24 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     if (!is.null(weight)) weight <- weight[ord]
   }
 
-  # De-duplicate, keeping the first (now best-ranked) occurrence of each gene.
+  # De-duplicate. Keep the copy with the largest |rank_stat|: with a signed metric
+  # the strongest copy may sit at the bottom (a down run), and keeping the
+  # top-most copy would keep the weakest one there. order() is stable, so ties
+  # (and rank_stat = NULL) keep the first, best-ranked copy.
   dup <- duplicated(ranked_genes)
   if (any(dup)) {
     warning(
-      sum(dup), " duplicate gene(s) dropped, keeping the best-ranked copy.",
+      sum(dup), " duplicate gene(s) dropped, keeping the copy with the largest ",
+      "|rank_stat|.",
       call. = FALSE
     )
-    keep <- !dup
+    o <- if (is.null(rank_stat)) {
+      seq_along(ranked_genes)
+    } else {
+      order(abs(rank_stat), decreasing = TRUE)
+    }
+    keep <- logical(length(ranked_genes))
+    keep[o[!duplicated(ranked_genes[o])]] <- TRUE
     ranked_genes <- ranked_genes[keep]
     if (!is.null(rank_stat)) rank_stat <- rank_stat[keep]
     if (!is.null(weight)) weight <- weight[keep]
