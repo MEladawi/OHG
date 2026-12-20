@@ -61,8 +61,11 @@
 #' @param alpha Significance level used to set the default `n_perm_max` and to
 #'   decide whether to warn about cap-limited pathways.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
-#' @param min_perm_nles,min_nles_support `NLES` stability gates.
-#' @param robust_nles Median/MAD (default) versus mean/SD.
+#' @param min_perm_nles Minimum permutations with a non-empty leading edge before
+#'   `NLES` is reported (a stability gate).
+#' @param min_nles_support Deprecated and ignored; supplying it warns. It gated the
+#'   spread of the former z-score form of `NLES`, which the ratio no longer uses.
+#' @param robust_nles Center magnitudes with the median (default) or the mean.
 #' @param collapse_both If `TRUE` with `direction = "both"`, keep the more
 #'   significant direction per pathway with a x2 Bonferroni penalty before adjustment.
 #' @param method One of `"adaptive"` (default; Besag-Clifford sequential
@@ -85,8 +88,8 @@
 #'   Columns:
 #'   \describe{
 #'     \item{`pathway`}{Gene-set name.}
-#'     \item{`direction`}{`"up"` or `"down"`; present only when
-#'       `direction = "both"` (a single-direction run drops this column).}
+#'     \item{`direction`}{The tested end of the list, `"up"` or `"down"`. Always
+#'       present.}
 #'     \item{`set_size`}{Pathway genes present in the ranked list (`m = |T intersect U|`).}
 #'     \item{`cutoff_rank`}{Rank of the mHG-optimal cutoff (the leading-edge depth);
 #'       never exceeds `L`.}
@@ -105,10 +108,14 @@
 #'       resolving, so `p_value` is a conservative lower bound.}
 #'     \item{`E_obs`}{Observed leading-edge magnitude (center of `abs(weight)` over
 #'       the leading-edge genes); `NA` when `weight` is `NULL`.}
-#'     \item{`NLES`}{Normalized leading-edge score: `E_obs` standardized against the
-#'       permutation null of leading-edge magnitudes (magnitude axis). `NA` when
-#'       `weight` is `NULL` or the null is too degenerate/thin to standardize.}
-#'     \item{`NLES_signed`}{`NLES` multiplied by the run's direction sign.}
+#'     \item{`NLES`}{Normalized leading-edge score (magnitude axis): `E_obs` divided
+#'       by the center of the permutation null of leading-edge magnitudes for the
+#'       same set size and direction, from the baseline `B0` draws. `1` = a typical
+#'       random leading edge, `> 1` larger effects, `< 1` smaller; never negative.
+#'       `NA` when `weight` is `NULL` or the null is too thin or centered at ~0.}
+#'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), the
+#'       GSEA NES convention: the sign is the tested direction, the magnitude is
+#'       `NLES`.}
 #'     \item{`hits`}{Space-separated leading-edge gene names.}
 #'   }
 #'
@@ -139,7 +146,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
                            max_cutoff_frac = 0.25, min_hits = 1L,
                            alpha = 0.05,
                            min_set_size = 3L, min_perm_nles = 1000L,
-                           min_nles_support = 10L, robust_nles = TRUE,
+                           min_nles_support = NULL, robust_nles = TRUE,
                            collapse_both = FALSE, method = "adaptive",
                            seed = NULL, n_cores = 1L) {
   method <- match.arg(method, c("adaptive", "permutation", "exact"))
@@ -154,7 +161,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # >= 1; alpha is a probability in (0, 1).
   counts <- list(
     n_perm = n_perm, target_hits = target_hits, min_set_size = min_set_size,
-    min_perm_nles = min_perm_nles, min_nles_support = min_nles_support,
+    min_perm_nles = min_perm_nles,
     n_cores = n_cores
   )
   for (nm in names(counts)) {
@@ -166,6 +173,13 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.finite(n_perm_max) ||
     n_perm_max < 1 || n_perm_max != round(n_perm_max))) {
     stop("`n_perm_max` must be NULL or a single integer >= 1.", call. = FALSE)
+  }
+  if (!is.null(min_nles_support)) {
+    warning(
+      "`min_nles_support` is deprecated and ignored: NLES is now a ratio to the ",
+      "null center and no longer needs a spread gate.",
+      call. = FALSE
+    )
   }
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
@@ -326,7 +340,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         NULL
       } else {
         .nles_null_summary(
-          nb$le_idx_b, ctx$w, robust_nles, min_perm_nles, min_nles_support
+          nb$le_idx_b, ctx$w, robust_nles, min_perm_nles
         )
       }
       rows_m <- c(rows_m, purrr::imap(keep, function(j, i) {
@@ -412,7 +426,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           n_new = b_target - g$b_used, rng_state = g$rng_state,
           c_prev = g$c, b_used_prev = g$b_used, seed = aseed,
           target_hits = target_hits, L = L, X = X,
-          weight = g$ctx$w, robust = robust_nles
+          # NLES null from the baseline B0 draws only (first round): the
+          # denominator must not depend on how long the group kept ramping,
+          # i.e. on the stopping rule or on other pathways of the same size.
+          weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
+          robust = robust_nles
         )
       }
       drawn <- if (use_par) {
@@ -451,7 +469,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     # n_exceed = g$c counts exceedances over the group's full b_used (it keeps
     # accumulating after a pathway resolves, while the group stays alive for a
     # deeper sibling) -- identical to the old finalize redraw. The NLES null
-    # summary comes from the accumulated group-level g$E_b.
+    # summary comes from g$E_b, which holds the baseline B0 draws only.
     finalize_group <- function(g) {
       resolved <- g$status == "resolved"
       capped <- g$status == "capped"
@@ -463,7 +481,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         NULL
       } else {
         .nles_summary_from_Eb(
-          g$E_b, robust_nles, min_perm_nles, min_nles_support
+          g$E_b, robust_nles, min_perm_nles
         )
       }
       purrr::imap(g$keep, function(j, i) {
@@ -552,10 +570,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
     "resolution_limited", "E_obs", "NLES", "NLES_signed", "hits"
   )
-  if (dir == "up") {
-    out$direction <- NULL
-    col_order <- setdiff(col_order, "direction")
-  }
   out <- out[order(out$p_value), col_order]
   # Resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
   attr(out, "L_used") <- L

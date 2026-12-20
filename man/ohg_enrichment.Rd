@@ -19,7 +19,7 @@ ohg_enrichment(
   alpha = 0.05,
   min_set_size = 3L,
   min_perm_nles = 1000L,
-  min_nles_support = 10L,
+  min_nles_support = NULL,
   robust_nles = TRUE,
   collapse_both = FALSE,
   method = "adaptive",
@@ -77,9 +77,13 @@ decide whether to warn about cap-limited pathways.}
 
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
-\item{min_perm_nles, min_nles_support}{\code{NLES} stability gates.}
+\item{min_perm_nles}{Minimum permutations with a non-empty leading edge before
+\code{NLES} is reported (a stability gate).}
 
-\item{robust_nles}{Median/MAD (default) versus mean/SD.}
+\item{min_nles_support}{Deprecated and ignored; supplying it warns. It gated the
+spread of the former z-score form of \code{NLES}, which the ratio no longer uses.}
+
+\item{robust_nles}{Center magnitudes with the median (default) or the mean.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
 significant direction per pathway with a x2 Bonferroni penalty before adjustment.}
@@ -107,8 +111,8 @@ cutoff rank reached) and \code{attr(x, "X_used")} (minimum leading-edge hits).
 Columns:
 \describe{
 \item{\code{pathway}}{Gene-set name.}
-\item{\code{direction}}{\code{"up"} or \code{"down"}; present only when
-\code{direction = "both"} (a single-direction run drops this column).}
+\item{\code{direction}}{The tested end of the list, \code{"up"} or \code{"down"}. Always
+present.}
 \item{\code{set_size}}{Pathway genes present in the ranked list (\verb{m = |T intersect U|}).}
 \item{\code{cutoff_rank}}{Rank of the mHG-optimal cutoff (the leading-edge depth);
 never exceeds \code{L}.}
@@ -127,10 +131,14 @@ p-value).}
 resolving, so \code{p_value} is a conservative lower bound.}
 \item{\code{E_obs}}{Observed leading-edge magnitude (center of \code{abs(weight)} over
 the leading-edge genes); \code{NA} when \code{weight} is \code{NULL}.}
-\item{\code{NLES}}{Normalized leading-edge score: \code{E_obs} standardized against the
-permutation null of leading-edge magnitudes (magnitude axis). \code{NA} when
-\code{weight} is \code{NULL} or the null is too degenerate/thin to standardize.}
-\item{\code{NLES_signed}}{\code{NLES} multiplied by the run's direction sign.}
+\item{\code{NLES}}{Normalized leading-edge score (magnitude axis): \code{E_obs} divided
+by the center of the permutation null of leading-edge magnitudes for the
+same set size and direction, from the baseline \code{B0} draws. \code{1} = a typical
+random leading edge, \verb{> 1} larger effects, \verb{< 1} smaller; never negative.
+\code{NA} when \code{weight} is \code{NULL} or the null is too thin or centered at ~0.}
+\item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), the
+GSEA NES convention: the sign is the tested direction, the magnitude is
+\code{NLES}.}
 \item{\code{hits}}{Space-separated leading-edge gene names.}
 }
 }

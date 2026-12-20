@@ -99,8 +99,11 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     if (mean(aw == 0) > 0.5) {
       warning("`weight` is >50% exact zeros; NLES may be NA.", call. = FALSE)
     }
-    if (length(unique(weight)) == 1L) {
-      warning("`weight` is all-equal; NLES will be NA.", call. = FALSE)
+    if (length(unique(aw)) == 1L) {
+      warning(
+        "`abs(weight)` is all-equal; NLES will be 1 for every pathway (uninformative).",
+        call. = FALSE
+      )
     }
   }
 

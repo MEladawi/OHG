@@ -103,7 +103,7 @@ test_that("collapse_both keeps the more significant direction with a x2 penalty"
   expect_equal(coll$p_value, expected)
 })
 
-test_that("inferred direction: signed => direction column, non-negative => up only", {
+test_that("direction column is always present, naming the tested end", {
   set.seed(5)
   ranked <- paste0("g", 1:120)
   res_both <- ohg_enrichment_quiet(ranked, list(S = ranked[1:10]),
@@ -114,5 +114,5 @@ test_that("inferred direction: signed => direction column, non-negative => up on
   res_up <- ohg_enrichment_quiet(ranked, list(S = ranked[1:10]),
     rank_stat = seq(120, 1), n_perm = 300L, seed = 1
   )
-  expect_false("direction" %in% names(res_up))
+  expect_true(all(res_up$direction == "up"))
 })

@@ -29,7 +29,7 @@ run_redraw_fixture <- function(signed_weight = FALSE) {
     fx$genes, fx$sets,
     rank_stat = fx$rank_stat, weight = fx$weight,
     direction = "both", method = "adaptive",
-    n_perm = 50L, min_perm_nles = 50L, min_nles_support = 10L,
+    n_perm = 50L, min_perm_nles = 20L,
     n_perm_max = 200L, target_hits = 10L,
     seed = 99L, n_cores = 1L
   )
