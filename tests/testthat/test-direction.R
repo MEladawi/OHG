@@ -155,3 +155,25 @@ test_that("sign(NLES_signed) matches direction; down mirrors up on the reversed 
   expect_identical(dn$NLES, up$NLES)
   expect_identical(dn$NLES_signed, -up$NLES_signed)
 })
+
+test_that("collapse_both picks the smaller raw p before clipping at 1", {
+  N <- 100L
+  genes <- paste0("g", seq_len(N))
+  rs <- seq(N, 1) - 50.5 # crosses zero
+  # both tails weak (p > 0.5); down is the smaller one
+  sets <- list(S = genes[c(13, 40, 48, 81, 89)])
+  both <- ohg_enrichment_quiet(genes, sets,
+    rank_stat = rs, direction = "both", method = "permutation",
+    n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1
+  )
+  coll <- ohg_enrichment_quiet(genes, sets,
+    rank_stat = rs, direction = "both", method = "permutation",
+    n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1,
+    collapse_both = TRUE
+  )
+  best <- both[which.min(both$p_value), ]
+  expect_identical(best$direction, "down") # the row that comes second
+  expect_identical(coll$direction, best$direction)
+  expect_identical(coll$hits, best$hits)
+  expect_identical(coll$p_value, min(1, best$p_value * 2))
+})

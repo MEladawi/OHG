@@ -69,7 +69,8 @@
 #' @param robust_nles Median/MAD (default) versus mean/SD for `E_obs`, `E_null`
 #'   and `NLES_z`.
 #' @param collapse_both If `TRUE` with `direction = "both"`, keep the more
-#'   significant direction per pathway with a x2 Bonferroni penalty before adjustment.
+#'   significant direction per pathway (smaller raw `p_value`; ties go to the larger
+#'   `neg_log10_mHG`), then apply a x2 Bonferroni penalty before adjustment.
 #' @param method One of `"adaptive"` (default; Besag-Clifford sequential
 #'   Monte-Carlo, removing the `1/(n_perm + 1)` floor by spending extra
 #'   permutations only on near-floor pathways), `"permutation"` (fixed-`n_perm`
@@ -528,9 +529,12 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   }
 
   if (isTRUE(collapse_both) && dir == "both") {
-    out <- out |>
-      dplyr::mutate(p_value = pmin(1, p_value * 2)) |>
-      dplyr::slice_min(p_value, n = 1L, by = pathway, with_ties = FALSE)
+    # Pick the stronger tail on the RAW p-value first, then apply the x2 penalty:
+    # clipping first turns every p >= 0.5 into 1 and the first row would win. A
+    # p-value tie goes to the sharper statistic (larger neg_log10_mHG).
+    out <- out[order(out$pathway, out$p_value, -out$neg_log10_mHG), ]
+    out <- out[!duplicated(out$pathway), ]
+    out$p_value <- pmin(1, out$p_value * 2)
   }
 
   # Multiple-testing family size = every hypothesis that was TESTED, not just the

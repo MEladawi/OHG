@@ -87,7 +87,8 @@ reported. Does not gate \code{NLES}.}
 and \code{NLES_z}.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
-significant direction per pathway with a x2 Bonferroni penalty before adjustment.}
+significant direction per pathway (smaller raw \code{p_value}; ties go to the larger
+\code{neg_log10_mHG}), then apply a x2 Bonferroni penalty before adjustment.}
 
 \item{method}{One of \code{"adaptive"} (default; Besag-Clifford sequential
 Monte-Carlo, removing the \code{1/(n_perm + 1)} floor by spending extra
