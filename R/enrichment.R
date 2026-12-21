@@ -304,7 +304,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   run <- list(
     N = N, L = L, X = X, n_perm = n_perm, robust = robust_nles,
     min_perm_nles = min_perm_nles, block_ends = lapply(ctxs, `[[`, "block_end"),
-    weights = if (has_weight) lapply(ctxs, `[[`, "w")
+    # the null draws read only the top L, and only the magnitude
+    weights = if (has_weight) lapply(ctxs, function(x) as.double(abs(x$w[seq_len(L)])))
   )
   # The null draws of NLES, the only use of random numbers. seed = NULL: draw the seed from
   # the caller's RNG ONCE, before its state is saved. The restore then leaves the caller's

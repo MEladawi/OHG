@@ -106,7 +106,13 @@
 # Score all groups: adds the exact p-values `p` and the null summary `nles` to each.
 # Internal.
 .score_groups <- function(groups, jobs, run, workers) {
-  bins <- .balance_jobs(vapply(jobs, `[[`, integer(1), "m"), workers)
+  # The exact pass costs about m per distinct score; the draws, when there are weights,
+  # cost about m per job and dominate.
+  cost <- vapply(jobs, function(j) {
+    scores <- unique(unlist(lapply(j$groups, `[[`, "log_stat")))
+    j$m * if (is.null(run$weights)) length(scores) else 1
+  }, numeric(1))
+  bins <- .balance_jobs(cost, workers)
   work <- lapply(bins, function(b) jobs[b])
   scored <- if (workers > 1L) .on_workers(work, run) else lapply(work, .score_jobs, run = run)
   scored <- unlist(unlist(scored, recursive = FALSE), recursive = FALSE)
