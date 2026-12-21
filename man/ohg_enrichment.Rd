@@ -151,7 +151,7 @@ statistic, a pathway-wide fold change or a correction for cutoff depth;
 never negative. A very small positive \code{E_null} can make it very large, so
 read it next to \code{E_obs} and \code{E_null}. Reported separately from significance, but
 not independent of localization: it falls with \code{cutoff_rank} (rank correlation
--0.63 among the 47 significant pathways of the README example).}
+-0.61 among the 45 significant pathways of the README example).}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES. A value of 0 has no direction.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
@@ -184,7 +184,7 @@ fell at or below 0.05 at a within-pathway correlation of 0.05, and 10.8\% at 0.1
 exact calculation does not repair this, and neither does \code{p_adjust_method = "BY"}. Treat
 the result as a ranking of candidates, and confirm those that matter with a method that
 models the correlation, such as CAMERA (Wu and Smyth 2012,
-\doi{10.1093/nar/gks461}), or with sample permutation.
+\url{https://doi.org/10.1093/nar/gks461}), or with sample permutation.
 }
 
 \examples{

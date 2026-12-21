@@ -1,9 +1,10 @@
 # The reported family under collapse_both: each pathway keeps its stronger tail and
 # that p is doubled, capped at 1 (picking first: clipping first turns every p >= 0.5
-# into 1 and the first row would win). The stronger tail has the smaller raw p; on equal p, the
-# smaller log statistic, compared through .log_le() so that mathematically equal
-# tails (which differ by ulps) count as tied. Tails still tied keep "up" and are
-# reported as tied. Returns the kept row indices, the family p-values and `tied`.
+# into 1 and the first row would win). The stronger tail has the smaller raw p; on
+# equal p, the smaller log statistic, compared through .log_le() so that
+# mathematically equal tails (which differ by ulps) count as tied. Tails still tied
+# keep "up" and are reported as tied. Returns the kept row indices, the family
+# p-values and `tied`.
 # Internal.
 .family_p <- function(pathway, p, nl10, direction) {
   ls <- -nl10 * log(10) # natural-log statistic, the scale .log_le() works on

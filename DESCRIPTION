@@ -4,10 +4,10 @@ Version: 2.0.0
 Authors@R:
     person("Mahmoud", "Eladawi", email = "eladawimahmoud@tutamail.com", role = c("aut", "cre"), comment = c(ORCID = "0000-0003-1383-834X"))
 Description: Ordered / minimum-hypergeometric (mHG) enrichment test for one ranked
-    gene list against a collection of gene sets. Reports significance (a
-    permutation-calibrated p-value), localization (cutoff rank and leading-edge
-    fraction), and magnitude (a normalized leading-edge score) as three separate,
-    never-pre-mixed axes.
+    gene list against a collection of gene sets. Reports significance (an
+    exact p-value of the cutoff search, valid with tied genes and for both ends of the
+    list), localization (cutoff rank and leading-edge fraction), and magnitude (a
+    normalized leading-edge score) as three separate, never-pre-mixed axes.
 License: MIT + file LICENSE
 URL: https://github.com/MEladawi/OHG
 BugReports: https://github.com/MEladawi/OHG/issues

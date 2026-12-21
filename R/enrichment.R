@@ -72,7 +72,7 @@
 #' exact calculation does not repair this, and neither does `p_adjust_method = "BY"`. Treat
 #' the result as a ranking of candidates, and confirm those that matter with a method that
 #' models the correlation, such as CAMERA (Wu and Smyth 2012,
-#' \doi{10.1093/nar/gks461}), or with sample permutation.
+#' <https://doi.org/10.1093/nar/gks461>), or with sample permutation.
 #'
 #' @param ranked_genes Character vector of unique gene ids; the universe is this
 #'   list (no separate universe-size argument). When `rank_stat` is supplied OHG
@@ -187,7 +187,7 @@
 #'       never negative. A very small positive `E_null` can make it very large, so
 #'       read it next to `E_obs` and `E_null`. Reported separately from significance, but
 #'       not independent of localization: it falls with `cutoff_rank` (rank correlation
-#'       -0.63 among the 47 significant pathways of the README example).}
+#'       -0.61 among the 45 significant pathways of the README example).}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES. A value of 0 has no direction.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,

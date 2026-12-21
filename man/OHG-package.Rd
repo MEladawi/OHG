@@ -6,7 +6,7 @@
 \alias{OHG-package}
 \title{OHG: Ordered Hypergeometric Pathway Enrichment}
 \description{
-Ordered / minimum-hypergeometric (mHG) enrichment test for one ranked gene list against a collection of gene sets. Reports significance (a permutation-calibrated p-value), localization (cutoff rank and leading-edge fraction), and magnitude (a normalized leading-edge score) as three separate, never-pre-mixed axes.
+Ordered / minimum-hypergeometric (mHG) enrichment test for one ranked gene list against a collection of gene sets. Reports significance (an exact p-value of the cutoff search, valid with tied genes and for both ends of the list), localization (cutoff rank and leading-edge fraction), and magnitude (a normalized leading-edge score) as three separate, never-pre-mixed axes.
 }
 \seealso{
 Useful links:
