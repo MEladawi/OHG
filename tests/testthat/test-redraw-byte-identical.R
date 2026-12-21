@@ -67,12 +67,12 @@ test_that("the engine equals one continuous stream scored by hand", {
 
 test_that("a sampling block needs no state beyond its arguments and stays small", {
   job <- list(
-    N = 20000L, m = 30L, L = 5000L, X = 1L, block_end = NULL, seed = 1L,
+    N = 20000L, m = 30L, L = 5000L, X = 1L, seed = 1L,
     rng_state = NULL, b_used = 0L, n_new = 50L, target_hits = 10L, robust = TRUE,
-    groups = list(list(obs = c(-2, -9), c = integer(2), L_hit = rep(NA_integer_, 2), w = NULL))
+    groups = list(list(d = 1L, obs = c(-2, -9), c = integer(2), L_hit = rep(NA_integer_, 2)))
   )
   expect_lt(length(serialize(job, NULL)), 2000)
-  out <- .sampling_block(job)
+  out <- .sampling_block(job, list(NULL))
   expect_named(out, c("rng_state", "groups"))
   expect_null(out$groups[[1]]$E_b)
   # the function sent to workers belongs to the namespace, not to a call frame

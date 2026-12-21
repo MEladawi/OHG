@@ -28,7 +28,10 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
     stop("`N`, `m` and `B` must be whole numbers >= 1, with `m` <= `N`.", call. = FALSE)
   }
   .check_kernel_args(N, boundaries, L, X)
-  draws <- .null_draws(N, m, B, .block_ends(boundaries, N), L, X)
+  block_end <- .block_ends(boundaries, N)
+  draws <- lapply(.null_hits(N, m, B, L), function(pos) {
+    .mhg_core_pos(sort.int(pos), m, N, block_end, L = L, X = X)
+  })
   list(
     log_stat_b = vapply(draws, `[[`, numeric(1), "log_stat"),
     overlap_b = vapply(draws, `[[`, integer(1), "overlap"),
@@ -36,35 +39,23 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
   )
 }
 
-# B null draws through the position kernel, one result list per draw. Hits below
-# rank L never matter, so they are dropped before sorting. Every variant below draws
-# with one sample.int(N, m) per permutation and nothing else, so all of them read the
-# same stream. Internal.
-.null_draws <- function(N, m, B, block_end, L, X) {
+# Hit positions within the top L of B null draws. Hits below rank L never matter, so
+# they are dropped. This is the only place that draws: one sample.int(N, m) per
+# permutation and nothing else, so every caller reads the same stream. Internal.
+.null_hits <- function(N, m, B, L) {
   lapply(seq_len(B), function(b) {
-    pos <- sample.int(N, m)
-    .mhg_core_pos(sort.int(pos[pos <= L]), m, N, block_end, L = L, X = X)
-  })
-}
-
-# The log statistics of the same B draws, without the leading edges. Internal.
-.null_log_stats <- function(N, m, B, block_end, L, X) {
-  hits <- lapply(seq_len(B), function(b) {
     pos <- sample.int(N, m)
     pos[pos <= L]
   })
-  .mhg_log_stats(hits, m, N, block_end, L = L, X = X)
 }
-
-# Expected hits of one draw in the top L. The ratio comes first: m * L can exceed the
-# integer range. Internal.
-.top_hits <- function(N, m, L) m * (min(L, N) / N)
 
 # Draws handled at a time: at most 50000, fewer when each draw places many hits in
 # the top L (about two million hit positions per chunk). Bounds memory only; the
-# results do not depend on it. Internal.
+# results do not depend on it. The ratio comes first: m * L can exceed the integer
+# range. Internal.
 .null_chunk <- function(N, m, L) {
-  as.integer(min(50000, max(1, floor(2e6 / max(1, .top_hits(N, m, L))))))
+  top_hits <- m * (min(L, N) / N)
+  as.integer(min(50000, max(1, floor(2e6 / max(1, top_hits)))))
 }
 
 # A seed must be NULL or a whole number within the integer range: a fraction

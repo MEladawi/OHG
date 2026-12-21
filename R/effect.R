@@ -55,6 +55,23 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust, min_perm_
   vapply(le_idx_b, function(idx) center(w[idx]), numeric(1))
 }
 
+# .eb_from_leidx() for the leading edges of one .mhg_draws() call, without a loop over the
+# draws for the median. The mean keeps one mean() per draw: a sum by group rounds
+# differently. Internal.
+.eb_from_draws <- function(edges, weight, robust) {
+  x <- abs(weight)[edges$pos]
+  if (!robust) {
+    return(vapply(split(x, edges$draw), mean, numeric(1), USE.NAMES = FALSE))
+  }
+  x <- x[order(edges$draw, x, method = "radix")]
+  n <- edges$overlap[edges$overlap > 0L]
+  before <- cumsum(n) - n
+  mid <- x[before + (n + 1L) %/% 2L]
+  even <- n %% 2L == 0L
+  mid[even] <- (mid[even] + x[(before + n %/% 2L + 1L)[even]]) / 2
+  mid
+}
+
 # Summarize the null magnitudes E_b of ONE set size and direction: the null median
 # E_null, the number of usable draws B (E_b holds one entry per draw WITH a leading
 # edge) and the gate status. It depends only on (E_b, robust, min_perm_nles), never on

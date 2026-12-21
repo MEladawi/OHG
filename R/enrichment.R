@@ -460,8 +460,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   }
 
   groups <- .run_groups(
-    groups, if (!is.null(v$weight)) lapply(ctxs, `[[`, "w"), N, L, X, seed, target_hits,
-    b0 = b0, b_max = b_max, robust = robust_nles, map = map,
+    groups, lapply(ctxs, `[[`, "block_end"),
+    if (!is.null(v$weight)) lapply(ctxs, `[[`, "w"), N, L, X, seed, target_hits, b0 = b0,
+    b_max = b_max, robust = robust_nles, map = map,
     workers = if (use_par) n_cores else 1L
   )
   # One null summary per set size and direction, shared by its pathways, and one

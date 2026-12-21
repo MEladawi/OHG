@@ -13,7 +13,7 @@
 # The groups to sample: one record per set size and direction with at least one pathway
 # that has an eligible leading edge, holding the observed statistics of those pathways.
 # `sets` are the positions from .match_sets(), `ctxs` the directions from .run_context()
-# with their `block_end`. Internal.
+# with their `block_end`. `d` is the index of the direction. Internal.
 .observed_groups <- function(sets, ctxs, N, L, X) {
   groups <- list()
   for (i in split(seq_along(sets), lengths(sets))) {
@@ -26,8 +26,7 @@
       stats <- stats[vapply(stats, function(s) s$overlap >= 1L, logical(1))]
       if (length(stats) == 0L) next
       groups <- c(groups, list(list(
-        m = m, d = d, pathway = names(stats), stats = unname(stats),
-        block_end = ctxs[[d]]$block_end
+        m = m, d = d, pathway = names(stats), stats = unname(stats)
       )))
     }
   }
@@ -53,40 +52,38 @@
 # in the job. Groups are put into one job only when their next block of draws is
 # identical (see .bundle_groups), so it is drawn once. The stream opens at `seed`
 # or resumes from `rng_state`; the draws are made in chunks, which bounds the memory
-# of one block and does not change the stream. Leading edges are needed only for
-# groups that name a weight vector (`w`, an index into `weights`: the NLES null of the
-# first round); without them the cheaper .null_log_stats() is used. `weights` is an
-# argument of its own because it is the same for all jobs, so it reaches each worker
-# once. Returns the new stream state and, per group, the
-# updated counts, stopping draws and new null magnitudes. Internal.
-.sampling_block <- function(job, weights = NULL) {
+# of one block and does not change the stream. Leading edges are needed only in the
+# first round of a run with weights (`first`), for the NLES null. Later rounds only
+# count exceedances, so draws above every observed statistic of the job are not scored.
+# `block_ends` and `weights` hold one vector per direction (or NULL); they are the same
+# for all jobs, so as arguments of their own they reach each worker once. Returns the
+# new stream state and, per group, the updated counts, stopping draws and new null
+# magnitudes. Internal.
+.sampling_block <- function(job, block_ends, weights = NULL) {
   if (is.null(job$rng_state)) {
     set.seed(job$seed)
   } else {
     assign(".Random.seed", job$rng_state, envir = .GlobalEnv)
   }
   gs <- job$groups
-  with_edges <- !all(vapply(gs, function(g) is.null(g$w), logical(1)))
+  edges <- !is.null(weights)
+  cut <- if (edges) Inf else .log_cut(max(unlist(lapply(gs, `[[`, "obs"))))
   E_b <- lapply(gs, function(g) list())
   chunk <- .null_chunk(job$N, job$m, job$L)
   done <- 0L
   while (done < job$n_new) {
     n <- min(job$n_new - done, chunk)
-    if (with_edges) {
-      nb <- .null_draws(job$N, job$m, n, job$block_end, job$L, job$X)
-      log_stat_b <- vapply(nb, `[[`, numeric(1), "log_stat")
-    } else {
-      log_stat_b <- .null_log_stats(job$N, job$m, n, job$block_end, job$L, job$X)
-    }
+    null <- .mhg_draws(
+      .null_hits(job$N, job$m, n, job$L), job$m, job$N, block_ends[[gs[[1L]]$d]],
+      L = job$L, X = job$X, cut = cut, edges = edges
+    )
     for (i in seq_along(gs)) {
       g <- gs[[i]]
       gs[[i]][c("c", "L_hit")] <- .count_exceedances(
-        log_stat_b, g$obs, g$c, g$L_hit, job$b_used + done, job$target_hits
+        null$log_stat, g$obs, g$c, g$L_hit, job$b_used + done, job$target_hits
       )
-      if (!is.null(g$w)) {
-        E_b[[i]] <- c(E_b[[i]], list(
-          .eb_from_leidx(lapply(nb, `[[`, "le_idx"), weights[[g$w]], job$robust)
-        ))
+      if (edges) {
+        E_b[[i]] <- c(E_b[[i]], list(.eb_from_draws(null, weights[[g$d]], job$robust)))
       }
     }
     done <- done + n
@@ -94,35 +91,21 @@
   list(
     rng_state = get(".Random.seed", envir = .GlobalEnv),
     groups = Map(function(g, e) {
-      list(c = g$c, L_hit = g$L_hit, E_b = if (is.null(g$w)) NULL else unlist(e))
+      list(c = g$c, L_hit = g$L_hit, E_b = unlist(e))
     }, gs, E_b)
   )
 }
 
-# Partition the groups `active` into bundles whose next block of draws is
-# identical: same set size, same draws so far, same tie blocks and same stream
-# state. The two orientations of an untied ranking always qualify until one of them
-# has resolved, which halves the cost of direction = "both". Internal.
-.bundle_groups <- function(groups, active) {
-  bundles <- list()
-  for (gi in active) {
-    g <- groups[[gi]]
-    hit <- 0L
-    for (bi in seq_along(bundles)) {
-      h <- groups[[bundles[[bi]][1L]]]
-      if (h$m == g$m && h$b_used == g$b_used &&
-        identical(h$block_end, g$block_end) && identical(h$rng_state, g$rng_state)) {
-        hit <- bi
-        break
-      }
-    }
-    if (hit > 0L) {
-      bundles[[hit]] <- c(bundles[[hit]], gi)
-    } else {
-      bundles <- c(bundles, list(gi))
-    }
-  }
-  bundles
+# Partition the groups `active` into bundles whose next block of draws is identical:
+# the same set size and the same tie blocks. Active groups have all drawn equally often,
+# so the set size fixes the state of the stream. The two directions of an untied ranking always qualify until one
+# of them has resolved, which halves the cost of direction = "both". Internal.
+.bundle_groups <- function(groups, active, block_ends) {
+  same_blocks <- length(unique(block_ends)) == 1L
+  key <- vapply(groups[active], function(g) {
+    paste(g$m, if (same_blocks) "" else g$d)
+  }, character(1))
+  unname(split(active, factor(key, levels = unique(key))))
 }
 
 # An order of the jobs that gives contiguous, equally long chunks about the same
@@ -142,14 +125,14 @@
 }
 
 # Run every group to its stopping point. `groups` come from .observed_groups(),
-# `weights` holds one weight vector per direction (NULL without weights), and `map` is lapply() or its parallel twin on
+# `block_ends` and `weights` (NULL without weights) hold one vector per direction, `map` is lapply() or its parallel twin on
 # `workers` processes. A group draws while one of its pathways is still short of
 # target_hits, first `b0` draws, then doubling its total up to `b_max`. Which rounds
 # are drawn never affects a pathway's stopping draw, only when it is found. The NLES
 # null E_b holds the first round only: its size must not depend on how long the
 # group kept drawing, i.e. on the results. Internal.
-.run_groups <- function(groups, weights, N, L, X, seed, target_hits, b0, b_max, robust,
-                        map = lapply, workers = 1L) {
+.run_groups <- function(groups, block_ends, weights, N, L, X, seed, target_hits, b0,
+                        b_max, robust, map = lapply, workers = 1L) {
   groups <- lapply(groups, function(g) {
     k <- length(g$pathway)
     c(g, list(
@@ -162,28 +145,27 @@
       anyNA(g$L_hit) && g$b_used < b_max
     }, logical(1)))
     if (length(active) == 0L) break
-    bundles <- .bundle_groups(groups, active)
+    bundles <- .bundle_groups(groups, active, block_ends)
     jobs <- lapply(bundles, function(b) {
       g1 <- groups[[b[1L]]]
       # in double arithmetic, so that doubling cannot overflow
       target <- if (g1$b_used == 0L) b0 else min(2 * as.double(g1$b_used), b_max)
       list(
-        N = N, m = g1$m, L = L, X = X, block_end = g1$block_end,
+        N = N, m = g1$m, L = L, X = X,
         seed = .keyed_seed(seed, g1$m), rng_state = g1$rng_state,
         b_used = g1$b_used, n_new = as.integer(target) - g1$b_used,
         target_hits = target_hits, robust = robust,
-        groups = lapply(groups[b], function(g) {
-          list(obs = g$obs, c = g$c, L_hit = g$L_hit,
-            w = if (g$b_used == 0L && !is.null(weights)) g$d)
-        })
+        groups = lapply(groups[b], `[`, c("d", "obs", "c", "L_hit"))
       )
     })
-    # a draw costs about 20 us for the permutation and 0.3 us per hit in the top L
-    cost <- vapply(jobs, function(j) j$n_new * (60 + .top_hits(N, j$m, L)), numeric(1))
-    o <- .balance_jobs(cost, workers)
-    first <- any(vapply(groups[active], function(g) g$b_used == 0L, logical(1)))
+    # All jobs of a round draw equally often, so the set size ranks their cost.
+    o <- .balance_jobs(vapply(jobs, `[[`, integer(1), "m"), workers)
+    first <- groups[[active[1L]]]$b_used == 0L # the same for all active groups
     drawn <- vector("list", length(jobs))
-    drawn[o] <- map(jobs[o], .sampling_block, weights = if (first) weights)
+    drawn[o] <- map(
+      jobs[o], .sampling_block,
+      block_ends = block_ends, weights = if (first) weights
+    )
     for (j in seq_along(bundles)) {
       for (k in seq_along(bundles[[j]])) {
         gi <- bundles[[j]][k]

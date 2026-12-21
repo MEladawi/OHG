@@ -102,10 +102,11 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # shrinks), so the Monte-Carlo p-value stays valid. Internal kernel helper.
 .LOG_TOL <- 1e-12
 
-# Tolerance-aware `x <= ref` for log probabilities; `ref` is a scalar. Internal.
+# Tolerance-aware `x <= ref` for log probabilities. Internal.
 .log_le <- function(x, ref) {
-  x <= ref + .LOG_TOL * max(1, abs(ref))
+  x <= .log_cut(ref)
 }
+.log_cut <- function(ref) ref + .LOG_TOL * pmax(1, abs(ref))
 
 # Largest eligible cutoff L = ceiling(max_cutoff_frac * N). The product is
 # snapped to the nearest integer first when it sits within a few ulps of one:
@@ -211,37 +212,66 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   )
 }
 
-# log_stat of .mhg_core_pos for many hit sets at once: `hits` is a list of
-# (unsorted) hit positions, already cut to the top L. One vectorized phyper() call
-# replaces one call per set. Internal kernel.
-.mhg_log_stats <- function(hits, m, N, block_end = NULL, L = N, X = 1L) {
-  out <- numeric(length(hits))
+# Statistics of many hit sets at once: `hits` is a list of (unsorted) hit positions,
+# already cut to the top L. One vectorized phyper() call replaces one call per set.
+# Identical to .mhg_core_pos() on each set. Returns `log_stat`; with `edges = TRUE` also
+# the leading edges, as `overlap` (their sizes) and the vectors `pos` (positions) and
+# `draw` (the set each one belongs to, ascending).
+#
+# With a finite `cut` only sets with log_stat <= cut are scored and the others return 0,
+# which saves most phyper() calls when only small values matter (see .null_cutoffs()).
+# Internal kernel.
+.mhg_draws <- function(hits, m, N, block_end = NULL, L = N, X = 1L, cut = Inf,
+                       edges = FALSE) {
+  log_stat <- numeric(length(hits))
+  overlap <- integer(length(hits))
   n <- lengths(hits)
-  k <- unlist(hits, use.names = FALSE)
-  if (length(k) == 0L) {
-    return(out)
-  }
-  d <- rep.int(seq_along(hits), n)
-  k <- k[order(d, k, method = "radix")]
+  draw <- rep.int(seq_along(hits), n)
+  pos <- unlist(hits, use.names = FALSE)
+  pos <- pos[order(draw, pos, method = "radix")]
   q <- sequence(n)
-  if (is.null(block_end)) {
-    keep <- q >= X
-  } else {
-    k <- block_end[k]
+  k <- if (is.null(block_end)) pos else block_end[pos]
+  keep <- q >= X & k <= L
+  if (!is.null(block_end)) { # only the last hit of each block is a candidate
     last <- length(k)
-    keep <- c(k[-1L] != k[-last] | d[-1L] != d[-last], TRUE) & q >= X & k <= L
+    keep <- keep & c(k[-1L] != k[-last] | draw[-1L] != draw[-last], rep(TRUE, last > 0L))
   }
-  if (!all(keep)) {
-    k <- k[keep]
-    q <- q[keep]
-    d <- d[keep]
-  }
+  if (cut < 0) keep <- keep & k <= .null_cutoffs(cut, m, N, L)[q]
+  i <- which(keep)
   log_pv <- stats::phyper(
-    q = q - 1L, m = m, n = N - m, k = k,
+    q = q[i] - 1L, m = m, n = N - m, k = k[i],
     lower.tail = FALSE, log.p = TRUE
   )
-  o <- order(d, log_pv, method = "radix")
-  first <- o[!duplicated(d[o])]
-  out[d[first]] <- log_pv[first]
-  out
+  o <- order(draw[i], log_pv, method = "radix")
+  first <- o[!duplicated(draw[i][o])]
+  log_stat[draw[i][first]] <- log_pv[first]
+  if (!edges) {
+    return(list(log_stat = log_stat))
+  }
+  # The candidates run from the shallowest to the deepest within a draw, so the last
+  # assignment is the deepest (tolerance-)tied minimum.
+  tied <- which(.log_le(log_pv, log_stat[draw[i]]))
+  overlap[draw[i][tied]] <- q[i][tied]
+  edge <- q <= overlap[draw]
+  list(log_stat = log_stat, overlap = overlap, pos = pos[edge], draw = draw[edge])
+}
+
+# Deepest cutoff k <= L at which an overlap of q = 1, 2, ... has a log tail of at most
+# `cut` (0 where there is none): the tail grows with k, so a bisection finds it. A set
+# has log_stat <= cut exactly when one of its candidates (q, k) sits at or above that
+# cutoff, which decides the comparison without computing the tail. The margin keeps
+# candidates within rounding of `cut`; those are still compared by their tail.
+# Internal.
+.null_cutoffs <- function(cut, m, N, L) {
+  cut <- cut + 1e-9 * max(1, abs(cut))
+  q <- seq_len(min(m, L))
+  lo <- integer(length(q))
+  hi <- rep.int(as.integer(L), length(q))
+  while (any(lo < hi)) {
+    mid <- lo + (hi - lo + 1L) %/% 2L
+    ok <- stats::phyper(q - 1L, m, N - m, mid, lower.tail = FALSE, log.p = TRUE) <= cut
+    lo <- ifelse(ok, mid, lo)
+    hi <- ifelse(ok, hi, mid - 1L)
+  }
+  lo
 }

@@ -46,7 +46,7 @@ pass_size <- function(job) {
   done <- 0L
   while (done < max(job$caps) && any(lengths(pos) < 100L)) {
     n <- min(10000L, min(job$caps[job$caps > done]) - done)
-    ls <- OHG:::.null_log_stats(job$N, job$m, n, NULL, job$L, 1L)
+    ls <- OHG:::.mhg_draws(OHG:::.null_hits(job$N, job$m, n, job$L), job$m, job$N, L = job$L)$log_stat
     for (i in which(lengths(pos) < 100L)) {
       pos[[i]] <- c(pos[[i]], done + which(OHG:::.log_le(ls, job$obs[i])))
     }
