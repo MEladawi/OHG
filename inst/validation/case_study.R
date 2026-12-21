@@ -163,7 +163,12 @@ overlap <- ggplot(overlap_df, aes(category, n, fill = category)) +
   theme_minimal(base_size = 12)
 ggsave(file.path(arg$out, "ohg_vs_gsea_overlap.png"), overlap, width = 6, height = 5, dpi = 150)
 
-clean_go <- function(x) str_wrap(str_to_sentence(tolower(gsub("_", " ", sub("^GOBP_", "", x)))), 45)
+clean_go <- function(x) {
+  x <- str_to_sentence(tolower(gsub("_", " ", sub("^GOBP_", "", x))))
+  x <- str_replace_all(x, c("(?i)\\bdna\\b" = "DNA", "(?i)\\bdsrna\\b" = "dsRNA", "(?i)\\btor\\b" = "TOR",
+    "\\bgolgi\\b" = "Golgi", "\\bg2 m\\b" = "G2/M"))
+  str_wrap(x, 45)
+}
 top10 <- bind_rows(
   merged |> filter(!is.na(padj_ohg)) |>
     transmute(tool = "OHG", pathway, direction = str_to_title(direction_ohg), fdr = padj_ohg),

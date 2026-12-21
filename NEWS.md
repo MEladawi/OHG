@@ -19,13 +19,80 @@ p-values, cutoffs and leading edges can differ from 1.0.0 for some pathways.
   `"zero_null_median"`, `"nonfinite"`).
 * The `direction` column is now always present, also for single-direction runs.
 * With `method = "adaptive"`, the null behind `E_null`, `NLES` and `NLES_z` now uses
-  the baseline draws only (`B0 = max(n_perm, min_perm_nles)`), so it no longer
+  the first round of draws only (`B0 = max(n_perm, min_perm_nles)`, enlarged when few
+  random sets have a leading edge, see *New features*), so it no longer
   depends on the stopping rule or on how many other pathways share the set size.
   For adaptive runs, `NLES_z` therefore differs slightly from the 1.0.0 `NLES`; with
   `method = "permutation"` it is identical.
 * `min_nles_support` now gates `NLES_z` only. A null with zero spread (for example,
   constant weights) gives `NLES = 1` and `NLES_z = NA`; the ratio is gated only by
   `min_perm_nles` and a non-positive `E_null`.
+* The zero-spread gate of `NLES_z` is relative to the null's magnitudes, so `NLES_z`
+  no longer depends on the scale of `weight` (weights on a `1e-9` scale blanked it
+  for every pathway).
+* `hits` is a list column (one character vector of leading-edge ids per row, in
+  rank order from the tested end), so ids containing spaces survive. For a flat
+  file, join it first: `res$hits <- vapply(res$hits, paste, "", collapse = ";")`.
+* `plot_ohg_leading_edge()` defaults to `max_cutoff_frac = 0.25`, the default of
+  `ohg_enrichment()`; it used to scan the whole list. Arguments of 1.0.0 keep their
+  positions in every function; new ones come last.
+* Inputs that used to be accepted silently are now errors: logical values for numeric
+  arguments (`max_cutoff_frac = TRUE`), a matrix as gene sets, `rank_stat` or `weight`
+  whose names do not match `ranked_genes`, and invalid arguments of the lower-level
+  functions `ohg_statistic()`, `ohg_permutation_null()` and `tie_boundaries()`.
+* New columns `tied_tails` (after `direction`) and `hits_pos`, `hits_neg`,
+  `hits_zero` (after `leading_edge_fraction`); see *New features*.
+* Pathways with fewer genes than `min_hits` are no longer counted in the
+  multiple-testing family: they can never reach an eligible cutoff, whatever the
+  ranking. With `min_hits > 1`, `p_adjust` can be smaller than before.
+* Genes tied on `rank_stat` are put in a fixed order (by id, independent of locale)
+  before testing, so the order in which tied genes were listed no longer moves
+  `E_null`, `NLES` or `NLES_z`. Results for tied rankings can differ slightly
+  from earlier versions.
+* When no pathway has an eligible leading edge the result is a zero-row tibble
+  with every column, and a warning; it used to be an error.
+* With `method = "permutation"`, a pathway whose `n_perm` shuffles hold fewer than
+  `target_hits` exceedances is now `resolution_limited`, with one warning when such
+  a pathway is near significance. At the new default of `target_hits` that means
+  fewer than 50 exceedances.
+* `target_hits` defaults to 50 (it was 10), so adaptive p-values differ from 1.0.0. The
+  relative Monte-Carlo error of a resolved p-value falls from about 32% to 14%. On a
+  contrast with 3,428 GO:BP sets the run took 1.4 times as long, and the calls that
+  changed between five seeds fell from 18 to 4. `target_hits = 10L` gives the old
+  behavior; for publication use `target_hits = 100L` with `n_perm_max = 5e5`.
+* `method = "exact"` is removed; it only stopped with "not implemented".
+* Rows tied on `p_value` are ordered by decreasing `neg_log10_mHG`, then `pathway`
+  and `direction`. `p_value`, `p_adjust` and `n_exceed` carry no names, and
+  `n_perm_used` and `n_exceed` are always integers.
+
+## New features
+
+* New columns after `resolution_limited`: `L_hit` (a resolved `p_value` is
+  `target_hits / L_hit`), `p_ci_low` and `p_ci_high` (pointwise 95% Monte-Carlo
+  interval for `p_value`: exact negative-binomial, or exact binomial for a capped
+  pathway) and `decision_stable`. They are `NA` under `method = "permutation"`.
+* `decision_stable` is `TRUE` when the call `p_adjust <= alpha` is the same with every
+  p-value of the family at its lower limit and every p-value at its upper limit. The
+  correction couples the pathways, so moving one p-value at a time is not enough. It
+  flags borderline calls and never changes a p-value.
+* `min_perm_nles` now counts usable draws, those with a leading edge. How often a random
+  set has one depends only on the list length, the set size, `max_cutoff_frac` and
+  `min_hits`; the first round is enlarged accordingly, up to `n_perm_max`. With
+  `min_hits = 3`, sets of 10 genes used to get `NLES = NA` at the default `n_perm`. The
+  new column `n_perm_nles` (after `E_null`) reports the count.
+* `hits_pos`, `hits_neg` and `hits_zero` count the leading-edge genes by the sign of
+  their `rank_stat`. `direction` names the tested end of the list, not the sign of
+  its genes; on a mostly negative ranking a set can sit at the top while its genes
+  are negative, and these counts show it.
+* `tied_tails`: with `collapse_both`, `TRUE` when the two ends were equally enriched
+  (equal p-value and an equal statistic up to rounding), so the kept direction
+  (`"up"`) is arbitrary.
+* The warning about capped pathways names the cap and is given only when the call of a
+  capped pathway is not settled (`decision_stable = FALSE`).
+* `min_hits` larger than the deepest allowed cutoff gives an explicit warning: no
+  pathway can have a leading edge.
+* The NLES warnings come once per run, naming how many pathways each gate affected,
+  instead of once per set size and direction.
 
 ### Migrating from 1.0.0
 
@@ -36,15 +103,22 @@ p-values, cutoffs and leading edges can differ from 1.0.0 for some pathways.
 * Code that dropped or expected a missing `direction` column on single-direction
   runs: the column is now always there.
 * `NLES` thresholds: the neutral value is `1`, not `0`.
+* Code that split `hits` on spaces: it is now a list column; use it directly, or
+  join it with `vapply(hits, paste, "", collapse = ";")` for export.
+* Code that caught the "No pathway had overlap >= 1." error: check `nrow(res) == 0`.
 
 ## Bug fixes
 
+* A non-finite `weight` on the weaker copy of a duplicated gene is an error; it was
+  dropped before the check.
+* A tiny positive `max_cutoff_frac` allows at least one rank; it could round to none.
+* `read_gmt()` trims Unicode white space, as `ohg_enrichment()` does.
 * Mathematically equal tail probabilities computed from different cutoffs differ by
   a few units in the last place, with a platform-dependent sign. Exact comparisons
   on them decided which cutoff won and whether a permutation counted as an
   exceedance, which could change a p-value across the 0.05 line (0.044 against an
   exact 0.050 in a 48-gene example). Log-probability comparisons now use a small
-  relative tolerance; ties go to the deepest tied cutoff and count as exceedances.
+  relative tolerance (1e-12); ties go to the deepest tied cutoff and count as exceedances.
 * Missing, empty and whitespace-only gene ids in `ranked_genes` are now an error.
   They used to match the same values in a gene set, so a set of blank ids could be
   called significant. A gene-set list with a missing name is rejected too.
@@ -62,19 +136,88 @@ p-values, cutoffs and leading edges can differ from 1.0.0 for some pathways.
 * The default `n_perm_max` no longer overflows to `NA` for a small `alpha` or many
   tests, and never sits below the baseline `B0`.
 * `build_nulls()` gives the same draws for any `n_cores`.
-* `plot_ohg_leading_edge()` gains a `direction` argument, prepares the list like
-  `ohg_enrichment()` (de-duplication, id checks), and defaults to
-  `max_cutoff_frac = 0.25`, so its marked cutoff matches `cutoff_rank`. It used to
-  plot the up end only, with an unrestricted scan.
-* `seed`, `robust_nles` and `collapse_both` are validated up front.
+* `plot_ohg_leading_edge()` gains a `direction` argument (last position) and prepares
+  the list like `ohg_enrichment()` (de-duplication, id checks), so its marked cutoff
+  matches `cutoff_rank`. It used to plot the up end only.
+* `seed`, `robust_nles` and `collapse_both` are validated up front. `seed` must be
+  a whole number within the integer range: `1.1` and `1.9` gave the same
+  permutations, and beyond the range every set size shared one stream.
+* `max_cutoff_frac * N` is snapped to the nearest integer when it is within a few
+  units in the last place of one before rounding up: `0.07 * 100` gave `L = 8`
+  instead of 7. `plot_ohg_leading_edge()` uses the same rule.
+* A tie in `|rank_stat|` between two copies of a duplicated gene (for example -5
+  and +5) keeps the copy given first; it used to prefer the positive one. The
+  duplicate warning says "the first copy" when `rank_stat` is `NULL`.
+* `collapse_both` compares the two tails with the package's rounding tolerance, so
+  mathematically equal tails are a tie (kept as `"up"`, flagged by `tied_tails`)
+  instead of being decided by floating-point noise.
+* Ids made only of Unicode white space (no-break, figure or thin space) are blank:
+  an error in `ranked_genes`, dropped from gene sets, rejected as set names.
+* `p_adjust_method` must be a single method name; `min_hits` is bounded by the
+  integer range (`3e9` crashed).
+* `coerce_gene_sets()` names a directory or a missing file and rejects a data frame;
+  `read_gmt()` reports malformed lines by line number.
+* `ohg_statistic()` counts only the set's genes present in the list, once each: a
+  duplicated or absent member inflated `m`.
+* `plot_ohg_leading_edge()` validates `gene_set`, `max_cutoff_frac` and `min_hits`.
+* `NLES_status` is `"nonfinite"` when the ratio overflows (it reported `Inf` as
+  `"ok"`); `E_null` is `NA`, not `NaN`, when no shuffle had a leading edge.
+* Warning texts are accurate: "NLES is unaffected" only when it is, "mean" under
+  `robust_nles = FALSE`, and all-zero weights get one warning saying `NLES` will be
+  `NA`. The permutation-cap warning suggests raising `n_perm_max` 2 to 5
+  times, and `target_hits` with it when the pathways are close to resolving, instead
+  of a formula that could overflow to `NA`, name a cap below the one already used, or
+  ask for far more permutations than needed.
+* `ohg_winsorize()` warns when `x` has no finite value or when the cap erases every
+  nonzero value; `ohg_shrink_lfc()` rejects `se <= 0`.
+* Parallel runs no longer warn on every call: the fork check uses
+  `parallelly::supportsMulticore()` (future 1.83.0 deprecated its own).
+
+## Performance
+
+* Rankings with ties are scored in time proportional to the set size, not the list
+  length. A 20,000-gene run with ties is about 7 times faster, close to an untied one.
+* The up and down ends of one set size draw the same permutations whenever their tie
+  blocks match (always on a continuous ranking), so each block is drawn once and scored
+  for both.
+* Parallel runs send workers only what they need and spread the work evenly; large and
+  small set sizes used to go to different workers.
+* All of these leave the results identical.
+
+## Dependencies
+
+* `dplyr` and `purrr` are no longer imported; the package imports only `methods`,
+  `stats` and `tibble`. `parallelly` is suggested.
 
 ## Documentation
 
 * A capped (`resolution_limited`) p-value is described as valid but imprecise. It
   was described as a conservative lower bound, which it is not.
+* The help page and the README have a table of settings (exploratory, default,
+  publication, sensitivity check), and explain that a significant pathway is usually
+  capped at the default `n_perm_max`: `resolution_limited = TRUE` with
+  `decision_stable = TRUE` is a settled call with a coarse p-value.
+* The help page gives the formula of `p_value` for resolved, capped and collapsed rows.
 * The README states the competitive null hypothesis and its exchangeability
-  assumption, describes `NLES` as a descriptive relative magnitude, and notes its
+  assumption at the top, with the size of the error under within-pathway correlation, describes `NLES` as a descriptive relative magnitude, and notes its
   association with cutoff depth.
+* The README introduction describes OHG as a competitive test that permutes gene
+  labels, not samples, and notes that agreement with GSEA on the same ranking is
+  supporting evidence, not independent replication. The shortlist recipe sorts by
+  `NLES` (sorting by `NLES_signed` put every up pathway before every down one).
+* The `n_perm_max` default is documented with the baseline
+  `B0 = max(n_perm, min_perm_nles)`, `E_null` as the mean under
+  `robust_nles = FALSE`, and `NLES_z` with `mad()`'s 1.4826 constant.
+* The comparison with GOrilla, `xlmhg` and ActivePathways in the README is corrected.
+* The README comparison with GSEA was rerun with this version and rewritten. The earlier
+  text said that OHG calls have more compact leading edges and that OHG reports a broad
+  program with fewer redundant terms; the rerun does not support either statement.
+* `inst/validation/` in the repository holds the scripts and results behind the
+  statistical claims: exact level and interval coverage on a dense grid of thresholds,
+  and false-discovery rates for both tails, tied and overlapping sets. It is not part
+  of the package build.
+* The repository runs `R CMD check` on Linux, macOS and Windows through GitHub
+  Actions.
 
 # OHG 1.0.0
 
