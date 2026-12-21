@@ -25,6 +25,7 @@
 #'
 #' @export
 ohg_winsorize <- function(x, p = 0.99) {
+  .check_plain(x, "x")
   x <- .as_vector(x, "x")
   if (!is.numeric(x)) {
     stop("`x` must be a numeric vector.", call. = FALSE)

@@ -6,7 +6,8 @@
 #' members (white space only, Unicode included) are dropped. Whole-number ids become
 #' text. A blank set name is an error for all three. A data frame is
 #' rejected (split it into a list first), and so is a set given as a matrix with more
-#' than one column or as logical values. The `.gmt` path is
+#' than one column, as logical values, or as numbers with a class (such as
+#' integer64). The `.gmt` path is
 #' parsed by [read_gmt()]; the `GeneSetCollection` branch needs the suggested
 #' GSEABase package.
 #'
@@ -47,6 +48,9 @@ coerce_gene_sets <- function(gene_sets) {
     nm <- names(gene_sets)
     if (is.null(nm) || any(.blank_id(nm))) {
       stop("`gene_sets` must be fully named (one name per gene set, none blank).", call. = FALSE)
+    }
+    for (i in seq_along(gene_sets)) {
+      .check_plain(gene_sets[[i]], paste0("gene_sets$", nm[i]))
     }
     ok <- vapply(gene_sets, function(g) {
       is.null(g) || (.is_ids(g) && .is_one_column(g))

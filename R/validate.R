@@ -1,6 +1,6 @@
 # TRUE for one whole number from `min` up to the integer range. Internal.
 .is_count <- function(x, min = 1) {
-  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
+  .is_plain_number(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
     x <= .Machine$integer.max
 }
 
@@ -15,7 +15,7 @@
 
 # Stop unless `x` is one number in (0, 1]. Internal.
 .check_fraction <- function(x, arg) {
-  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
+  if (!.is_plain_number(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
     stop(sprintf("`%s` must be a single number in (0, 1].", arg), call. = FALSE)
   }
   invisible(x)
@@ -54,6 +54,26 @@
   invisible(seed)
 }
 
+# TRUE for numbers that base R reads as they are: a numeric vector or matrix without a
+# class. A class such as bit64's integer64 stores its values in a form that sorting,
+# sprintf() and arithmetic read as other numbers, without an error. Internal.
+.is_plain_number <- function(x) is.numeric(x) && is.null(oldClass(x))
+
+# Stop when `x` is numeric with a class (see .is_plain_number()). Internal.
+.check_plain <- function(x, arg) {
+  if (is.numeric(x) && !is.null(oldClass(x))) {
+    stop(sprintf(
+      paste0(
+        "`%s` is numeric of class %s, which base R would misread. Pass ids as text ",
+        "(as.character()) and values as plain numbers (as.double(), after checking ",
+        "that no precision is lost)."
+      ),
+      arg, paste(class(x), collapse = "/")
+    ), call. = FALSE)
+  }
+  invisible(x)
+}
+
 # TRUE for a vector or a matrix with one column. Internal.
 .is_one_column <- function(x) {
   d <- dim(x)
@@ -61,11 +81,12 @@
 }
 
 # TRUE for what can hold gene ids: text, a factor, or whole numbers such as Entrez ids.
-# Logical values are not ids. Internal.
+# Logical values are not ids, nor numbers with a class. NA is a missing id; NaN, like
+# Inf, is not a number an id can be. Internal.
 .is_ids <- function(x) {
   if (is.numeric(x)) {
-    x <- x[!is.na(x)]
-    return(all(is.finite(x) & x == round(x)))
+    v <- x[!is.na(x) | is.nan(x)]
+    return(.is_plain_number(x) && all(is.finite(v) & v == round(v)))
   }
   is.character(x) || is.factor(x)
 }
@@ -148,8 +169,8 @@
 #' is the caller's decision, made before ranking. `rank_stat`
 #' and `weight` are matched to `ranked_genes` by position; if they carry gene names
 #' that contradict that order the call is an error, otherwise names are dropped. Each
-#' of the three can also be a one-column matrix; a wider one is an error.
-#' Every supplied value must be finite, also on a duplicate that is dropped.
+#' of the three can also be a one-column matrix; a wider one is an error, and so is
+#' numeric input with a class (such as integer64). Every supplied value must be finite.
 #'
 #' @param ranked_genes Character vector, or whole-number ids, which become text. When `rank_stat` is supplied the order is
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
@@ -161,6 +182,9 @@
 #'
 #' @noRd
 validate_inputs <- function(ranked_genes, rank_stat, weight) {
+  .check_plain(ranked_genes, "ranked_genes")
+  .check_plain(rank_stat, "rank_stat")
+  .check_plain(weight, "weight")
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
   weight <- .as_vector(weight, "weight")

@@ -93,3 +93,29 @@ test_that("the leading arguments keep their positions", {
   ))
 })
 
+
+test_that("numbers with a class, such as integer64, are rejected", {
+  # bit64 stores an integer64 in the bits of a double: sorted, printed or summed as a
+  # double it is another number, and the results changed without an error.
+  i64 <- function(x) structure(x, class = "integer64")
+  g <- paste0("g", 1:20)
+  s <- list(A = g[1:3], B = g[18:20])
+  expect_error(ohg_enrichment(g, s, rank_stat = i64(as.double(20:1))), "`rank_stat` is numeric of class integer64")
+  expect_error(ohg_enrichment(g, s, weight = i64(as.double(1:20))), "`weight` is numeric of class integer64")
+  expect_error(ohg_enrichment(i64(as.double(1:20)), s), "`ranked_genes` is numeric of class")
+  expect_error(ohg_enrichment(g, list(A = i64(c(1, 2)))), "`gene_sets\\$A` is numeric of class")
+  expect_error(ohg_enrichment(g, s, rank_stat = structure(20:1, class = "myclass")), "class myclass")
+  expect_error(ohg_enrichment(g, s, n_perm = i64(2000)), "`n_perm`")
+  expect_error(ohg_enrichment(g, s, max_cutoff_frac = i64(0.25)), "`max_cutoff_frac`")
+  expect_error(ohg_winsorize(i64(c(1, 2))), "`x` is numeric of class")
+  expect_error(ohg_shrink_lfc(i64(c(1, 2)), c(1, 1)), "`lfc` is numeric of class")
+  expect_error(ohg_shrink_lfc(c(1, 2), i64(c(1, 1))), "`se` is numeric of class")
+  skip_if_not_installed("ggplot2")
+  expect_error(plot_ohg_leading_edge(g, i64(c(1, 2))), "`gene_set` is numeric of class")
+})
+
+test_that("NaN is not a gene id, like Inf; NA is a missing one", {
+  expect_error(coerce_gene_sets(list(A = c(1, 2, NaN))), "not: A")
+  expect_identical(coerce_gene_sets(list(A = c(1, 2, NA))), list(A = c("1", "2")))
+  expect_error(validate_inputs(c(1, NaN), NULL, NULL), "whole-number ids")
+})

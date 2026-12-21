@@ -20,6 +20,8 @@
 #'
 #' @export
 ohg_shrink_lfc <- function(lfc, se) {
+  .check_plain(lfc, "lfc")
+  .check_plain(se, "se")
   lfc <- .as_vector(lfc, "lfc")
   se <- .as_vector(se, "se")
   if (!is.numeric(lfc) || !is.numeric(se)) {

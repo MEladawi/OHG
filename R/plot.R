@@ -43,6 +43,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
     )
   }
   direction <- match.arg(direction)
+  .check_plain(gene_set, "gene_set")
   gene_set <- .as_vector(gene_set, "gene_set")
   if (!.is_ids(gene_set)) {
     stop("`gene_set` must be a vector of gene ids (text or whole numbers).", call. = FALSE)
