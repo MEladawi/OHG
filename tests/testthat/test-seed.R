@@ -99,3 +99,33 @@ test_that("restoring a session without a generator state does not warn", {
   expect_silent(restore()) # nothing was drawn in between
   expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
 })
+
+test_that("NLES from a second run on the significant sets equals the full run", {
+  # The fast path for big jobs: significance without weight, then NLES for the shortlist.
+  # Streams depend on the set size and the seed only, so the values are identical.
+  set.seed(12)
+  g <- paste0("g", 1:600)
+  rs <- stats::rnorm(600)
+  top <- g[order(-rs)]
+  sets <- c(
+    lapply(stats::setNames(nm = paste0("R", 1:40)), function(i) sample(g, sample(8:30, 1))),
+    list(UP1 = top[c(1:8, 300:310)], UP2 = top[c(2:12, 400:405)], DN1 = rev(top)[1:15])
+  )
+  w <- abs(stats::rnorm(600))
+  cols <- c("E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed", "NLES_status")
+  for (collapse in c(TRUE, FALSE)) {
+    run <- function(s, weight = NULL) {
+      ohg_enrichment(g, s, rank_stat = rs, weight = weight, direction = "both",
+        collapse_both = collapse, n_perm = 300L, min_perm_nles = 50L, seed = 4)
+    }
+    full <- run(sets, w)
+    short <- run(sets)
+    short <- short[short$p_adjust <= 0.05, ]
+    expect_gt(nrow(short), 0L)
+    expect_identical(short$p_adjust, full$p_adjust[seq_len(nrow(short))])
+    effects <- run(sets[unique(short$pathway)], w)
+    i <- match(paste(short$pathway, short$direction), paste(effects$pathway, effects$direction))
+    j <- match(paste(short$pathway, short$direction), paste(full$pathway, full$direction))
+    expect_identical(effects[i, cols], full[j, cols])
+  }
+})
