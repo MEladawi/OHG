@@ -144,7 +144,6 @@ test_that("sign(NLES_signed) matches direction; down mirrors up on the reversed 
     sign(both$NLES_signed[ok]),
     ifelse(both$direction[ok] == "up", 1, -1)
   )
-  expect_identical(both$NLES < 1, both$NLES_z < 0)
 
   # Reversing rank_stat swaps the ends: the down rows of the reversed run equal
   # the up rows of the original run, with the opposite sign.

@@ -32,7 +32,7 @@ test_that("NLES columns are identical for n_cores = 1 vs 2 (both methods)", {
     )
     r1 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 1L))
     r2 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 2L))
-    for (col in c("p_value", "E_null", "NLES", "NLES_signed", "NLES_z", "NLES_status")) {
+    for (col in c("p_value", "E_null", "NLES", "NLES_signed", "NLES_status")) {
       expect_identical(r2[[col]], r1[[col]], label = paste(meth, col))
     }
   }

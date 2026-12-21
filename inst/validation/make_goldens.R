@@ -9,7 +9,8 @@
 # removing the ladder had to reproduce every column that survived. The one column
 # whose definition changed in the same step is decision_stable (it now moves the
 # whole family to its interval ends instead of one pathway at a time), so the test
-# compares that column with its definition, not with the golden. The redraw goldens
+# compares that column with its definition, not with the golden. Later the columns
+# h_final, mHG_stat and NLES_z were removed; the goldens still hold them. The redraw goldens
 # were last regenerated when genes tied on rank_stat were put in id order; they have
 # no ties, and only column types and the row order changed.
 library(OHG)
@@ -30,9 +31,9 @@ for (signed in c(FALSE, TRUE)) {
   r <- suppressWarnings(run_redraw_fixture(signed))
   keep <- r[c(
     "pathway", "direction", "set_size", "cutoff_rank", "overlap",
-    "leading_edge_fraction", "neg_log10_mHG", "mHG_stat", "p_value", "p_adjust",
+    "leading_edge_fraction", "neg_log10_mHG", "p_value", "p_adjust",
     "p_adjust_method", "n_perm_used", "n_exceed", "resolution_limited", "E_obs",
-    "E_null", "NLES", "NLES_signed", "NLES_z", "NLES_status", "hits"
+    "E_null", "NLES", "NLES_signed", "NLES_status", "hits"
   )]
   attr(keep, "L_used") <- attr(r, "L_used")
   attr(keep, "X_used") <- attr(r, "X_used")

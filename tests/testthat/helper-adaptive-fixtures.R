@@ -70,9 +70,14 @@ run_adaptive_scenario <- function(name, ...) {
   do.call(run, args)
 }
 
+# Columns the goldens hold that ohg_enrichment() no longer returns.
+removed_columns <- c("h_final", "mHG_stat", "NLES_z")
+
 # The redraw goldens predate `hits` as a list column and store the ids joined by
-# spaces; compare either form through this view. Attributes (L_used, X_used) are kept.
+# spaces; compare either form through this view, without the removed columns.
+# Attributes (L_used, X_used) are kept.
 golden_view <- function(x) {
+  x <- x[setdiff(names(x), removed_columns)]
   if (is.list(x$hits)) x$hits <- vapply(x$hits, paste, "", collapse = " ")
   x
 }

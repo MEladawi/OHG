@@ -204,7 +204,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     }
     if (all(aw == 0)) {
       warning(
-        "`weight` is all zero; NLES and NLES_z will be NA for every pathway.",
+        "`weight` is all zero; NLES will be NA for every pathway.",
         call. = FALSE
       )
     } else {
@@ -213,7 +213,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
       }
       if (length(unique(aw)) == 1L) {
         warning(
-          "`abs(weight)` is all-equal; NLES will be 1 and NLES_z NA for every pathway.",
+          "`abs(weight)` is all-equal; NLES will be 1 for every pathway.",
           call. = FALSE
         )
       }

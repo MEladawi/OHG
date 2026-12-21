@@ -275,7 +275,7 @@ test_that("the cap warning is limited to unstable calls and its advice is sane",
 test_that("the adaptive NLES null does not depend on same-size siblings", {
   # E_b is frozen at the baseline B0 draws, so adding a strongly enriched pathway
   # of the same size (which makes the group draw far longer) must leave E_null,
-  # NLES and NLES_z of every other pathway unchanged.
+  # NLES of every other pathway unchanged.
   set.seed(12)
   N <- 300L
   genes <- paste0("g", seq_len(N))
@@ -293,7 +293,7 @@ test_that("the adaptive NLES null does not depend on same-size siblings", {
   b <- run(c(base, list(STRONG = top[1:12])))
   expect_gt(max(b$n_perm_used), max(a$n_perm_used)) # the group drew longer
   for (pw in names(base)) {
-    for (col in c("E_obs", "E_null", "NLES", "NLES_z", "NLES_status")) {
+    for (col in c("E_obs", "E_null", "NLES", "NLES_status")) {
       expect_identical(b[[col]][b$pathway == pw], a[[col]][a$pathway == pw],
         label = paste(pw, col)
       )

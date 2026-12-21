@@ -13,7 +13,7 @@
     hits_pos = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] > 0),
     hits_neg = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] < 0),
     hits_zero = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] == 0),
-    neg_log10_mHG = -st$log_stat / log(10), mHG_stat = exp(st$log_stat),
+    neg_log10_mHG = -st$log_stat / log(10),
     p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
     n_exceed = as.integer(unname(n_exceed)),
     resolution_limited = unname(resolution_limited),
@@ -21,7 +21,7 @@
     decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, n_perm_nles = eff$n_perm_nles,
     NLES = eff$NLES,
-    NLES_signed = eff$NLES_signed, NLES_z = eff$NLES_z, NLES_status = eff$NLES_status,
+    NLES_signed = eff$NLES_signed, NLES_status = eff$NLES_status,
     tied_tails = NA,
     hits = rg[st$le_idx]
   )
@@ -50,13 +50,13 @@
     set_size = integer(0), cutoff_rank = integer(0), overlap = integer(0),
     leading_edge_fraction = numeric(0), hits_pos = integer(0),
     hits_neg = integer(0), hits_zero = integer(0), neg_log10_mHG = numeric(0),
-    mHG_stat = numeric(0), p_value = numeric(0), p_adjust = numeric(0),
+    p_value = numeric(0), p_adjust = numeric(0),
     p_adjust_method = character(0), n_perm_used = integer(0),
     n_exceed = integer(0), resolution_limited = logical(0),
     L_hit = integer(0), p_ci_low = numeric(0), p_ci_high = numeric(0),
     decision_stable = logical(0), E_obs = numeric(0), E_null = numeric(0),
     n_perm_nles = integer(0),
-    NLES = numeric(0), NLES_signed = numeric(0), NLES_z = numeric(0),
+    NLES = numeric(0), NLES_signed = numeric(0),
     NLES_status = character(0), hits = list()
   )
 }
@@ -121,14 +121,11 @@
 #'   refer to. Apart from that default cap it never changes a p-value.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
 #' @param min_perm_nles Minimum permutations with a non-empty leading edge before
-#'   `NLES` and `NLES_z` are reported (a stability gate). A small set, a high
+#'   `NLES` is reported (a stability gate). A small set, a high
 #'   `min_hits` or a low `max_cutoff_frac` leaves many null draws without one
 #'   (`n_perm_nles` counts the usable ones). `NLES_status` is then
 #'   `"insufficient_perm"`; raise `n_perm`.
-#' @param min_nles_support Minimum distinct null magnitudes before `NLES_z` is
-#'   reported. Does not gate `NLES`.
-#' @param robust_nles Median/MAD (default) versus mean/SD for `E_obs`, `E_null`
-#'   and `NLES_z`.
+#' @param robust_nles Median (default) versus mean for `E_obs` and `E_null`.
 #' @param collapse_both If `TRUE` with `direction = "both"`, keep the more
 #'   significant direction per pathway (smaller raw `p_value`; on equal `p_value`
 #'   the larger `neg_log10_mHG`, equal within a relative tolerance of `1e-12`
@@ -181,9 +178,8 @@
 #'     \item{`hits_pos`, `hits_neg`, `hits_zero`}{Leading-edge genes with positive,
 #'       negative and zero `rank_stat` (they sum to `overlap`). `NA` when
 #'       `rank_stat` is `NULL`.}
-#'     \item{`neg_log10_mHG`}{`-log10` of the mHG statistic (larger = sharper).}
-#'     \item{`mHG_stat`}{The raw mHG statistic (a minimum tail probability, not a
-#'       p-value).}
+#'     \item{`neg_log10_mHG`}{`-log10` of the mHG statistic, a minimum tail
+#'       probability and not a p-value (larger = sharper).}
 #'     \item{`p_value`}{Permutation-calibrated p-value (significance):
 #'       `target_hits / L_hit` when resolved, `(n_exceed + 1) / (n_perm_used + 1)`
 #'       when `resolution_limited` or under `method = "permutation"`. With
@@ -245,11 +241,6 @@
 #'       `NLES < 1`.}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES. A value of 0 has no direction.}
-#'     \item{`NLES_z`}{Robust z-score `(E_obs - E_null) / mad(E_b)`, with `mad()`'s
-#'       default consistency constant 1.4826 (`sd(E_b)` when `robust_nles = FALSE`;
-#'       the meaning of `NLES` before version 2.0.0). `NLES < 1` exactly when `NLES_z < 0`. Also `NA`
-#'       when the null spread is ~0 relative to the null magnitudes or the null has
-#'       fewer than `min_nles_support` distinct values.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,
 #'       `"insufficient_perm"`, `"zero_null_median"` or `"nonfinite"`.}
 #'     \item{`hits`}{List column: the leading-edge gene ids of each row, in rank
@@ -302,7 +293,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
                            max_cutoff_frac = 0.25, min_hits = 1L,
                            alpha = 0.05,
                            min_set_size = 3L, min_perm_nles = 1000L,
-                           min_nles_support = 10L, robust_nles = TRUE,
+                           robust_nles = TRUE,
                            collapse_both = FALSE, method = "adaptive",
                            seed = NULL, n_cores = 1L) {
   method <- match.arg(method, c("adaptive", "permutation"))
@@ -314,8 +305,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # >= 1; alpha is a probability in (0, 1).
   counts <- list(
     n_perm = n_perm, target_hits = target_hits, min_set_size = min_set_size,
-    min_perm_nles = min_perm_nles, min_nles_support = min_nles_support,
-    n_cores = n_cores
+    min_perm_nles = min_perm_nles, n_cores = n_cores
   )
   for (nm in names(counts)) {
     x <- counts[[nm]]
@@ -330,7 +320,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   target_hits <- as.integer(target_hits)
   min_set_size <- as.integer(min_set_size)
   min_perm_nles <- as.integer(min_perm_nles)
-  min_nles_support <- as.integer(min_nles_support)
   n_cores <- as.integer(n_cores)
   if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.numeric(n_perm_max) ||
     !is.finite(n_perm_max) || n_perm_max < 1 || n_perm_max != round(n_perm_max) ||
@@ -544,28 +533,16 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   )
   results <- lapply(groups, function(g) {
     ctx <- dir_ctx[[g$d]]
-    summ <- if (is.null(ctx$w)) {
-      NULL
-    } else {
-      .nles_summary_from_Eb(
-        g$E_b, robust_nles, min_perm_nles, min_nles_support,
-        warn = FALSE
-      )
-    }
-    list(
-      rows = .group_rows(g, ctx, adaptive, target_hits, summ),
-      gates = if (is.null(summ)) list() else list(list(gate = summ$gate, n = length(g$pathway)))
-    )
+    summ <- if (!is.null(ctx$w)) .nles_null_summary(g$E_b, robust_nles, min_perm_nles)
+    list(rows = .group_rows(g, ctx, adaptive, target_hits, summ), summ = summ)
   })
 
-  rows <- unlist(lapply(results, `[[`, "rows"), recursive = FALSE)
-  out <- .bind_result_rows(rows)
-  gates <- unlist(lapply(results, `[[`, "gates"), recursive = FALSE)
+  out <- .bind_result_rows(unlist(lapply(results, `[[`, "rows"), recursive = FALSE))
   # One warning per run for the NLES gates of every set size and direction.
-  if (length(gates) > 0L) {
+  if (!is.null(v$weight)) {
     msg <- .nles_gate_message(
-      lapply(gates, `[[`, "gate"), vapply(gates, `[[`, integer(1), "n"),
-      robust_nles, min_perm_nles, min_nles_support
+      lapply(results, `[[`, "summ"), vapply(groups, function(g) length(g$pathway), integer(1)),
+      robust_nles, min_perm_nles
     )
     if (!is.null(msg)) warning(msg, call. = FALSE)
   }
@@ -655,11 +632,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   col_order <- c(
     "pathway", "direction", "tied_tails", "set_size", "cutoff_rank",
     "overlap", "leading_edge_fraction", "hits_pos", "hits_neg", "hits_zero",
-    "neg_log10_mHG", "mHG_stat",
+    "neg_log10_mHG",
     "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
     "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
     "decision_stable", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
-    "NLES_z", "NLES_status", "hits"
+    "NLES_status", "hits"
   )
   # Ties in p_value are ordered by the sharper statistic, then by name and
   # direction, so the row order is fully determined (radix: locale-independent).

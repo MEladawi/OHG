@@ -1,11 +1,10 @@
 test_that("the adaptive engine reproduces the golden output", {
   golden <- readRDS(test_path("fixtures", "adaptive_golden.rds"))
-  # decision_stable is compared with its definition below; h_final is gone and
-  # n_perm_nles was added since
+  # decision_stable is compared with its definition below; n_perm_nles was added since
   for (nm in setdiff(names(golden), "tied_both_2cores")) {
     got <- run_adaptive_scenario(nm)
     cols <- setdiff(names(got), c("decision_stable", "n_perm_nles"))
-    expect_setequal(setdiff(names(golden[[nm]]), "h_final"), setdiff(names(got), "n_perm_nles"))
+    expect_setequal(setdiff(names(golden[[nm]]), removed_columns), setdiff(names(got), "n_perm_nles"))
     expect_identical(got[cols], golden[[nm]][cols], label = nm)
     expect_identical(attr(got, "L_used"), attr(golden[[nm]], "L_used"))
     expect_identical(attr(got, "X_used"), attr(golden[[nm]], "X_used"))
