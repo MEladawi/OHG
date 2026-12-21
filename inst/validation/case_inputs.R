@@ -41,13 +41,6 @@ case_inputs <- function(de_csv) {
   )
 }
 
-md5_of <- function(x) {
-  f <- tempfile()
-  on.exit(unlink(f))
-  writeLines(utils::capture.output(dput(x, control = "digits17")), f)
-  unname(tools::md5sum(f))
-}
-
 # The case-study call. Extra arguments override the defaults it leaves alone.
 case_run <- function(inp, seed, n_cores, ...) {
   OHG::ohg_enrichment(inp$ranked$gene, inp$sets,

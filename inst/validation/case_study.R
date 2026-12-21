@@ -57,6 +57,9 @@ if (nzchar(arg$de)) {
 
 # ---- Everything below reads only the saved object --------------------------------------
 cs <- readRDS(rds)
+FDR_CUT <- cs$settings$fdr
+MIN_SIZE <- cs$settings$min_size
+MAX_SIZE <- cs$settings$max_size
 ohg <- cs$ohg
 gsea <- cs$gsea
 ranked <- cs$inputs$ranked
@@ -79,10 +82,17 @@ merged <- full_join(
     ),
     cell_cycle_name = grepl(cc_pat, pathway)
   )
+# These hold for any result, so a run without a single discovery is checked too.
+check("the joined table has every pathway of either tool once",
+  !anyDuplicated(merged$pathway) && setequal(merged$pathway, c(ohg$pathway, gsea$pathway)))
+check("the joined table has the calls of each tool",
+  setequal(merged$pathway[merged$sig_ohg], ohg$pathway[ohg$p_adjust <= FDR_CUT]) &&
+    setequal(merged$pathway[merged$sig_gsea], gsea$pathway[which(gsea$padj <= FDR_CUT)]))
+check("no overlap exceeds its set size", all(ohg$overlap <= ohg$set_size))
 terms <- merged |> filter(agreement != "Neither") |>
   arrange(match(agreement, c("Both", "OHG only", "GSEA only")), pmin(padj_ohg, padj_gsea, na.rm = TRUE))
 utils::write.csv(
-  terms |> select(-sig_ohg, -sig_gsea) |> mutate(across(where(is.numeric), \(x) signif(x, 4))),
+  terms |> select(-sig_ohg, -sig_gsea),
   file.path(arg$out, "case_study_terms.csv"), row.names = FALSE
 )
 sig <- ohg |> filter(p_adjust <= FDR_CUT) # already in order of p-value
@@ -99,7 +109,9 @@ n_ohg_only <- nrow(group("OHG only"))
 n_gsea_only <- nrow(group("GSEA only"))
 n_any <- n_both + n_ohg_only + n_gsea_only
 log_fdr <- function(p) -log10(pmax(p, .Machine$double.xmin))
-rho <- stats::cor(log_fdr(co$padj_ohg), log_fdr(co$padj_gsea), method = "spearman")
+rho <- if (nrow(co) < 2L) NA_real_ else {
+  suppressWarnings(stats::cor(log_fdr(co$padj_ohg), log_fdr(co$padj_gsea), method = "spearman"))
+}
 jaccard <- if (n_any == 0L) NA_real_ else n_both / n_any
 
 sink(file.path(arg$out, "case_study_summary.txt"))
@@ -125,6 +137,11 @@ for (g in c("Both", "OHG only")) {
   if (nrow(d)) cat(sprintf("%s: mean leading_edge_fraction %.3f, mean cutoff_rank %.0f\n", g,
     mean(d$leading_edge_fraction), mean(d$cutoff_rank)))
 }
+cat(sprintf("OHG calls: NLES below 1 in %d of %d; Spearman rho of NLES and cutoff_rank %.2f\n",
+  sum(sig$NLES < 1), nrow(sig),
+  if (nrow(sig) < 2L) NA_real_ else stats::cor(sig$NLES, sig$cutoff_rank, method = "spearman")))
+cat(sprintf("OHG-only terms with a GSEA FDR of at most 0.10: %d of %d\n",
+  sum(group("OHG only")$padj_gsea <= 0.10, na.rm = TRUE), n_ohg_only))
 cat(sprintf("GSEA-only cell-cycle and chromosome terms, by name: %d of %d\n",
   sum(group("GSEA only")$cell_cycle_name), n_gsea_only))
 cat("warnings:", if (length(cs$warnings)) paste("\n  -", cs$warnings) else "none", "\n\n")
@@ -198,7 +215,7 @@ ggsave(file.path(arg$out, "ohg_vs_gsea_top10.png"), top10_plot, width = 11, heig
 if (nrow(sig)) {
   top <- sig[1, ]
   le_plot <- plot_ohg_leading_edge(ranked$gene, sets[[top$pathway]], rank_stat = ranked$rank_stat,
-    direction = top$direction, max_cutoff_frac = MAX_CUTOFF_FRAC)
+    direction = top$direction, max_cutoff_frac = cs$settings$max_cutoff_frac, min_hits = cs$settings$min_hits)
   # the curve must pass through the saved cutoff and overlap
   marked <- le_plot$data$cum_hits[top$cutoff_rank]
   check(sprintf("plotted count at rank %d is %d, saved overlap %d", top$cutoff_rank, marked, top$overlap),

@@ -1,6 +1,7 @@
 # Cost and seed stability of target_hits on the README case-study contrast.
 # Usage: Rscript target_hits_cost.R --de=de.csv [--seeds=5] [--workers=10]
-#          [--out=target_hits_cost.rds] [--lib=path]
+#          [--settings=all] [--out=target_hits_cost.rds] [--cache=target_hits_cost_cache.rds]
+#          [--lib=path]
 #
 # Settings: target_hits 10, 25, 50 and 100 at the default cap, and 100 with
 # n_perm_max 5e5 and 1e6. For one seed all of them read the same null stream of each
@@ -10,10 +11,14 @@
 # ohg_enrichment(collapse_both = TRUE): that gives the wall times, and its p-values,
 # calls and stability flags must be identical to the ones derived from the pass.
 #
-# Results are saved after every step and a rerun resumes.
+# Every step is saved in the cache file and a rerun resumes. An entry is found by a hash
+# of the ranking, the gene sets, the settings, the code of the package and of this
+# script, so a result made from anything else is computed again. --out holds the table
+# and the runs behind it, for the seeds and settings of this call only.
 a <- commandArgs(FALSE)
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
-arg <- parse_args(list(de = "", seeds = 5L, workers = 10L, out = "target_hits_cost.rds", lib = ""))
+arg <- parse_args(list(de = "", seeds = 5L, workers = 10L, settings = "all",
+  out = "target_hits_cost.rds", cache = "target_hits_cost_cache.rds", lib = ""))
 source(file.path(script_dir, "case_inputs.R"))
 inp <- case_inputs(arg$de)
 N <- nrow(inp$ranked)
@@ -24,18 +29,20 @@ settings <- data.frame(
   name = c("h10", "h25", "h50", "h100", "h100_5e5", "h100_1e6"),
   h = c(10L, 25L, 50L, 100L, 100L, 100L), cap = c(rep(cap0, 4), 5e5, 1e6)
 )
-x <- if (file.exists(arg$out)) readRDS(arg$out) else list(pass = list(), run = list())
-x$meta <- list(OHG = as.character(utils::packageVersion("OHG")), msigdb = inp$msigdb,
-  md5_ranked = inp$md5_ranked, md5_sets = inp$md5_sets, workers = arg$workers,
-  n_genes = N, n_sets = n_fam, settings = settings)
+if (arg$settings != "all") {
+  settings <- settings[settings$name %in% strsplit(arg$settings, ",")[[1]], ]
+  stopifnot("unknown --settings" = nrow(settings) > 0L)
+}
+cached <- open_cache(arg$cache)
+base <- list(code = package_md5(), ranked = inp$md5_ranked, sets = inp$md5_sets, fdr = FDR_CUT,
+  min_size = MIN_SIZE, max_cutoff_frac = MAX_CUTOFF_FRAC)
 
 quiet_run <- function(...) suppressMessages(suppressWarnings(case_run(inp, n_cores = arg$workers, ...)))
-if (is.null(x$obs)) { # observed statistics of both tails; they do not depend on the seed
-  r <- quiet_run(seed = 1L, target_hits = 10L)
-  x$obs <- data.frame(r[c("pathway", "direction", "set_size", "neg_log10_mHG")])
-  saveRDS(x, arg$out)
-}
-obs <- x$obs
+# observed statistics of both tails; they do not depend on the seed
+obs <- cached("obs", base, function() {
+  r <- quiet_run(seed = 1L, method = "permutation")
+  data.frame(r[c("pathway", "direction", "set_size", "neg_log10_mHG")])
+})
 
 # First 100 exceedance positions of every pathway of one set size, and its counts at
 # each cap. Stops once all pathways have 100.
@@ -57,7 +64,7 @@ pass_size <- function(job) {
 }
 caps <- as.integer(sort(unique(settings$cap)))
 sizes <- sort(unique(obs$set_size), decreasing = TRUE)
-# as.integer: the engine's doubling schedule from its baseline of 2000 draws
+# The engine's doubling schedule from its baseline of 2000 draws
 drawn_to <- function(need, cap) {
   b <- 2000
   while (b < min(need, cap)) b <- min(2 * b, cap)
@@ -73,7 +80,8 @@ derive <- function(pass, s) {
   ci[res, ] <- OHG:::.nb_interval(h, L[res])
   ci[!res, ] <- OHG:::.cp_interval(c_cap[!res], cap)
   f <- OHG:::.family_p(obs$pathway, p, ci[, 1], ci[, 2], obs$neg_log10_mHG, obs$direction)
-  need <- tapply(ifelse(res, L, Inf), paste(obs$set_size, obs$direction), max)
+  # the two tails of an untied ranking read the same draws, so a set size draws once
+  need <- tapply(ifelse(res, L, Inf), obs$set_size, max)
   list(
     fam = data.frame(pathway = obs$pathway[f$keep], direction = obs$direction[f$keep], p = f$p,
       padj = stats::p.adjust(f$p, "BH", n = n_fam), capped = !res[f$keep],
@@ -83,12 +91,9 @@ derive <- function(pass, s) {
 }
 
 cl <- start_workers(arg$workers, arg$lib)
-for (sd in seq_len(arg$seeds)) {
-  key <- paste0("s", sd)
-  if (!is.null(x$pass[[key]])) next
-  t0 <- proc.time()[[3]]
+one_pass <- function(sd) {
   jobs <- lapply(sizes, function(m) {
-    list(N = N, m = m, L = as.integer(ceiling(MAX_CUTOFF_FRAC * N)), seed = sd, caps = caps,
+    list(N = N, m = m, L = OHG:::.cutoff_limit(MAX_CUTOFF_FRAC, N), seed = sd, caps = caps,
       obs = -obs$neg_log10_mHG[obs$set_size == m] * log(10))
   })
   out <- parallel::parLapplyLB(cl, jobs, pass_size, chunk.size = 1L)
@@ -98,29 +103,31 @@ for (sd in seq_len(arg$seeds)) {
     pass$pos[i] <- out[[j]]$pos
     pass$at_cap[i, ] <- out[[j]]$at_cap
   }
-  x$pass[[key]] <- lapply(stats::setNames(seq_len(nrow(settings)), settings$name), derive, pass = pass)
-  saveRDS(x, arg$out)
-  cat(sprintf("pass, seed %d: %.0f s\n", sd, proc.time()[[3]] - t0))
+  lapply(stats::setNames(seq_len(nrow(settings)), settings$name), derive, pass = pass)
 }
+passes <- lapply(stats::setNames(nm = seq_len(arg$seeds)), function(sd) {
+  t0 <- proc.time()[[3]]
+  p <- cached("pass", c(base, list(settings = settings, seed = sd, body(pass_size), body(derive))),
+    function() one_pass(sd))
+  cat(sprintf("pass, seed %d: %.0f s\n", sd, proc.time()[[3]] - t0))
+  p
+})
 parallel::stopCluster(cl)
 
-for (s in seq_len(nrow(settings))) {
-  nm <- settings$name[s]
-  if (is.null(x$run[[nm]])) {
-    more <- if (settings$cap[s] == cap0) list() else list(n_perm_max = settings$cap[s])
-    t <- system.time(r <- do.call(quiet_run, c(list(seed = 1L, collapse_both = TRUE,
-      target_hits = settings$h[s]), more)))[["elapsed"]]
-    f <- x$pass$s1[[nm]]$fam
-    i <- match(r$pathway, f$pathway)
-    x$run[[nm]] <- list(time = t, same = nrow(r) == nrow(f) && !anyNA(i) &&
-      identical(r$p_value, f$p[i]) && identical(r$p_adjust, f$padj[i]) &&
-      identical(r$direction, f$direction[i]) && identical(r$decision_stable, f$stable[i]) &&
-      identical(r$resolution_limited, f$capped[i]))
-    saveRDS(x, arg$out)
-  }
-  check(sprintf("%s: ohg_enrichment() on seed 1 equals the pass (%.0f s)", nm, x$run[[nm]]$time),
-    x$run[[nm]]$same)
-}
+times <- vapply(seq_len(nrow(settings)), function(s) {
+  h <- settings$h[s]; cap <- settings$cap[s]
+  run <- cached("run", c(base, list(h = h, cap = cap, workers = arg$workers, seed = 1L)), function() {
+    t <- system.time(r <- quiet_run(seed = 1L, collapse_both = TRUE, target_hits = h,
+      n_perm_max = if (cap == cap0) NULL else cap))[["elapsed"]]
+    cols <- c("pathway", "direction", "p_value", "p_adjust", "resolution_limited", "decision_stable")
+    list(time = t, res = as.data.frame(r[cols]))
+  })
+  f <- passes[["1"]][[settings$name[s]]]$fam
+  f <- f[match(run$res$pathway, f$pathway), ]
+  check(sprintf("%s: ohg_enrichment() on seed 1 equals the pass (%.0f s)", settings$name[s], run$time),
+    nrow(f) == nrow(run$res) && all(unlist(Map(identical, unname(f), unname(as.list(run$res))))))
+  run$time
+}, numeric(1))
 
 # --- table: calls are compared as pathway + direction -----------------------------------
 jaccard <- function(a, b) {
@@ -128,7 +135,7 @@ jaccard <- function(a, b) {
   if (u == 0L) 1 else length(intersect(a, b)) / u # no calls on either side: agreement
 }
 tab <- do.call(rbind, lapply(settings$name, function(nm) {
-  runs <- lapply(x$pass, `[[`, nm)
+  runs <- lapply(passes, `[[`, nm)
   calls <- lapply(runs, function(r) with(r$fam[r$fam$padj <= FDR_CUT, ], paste(pathway, direction)))
   jac <- if (length(calls) > 1L) {
     utils::combn(length(calls), 2, function(i) jaccard(calls[[i[1]]], calls[[i[2]]]))
@@ -136,7 +143,7 @@ tab <- do.call(rbind, lapply(settings$name, function(nm) {
   any_call <- Reduce(union, calls); all_call <- Reduce(intersect, calls)
   m <- function(f) mean(vapply(runs, f, numeric(1)))
   data.frame(
-    setting = nm, draws_M = m(function(r) r$draws) / 1e6, time_s = x$run[[nm]]$time,
+    setting = nm, draws_M = m(function(r) r$draws) / 1e6, time_s = times[settings$name == nm],
     capped = m(function(r) sum(r$fam$capped)), calls_min = min(lengths(calls)),
     calls_max = max(lengths(calls)), in_all = length(all_call), in_any = length(any_call),
     flip = length(any_call) - length(all_call), jac_mean = mean(jac), jac_min = min(jac),
@@ -145,9 +152,10 @@ tab <- do.call(rbind, lapply(settings$name, function(nm) {
     unstable_called = m(function(r) sum(!r$fam$stable & r$fam$padj <= FDR_CUT))
   )
 }))
-cat(sprintf("\n%d genes, %d sets, %d seeds, default cap %.0f; draws are millions per run, summed over set sizes and tails; time_s is seed 1 alone\n",
-  N, n_fam, length(x$pass), cap0))
+cat(sprintf("\n%d genes, %d sets, %d seeds, default cap %.0f; draws are millions per run, draws shared by the two tails counted once; time_s is seed 1 on %d workers\n",
+  N, n_fam, length(passes), cap0, arg$workers))
 print(tab, digits = 3, row.names = FALSE)
-x$table <- tab
-saveRDS(x, arg$out)
+saveRDS(list(table = tab, passes = passes, obs = obs, meta = c(base, list(
+  OHG = as.character(utils::packageVersion("OHG")), msigdb = inp$msigdb, workers = arg$workers,
+  n_genes = N, n_sets = n_fam, settings = settings))), arg$out)
 finish()
