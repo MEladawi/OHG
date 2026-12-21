@@ -4,7 +4,7 @@
 \alias{prune_gene_sets}
 \title{Intersect, de-duplicate, and size-filter gene sets against the universe}
 \usage{
-prune_gene_sets(gene_sets, universe, min_set_size, N)
+prune_gene_sets(gene_sets, universe, min_set_size, N, min_hits = 1L)
 }
 \arguments{
 \item{gene_sets}{Named list of character vectors (post-coercion).}
@@ -14,6 +14,9 @@ prune_gene_sets(gene_sets, universe, min_set_size, N)
 \item{min_set_size}{Minimum \code{m} for significance inclusion.}
 
 \item{N}{Universe size.}
+
+\item{min_hits}{Minimum leading-edge hits (XL-mHG \code{X}); sets with fewer genes are
+dropped too.}
 }
 \value{
 A list with \code{kept} (named list of \code{list(genes, m)}) and \code{dropped}
@@ -21,8 +24,11 @@ A list with \code{kept} (named list of \code{list(genes, m)}) and \code{dropped}
 }
 \description{
 Computes \verb{T_eff = unique(T) intersect U} and \verb{m = |T_eff|} for each set, then
-drops sets with \code{m < min_set_size} (\code{m} cannot exceed \code{N}: \code{T_eff} is an
-intersection with the universe). \code{min_set_size} controls significance inclusion
-only; it never gates the NLES column.
+drops sets with \code{m < min_set_size} or \code{m < min_hits} (\code{m} cannot exceed \code{N}:
+\code{T_eff} is an intersection with the universe). A set smaller than \code{min_hits} can
+never reach an eligible cutoff, whatever the ranking, so it is not a hypothesis
+and does not enter the multiple-testing family. Both screens depend on set size
+only. \code{min_set_size} controls significance inclusion only; it never gates the
+NLES column.
 }
 \keyword{internal}

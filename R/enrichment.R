@@ -81,7 +81,9 @@
 #'   `L` is attached to the result as `attr(x, "L_used")`.
 #' @param min_hits Minimum leading-edge genes before a cutoff is eligible (XL-mHG
 #'   `X`). Default `1` (off); `3`-`5` ignores "enrichment" resting on one or two top
-#'   genes. Attached as `attr(x, "X_used")`.
+#'   genes. Attached as `attr(x, "X_used")`. A set with fewer than `min_hits`
+#'   genes in the list can never reach an eligible cutoff, so it is not tested and
+#'   is left out of the multiple-testing family, like a set below `min_set_size`.
 #' @param alpha Significance level used to set the default `n_perm_max`, to
 #'   decide whether to warn about cap-limited pathways, and as the threshold that
 #'   refinement (`h_max`) and `decision_stable` refer to.
@@ -277,14 +279,26 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     }
   }
 
+  if (length(min_hits) != 1L || !is.numeric(min_hits) || !is.finite(min_hits) ||
+    min_hits < 1 || min_hits != round(min_hits) || min_hits > .Machine$integer.max) {
+    stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
+  }
+  min_hits <- as.integer(min_hits)
+
   v <- validate_inputs(ranked_genes, rank_stat, weight, p_adjust_method)
   sets <- coerce_gene_sets(gene_sets)
   dir <- infer_direction(v$rank_stat, supplied = direction)
   dirs <- if (dir == "both") c("up", "down") else dir
 
-  pruned <- prune_gene_sets(sets, v$ranked_genes, min_set_size, v$N)
+  # A set with fewer genes than min_hits can never reach an eligible cutoff, so it
+  # is screened out with the size filter and stays out of the family (§7).
+  pruned <- prune_gene_sets(sets, v$ranked_genes, min_set_size, v$N, min_hits = min_hits)
   if (length(pruned$kept) == 0L) {
-    stop("No gene set passed min_set_size = ", min_set_size, ".", call. = FALSE)
+    stop(
+      "No gene set passed min_set_size = ", min_set_size, " and min_hits = ",
+      min_hits, ".",
+      call. = FALSE
+    )
   }
 
   # XL-mHG restriction: the optimal cutoff may not sit deeper than L = the top
@@ -295,12 +309,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
     stop("`max_cutoff_frac` must be a single number in (0, 1].", call. = FALSE)
   }
-  if (length(min_hits) != 1L || !is.finite(min_hits) || min_hits < 1 ||
-    min_hits != round(min_hits)) {
-    stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
-  }
   L <- .cutoff_limit(max_cutoff_frac, v$N)
-  X <- as.integer(min_hits)
+  X <- min_hits
 
   # Adaptive (Besag-Clifford) resampling removes the fixed-B floor 1/(n_perm+1).
   # Baseline draws B0 = max(n_perm, min_perm_nles) feed both the p-value and NLES;
@@ -319,8 +329,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # Pass the full family size via `n` instead -- for BH this is identical to
   # carrying the omitted p = 1 hypotheses through adjustment, since their terms
   # (>= 1) never bind the cumulative minimum. Pathways removed by min_set_size are
-  # NOT in the family: that screen depends only on set size (independent of the
-  # ranking), so it is a legitimate pre-test filter. With collapse_both each
+  # NOT in the family, nor are sets smaller than min_hits (they can never reach an
+  # eligible cutoff): both screens depend only on set size (independent of the
+  # ranking), so they are legitimate pre-test filters. With collapse_both each
   # pathway's two tails become one reported hypothesis, so the family is the
   # pathway count there, not the per-tail count.
   collapse <- isTRUE(collapse_both) && dir == "both"

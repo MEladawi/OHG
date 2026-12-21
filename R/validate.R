@@ -150,21 +150,26 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
 #' Intersect, de-duplicate, and size-filter gene sets against the universe
 #'
 #' Computes `T_eff = unique(T) intersect U` and `m = |T_eff|` for each set, then
-#' drops sets with `m < min_set_size` (`m` cannot exceed `N`: `T_eff` is an
-#' intersection with the universe). `min_set_size` controls significance inclusion
-#' only; it never gates the NLES column.
+#' drops sets with `m < min_set_size` or `m < min_hits` (`m` cannot exceed `N`:
+#' `T_eff` is an intersection with the universe). A set smaller than `min_hits` can
+#' never reach an eligible cutoff, whatever the ranking, so it is not a hypothesis
+#' and does not enter the multiple-testing family. Both screens depend on set size
+#' only. `min_set_size` controls significance inclusion only; it never gates the
+#' NLES column.
 #'
 #' @param gene_sets Named list of character vectors (post-coercion).
 #' @param universe The ranked gene vector.
 #' @param min_set_size Minimum `m` for significance inclusion.
 #' @param N Universe size.
+#' @param min_hits Minimum leading-edge hits (XL-mHG `X`); sets with fewer genes are
+#'   dropped too.
 #'
 #' @return A list with `kept` (named list of `list(genes, m)`) and `dropped`
 #'   (a tibble of `pathway` and `reason`).
 #'
 #' @keywords internal
 #' @export
-prune_gene_sets <- function(gene_sets, universe, min_set_size, N) {
+prune_gene_sets <- function(gene_sets, universe, min_set_size, N, min_hits = 1L) {
   kept <- list()
   dropped <- list()
   # m = |T_eff| is bounded above by N because T_eff is an intersection with the
@@ -172,10 +177,14 @@ prune_gene_sets <- function(gene_sets, universe, min_set_size, N) {
   for (nm in names(gene_sets)) {
     t_eff <- intersect(unique(gene_sets[[nm]]), universe)
     m <- length(t_eff)
-    if (m < min_set_size) {
+    if (m < min_set_size || m < min_hits) {
       dropped[[length(dropped) + 1L]] <- tibble::tibble(
         pathway = nm,
-        reason = sprintf("m=%d < min_set_size=%d", m, min_set_size)
+        reason = if (m < min_set_size) {
+          sprintf("m=%d < min_set_size=%d", m, min_set_size)
+        } else {
+          sprintf("m=%d < min_hits=%d", m, min_hits)
+        }
       )
     } else {
       kept[[nm]] <- list(genes = t_eff, m = m)

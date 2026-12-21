@@ -128,3 +128,29 @@ test_that("collapse_both uses the pathway count as the BH family size", {
   expect_lte(nrow(res), n_family)
   expect_equal(res$p_adjust, stats::p.adjust(res$p_value, "BH", n = n_family))
 })
+
+test_that("sets smaller than min_hits are not tested and leave the family", {
+  genes <- paste0("g", 1:60)
+  sets <- list(
+    BIG = genes[c(1, 2, 3, 5, 8, 40)], SMALL = genes[c(1, 2, 4)],
+    MID = genes[c(4, 6, 7, 9, 30, 50)]
+  )
+  pr <- prune_gene_sets(coerce_gene_sets(sets), genes, 3L, 60L, min_hits = 5L)
+  expect_named(pr$kept, c("BIG", "MID"))
+  expect_identical(pr$dropped$reason, "m=3 < min_hits=5")
+  r5 <- ohg_enrichment(genes, sets,
+    min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
+  )
+  expect_false("SMALL" %in% r5$pathway)
+  # the family is the two testable pathways x two directions
+  expect_equal(r5$p_adjust, p.adjust(r5$p_value, "BH", n = 4L))
+  # dropping the untestable set changes nothing else
+  r5b <- ohg_enrichment(genes, sets[c("BIG", "MID")],
+    min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
+  )
+  expect_identical(r5, r5b)
+  expect_error(
+    ohg_enrichment(genes, sets["SMALL"], min_hits = 5L, n_perm = 50L, seed = 1),
+    "min_hits = 5"
+  )
+})

@@ -93,7 +93,9 @@ applied to the permutation null, so the p-value stays calibrated. The resolved
 
 \item{min_hits}{Minimum leading-edge genes before a cutoff is eligible (XL-mHG
 \code{X}). Default \code{1} (off); \code{3}-\code{5} ignores "enrichment" resting on one or two top
-genes. Attached as \code{attr(x, "X_used")}.}
+genes. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hits}
+genes in the list can never reach an eligible cutoff, so it is not tested and
+is left out of the multiple-testing family, like a set below \code{min_set_size}.}
 
 \item{alpha}{Significance level used to set the default \code{n_perm_max}, to
 decide whether to warn about cap-limited pathways, and as the threshold that
