@@ -12,16 +12,16 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 | Script | What it checks | Time |
 |---|---|---|
 | `level_exact.R` | P(p <= t) <= t on a dense grid of 2,900 thresholds, and the coverage of the 95% intervals, by exact calculation: no simulation. Untied and tied lists, `min_hits` 1 and 3, `target_hits` 10-100, binding and wide caps. | 1 min |
-| `level_package.R` | `ohg_enrichment()` reproduces that exact level: untied, tied and with a binding cap. | 7 min |
+| `level_package.R` | `ohg_enrichment()` reproduces that exact level: untied, tied and with a binding cap, at the default `target_hits`. | 7 min |
 | `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, binding caps, null and mixed, at the default `target_hits`. | 30 min |
 | `precision_small_case.R` | Error and interval coverage for a known exact p-value (55/1140), for `target_hits` 10-100. | 1 min |
 | `correlation_stress.R` | What within-pathway correlation does to a gene-label null. A known limitation, reported rather than tested. | 1 min |
-| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected. | 1 min |
-| `target_hits_cost.R` | Cost and seed stability of `target_hits` on the case-study contrast. | about 1 h |
+| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected; the run cache notices changed inputs; `case_study.R` reports a run without discoveries and an empty one. | 1 min |
+| `target_hits_cost.R` | Cost and seed stability of `target_hits` on the case-study contrast. Finished runs are cached under a hash of their inputs, settings and code; `--settings=h10,h50 --seeds=1` limits the work. | about 1 h |
 | `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object. | 5 min |
 | `make_goldens.R` | Regenerates the byte-identity test fixtures; its header records where each one comes from. | 1 min |
 
-`common.R` (workers, error reporting, the exact null distribution) and `case_inputs.R`
+`common.R` (workers, error reporting, the run cache, the exact null distribution) and `case_inputs.R`
 (inputs of the case study) are sourced by the others.
 
 ## What these checks do and do not show
