@@ -24,6 +24,6 @@ Suggests:
     ashr,
     ggplot2,
     GSEABase,
-    testthat (>= 3.0.0)
+    testthat (>= 3.2.0)
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.2
