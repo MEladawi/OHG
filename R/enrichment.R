@@ -526,11 +526,13 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       need <- .nles_draws_needed(min_perm_nles, g$m, v$N, L, X, ctx$boundaries)
       if (need <= b_max) b0 <- max(b0, as.integer(need))
     }
-    c(g, list(block_end = block_ends[[g$d]], w = ctx$w, b0 = b0))
+    c(g, list(block_end = block_ends[[g$d]], b0 = b0))
   })
   groups <- .run_groups(
-    groups, v$N, L, X, seed, target_hits,
-    b_max = if (adaptive) b_max else n_perm, robust = robust_nles, map = map
+    groups, if (is.null(v$weight)) NULL else lapply(dir_ctx, `[[`, "w"),
+    v$N, L, X, seed, target_hits,
+    b_max = if (adaptive) b_max else n_perm, robust = robust_nles, map = map,
+    workers = if (use_par) n_cores else 1L
   )
   results <- lapply(groups, function(g) {
     ctx <- dir_ctx[[g$d]]

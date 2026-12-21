@@ -89,3 +89,13 @@ test_that("a parallel run emits no warning of its own", {
     ohg_enrichment(ranked, sets, n_perm = 300L, min_perm_nles = 100L, seed = 1, n_cores = 2L)
   )
 })
+
+test_that("jobs are dealt into equal chunks of similar cost", {
+  cost <- c(1:40, 500) # sorted by size, as the engine produces them
+  o <- .balance_jobs(cost, 4L)
+  expect_setequal(o, seq_along(cost))
+  load <- tapply(cost[o], rep(1:4, c(11, 10, 10, 10)), sum)
+  expect_lt(max(load[-1]) - min(load[-1]), 15)
+  expect_identical(.balance_jobs(c(3, 1, 2), 8L), 1:3)
+  expect_identical(.balance_jobs(c(3, 1, 2), 1L), 1:3)
+})

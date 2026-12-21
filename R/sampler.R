@@ -54,10 +54,12 @@
 # identical (see .bundle_groups), so it is drawn once. The stream opens at `seed`
 # or resumes from `rng_state`; the draws are made in chunks, which bounds the memory
 # of one block and does not change the stream. Leading edges are needed only for
-# groups that carry `w` (the NLES null, first round); without them the cheaper
-# .null_log_stats() is used. Returns the new stream state and, per group, the
+# groups that name a weight vector (`w`, an index into `weights`: the NLES null of the
+# first round); without them the cheaper .null_log_stats() is used. `weights` is an
+# argument of its own because it is the same for all jobs, so it reaches each worker
+# once. Returns the new stream state and, per group, the
 # updated counts, stopping draws and new null magnitudes. Internal.
-.sampling_block <- function(job) {
+.sampling_block <- function(job, weights = NULL) {
   if (is.null(job$rng_state)) {
     set.seed(job$seed)
   } else {
@@ -83,7 +85,7 @@
       )
       if (!is.null(g$w)) {
         E_b[[i]] <- c(E_b[[i]], list(
-          .eb_from_leidx(lapply(nb, `[[`, "le_idx"), g$w, job$robust)
+          .eb_from_leidx(lapply(nb, `[[`, "le_idx"), weights[[g$w]], job$robust)
         ))
       }
     }
@@ -123,14 +125,32 @@
   bundles
 }
 
+# An order of the jobs that gives contiguous, equally long chunks about the same
+# work. The parallel map hands each worker one such chunk, and jobs come sorted by
+# set size: without this one worker gets all the large sets and the others wait. The
+# jobs are dealt out from the most to the least expensive, back and forth over the
+# workers. `cost` only has to rank them. Internal.
+.balance_jobs <- function(cost, workers) {
+  n <- length(cost)
+  if (workers <= 1L || n <= workers) {
+    return(seq_len(n))
+  }
+  turn <- (seq_len(n) - 1L) %/% workers
+  seat <- (seq_len(n) - 1L) %% workers
+  bin <- ifelse(turn %% 2L == 0L, seat, workers - 1L - seat)
+  order(cost, decreasing = TRUE)[order(bin, turn)]
+}
+
 # Run every group to its stopping point. `groups` are .prep_size() records with
-# `block_end`, `w` (or NULL) and the baseline `b0` added; `map` is lapply() or its
-# parallel twin. A group draws while one of its pathways is still short of
+# `block_end` and the baseline `b0` added, `weights` holds one weight vector per
+# orientation (NULL without weights), and `map` is lapply() or its parallel twin on
+# `workers` processes. A group draws while one of its pathways is still short of
 # target_hits, first b0 draws, then doubling its total up to `b_max`. Which rounds
 # are drawn never affects a pathway's stopping draw, only when it is found. The NLES
 # null E_b holds the first round only: its size must not depend on how long the
 # group kept drawing, i.e. on the results. Internal.
-.run_groups <- function(groups, N, L, X, seed, target_hits, b_max, robust, map) {
+.run_groups <- function(groups, weights, N, L, X, seed, target_hits, b_max, robust,
+                        map = lapply, workers = 1L) {
   groups <- lapply(groups, function(g) {
     k <- length(g$pathway)
     c(g, list(
@@ -154,11 +174,17 @@
         b_used = g1$b_used, n_new = as.integer(target) - g1$b_used,
         target_hits = target_hits, robust = robust,
         groups = lapply(groups[b], function(g) {
-          list(obs = g$obs, c = g$c, L_hit = g$L_hit, w = if (g$b_used == 0L) g$w)
+          list(obs = g$obs, c = g$c, L_hit = g$L_hit, 
+            w = if (g$b_used == 0L && !is.null(weights)) g$d)
         })
       )
     })
-    drawn <- map(jobs, .sampling_block)
+    # a draw costs about 20 us for the permutation and 0.3 us per hit in the top L
+    cost <- vapply(jobs, function(j) j$n_new * (60 + j$m * min(L, N) / N), numeric(1))
+    o <- .balance_jobs(cost, workers)
+    first <- any(vapply(groups[active], function(g) g$b_used == 0L, logical(1)))
+    drawn <- vector("list", length(jobs))
+    drawn[o] <- map(jobs[o], .sampling_block, weights = if (first) weights)
     for (j in seq_along(bundles)) {
       for (k in seq_along(bundles[[j]])) {
         gi <- bundles[[j]][k]
