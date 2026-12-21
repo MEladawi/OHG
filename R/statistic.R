@@ -85,11 +85,12 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # apart (~1e-15), and the exact sign of that error is platform-dependent. Exact `==`
 # / `<=` on them made the chosen cutoff and the permutation exceedance count hinge on
 # floating-point noise. Every log-probability comparison in the package goes through
-# .log_le(): values within the tolerance are a tie. The tolerance sits five orders
-# above the observed drift and is negligible on the p-value scale; treating a
+# .log_le(): values within the tolerance are a tie. The tolerance sits two orders
+# above the error of phyper() (at most 7e-15 against exact integer arithmetic for
+# lists of up to 20000 genes) and is negligible on the p-value scale; treating a
 # near-tie as an exceedance can only ADD null mass (the inclusive count never
 # shrinks), so the Monte-Carlo p-value stays valid. Internal kernel helper.
-.LOG_TOL <- 1e-10
+.LOG_TOL <- 1e-12
 
 # Tolerance-aware `x <= ref` for log probabilities; `ref` is a scalar. Internal.
 .log_le <- function(x, ref) {

@@ -102,7 +102,7 @@ and \code{NLES_z}.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
 significant direction per pathway (smaller raw \code{p_value}; on equal \code{p_value}
-the larger \code{neg_log10_mHG}, equal within a relative tolerance of \code{1e-10}
+the larger \code{neg_log10_mHG}, equal within a relative tolerance of \code{1e-12}
 counting as a tie, and a remaining tie keeps \code{"up"}), then apply a x2
 Bonferroni penalty before adjustment.}
 

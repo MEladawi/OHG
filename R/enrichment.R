@@ -129,7 +129,7 @@
 #'   and `NLES_z`.
 #' @param collapse_both If `TRUE` with `direction = "both"`, keep the more
 #'   significant direction per pathway (smaller raw `p_value`; on equal `p_value`
-#'   the larger `neg_log10_mHG`, equal within a relative tolerance of `1e-10`
+#'   the larger `neg_log10_mHG`, equal within a relative tolerance of `1e-12`
 #'   counting as a tie, and a remaining tie keeps `"up"`), then apply a x2
 #'   Bonferroni penalty before adjustment.
 #' @param method One of `"adaptive"` (default; Besag-Clifford sequential
