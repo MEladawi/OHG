@@ -41,21 +41,26 @@ de <- de |>
 stopifnot(all(between(de$pvalue, 0, 1)), !anyDuplicated(de$gene))
 
 de <- de |>
-  mutate(rank_stat = sign(log2FC) * -log10(pmax(pvalue, .Machine$double.xmin)))
+  mutate(
+    rank_stat = sign(log2FC) * -log10(pmax(pvalue, .Machine$double.xmin)),
+    clean_lfc = ohg_winsorize(log2FC)   # or ohg_shrink_lfc(log2FC, se) with a standard error
+  )
 
 # 2. Run OHG.
 res <- ohg_enrichment(
   ranked_genes = de$gene,
   gene_sets    = "hallmark.gmt",        # a named list, a .gmt file, or a GeneSetCollection
   rank_stat    = de$rank_stat,          # orders the genes; its sign sets up- vs down-regulated
-  weight       = abs(de$log2FC),        # the effect size behind the NLES column
+  weight       = abs(de$clean_lfc),     # the effect size behind the NLES column
   direction    = "both",                # test the up- and the down-regulated end
   collapse_both = TRUE,                 # one row per pathway: its stronger end, corrected for looking twice
   seed         = 1
 )
 
 # 3. Shortlist: keep what's significant, rank by effect size (direction says which end).
-#    Read NLES next to the magnitude and the number of genes behind it.
+#    NLES falls with cutoff depth, so it favours shallow calls on a few genes: read it
+#    next to overlap and cutoff_rank, and set min_hits = 4 or 5 before the run if a call
+#    on 3 genes is of no use to you.
 res |>
   filter(p_adjust <= 0.05) |>
   arrange(desc(NLES)) |>
@@ -256,7 +261,7 @@ The normalization follows GSEA's NES: divide by the center of a size-matched ran
 
 ## Up, down, or both
 
-OHG scans the top of whatever list you hand it, so `direction` points it at the end you care about: `"up"` uses the list as-is (most up-regulated genes), `"down"` reverses it (most down-regulated), and `"both"` does each end separately and corrects them together. `direction` names the end that was scanned, not the sign of the genes in the leading edge: with a ranking that is mostly negative, a set can sit at the top of the list while its genes have negative `rank_stat`. The `hits_pos`, `hits_neg` and `hits_zero` columns count the leading-edge genes by the sign of their `rank_stat`, so you can see which case you have. With `collapse_both`, `tied_tails = TRUE` marks a pathway whose two ends were exactly as enriched as each other, so the reported direction (`"up"`) is arbitrary. Direction comes from the tested end and the sign of `rank_stat` — never from the sign of the effect weight, because the weight measures magnitude only, and letting it also encode direction would make `NLES` undefined for pathways whose leading edge mixes up- and down-regulated genes. The result is signed for you as `NLES_signed`. Leave `direction` unset and OHG infers it from the sign of `rank_stat`: a metric that crosses zero scans both ends, an all-positive one scans the top, and an all-negative one scans the bottom.
+OHG scans the top of whatever list you hand it, so `direction` points it at the end you care about: `"up"` uses the list as-is (most up-regulated genes), `"down"` reverses it (most down-regulated), and `"both"` does each end separately and corrects them together. `direction` names the end that was scanned, not the sign of the genes in the leading edge: with a ranking that is mostly negative, a set can sit at the top of the list while its genes have negative `rank_stat`. The `hits_pos`, `hits_neg` and `hits_zero` columns count the leading-edge genes by the sign of their `rank_stat`, so you can see which case you have. With `collapse_both = TRUE` each pathway is reported once, at its stronger end, and its `p_value` is twice that end's: exact per direction, Bonferroni-combined, which is valid and slightly conservative. A pathway with a significant up part and a significant down part then shows only one of them; use `collapse_both = FALSE` to see both. `tied_tails = TRUE` marks a pathway whose two ends were exactly as enriched as each other, so the reported direction (`"up"`) is arbitrary. Direction comes from the tested end and the sign of `rank_stat` — never from the sign of the effect weight, because the weight measures magnitude only, and letting it also encode direction would make `NLES` undefined for pathways whose leading edge mixes up- and down-regulated genes. The result is signed for you as `NLES_signed`. Leave `direction` unset and OHG infers it from the sign of `rank_stat`: a metric that crosses zero scans both ends, an all-positive one scans the top, and an all-negative one scans the bottom.
 
 ## The two inputs you supply: `rank_stat` and `weight`
 
@@ -287,7 +292,7 @@ Regularize in your own script, not silently inside OHG — the core never transf
 
 ## Turning the table into a shortlist
 
-Gate on significance, then order by effect size, keeping the `direction` column to see which end each pathway came from (sorting by `NLES_signed` would put every up pathway before every down one):
+Gate on significance, then order by effect size, keeping the `direction` column to see which end each pathway came from (sorting by `NLES_signed` would put every up pathway before every down one). Shallow leading edges of a few genes tend to come first, because `NLES` falls with depth (see *The effect-size column*):
 
 ```r
 res |>
@@ -340,6 +345,25 @@ res <- ohg_enrichment(
 )
 ```
 
+Most of the time goes into `NLES`: the p-values alone, with `weight = NULL`, are several times faster (8 s against 33 s on one core for the case study above). When `NLES` is needed only for the significant pathways, run the significance pass on everything, then a weighted run on the shortlist. Each set size has its own random stream, so the second run gives each pathway the same `NLES` as a weighted run on all of them. Keep `p_value` and `p_adjust` from the first run: the second run corrects over the shortlist only.
+
+```r
+sig <- ohg_enrichment(de$gene, pathways, rank_stat = de$rank_stat, n_cores = 8L) |>
+  filter(p_adjust <= 0.05)
+
+nles <- ohg_enrichment(
+  de$gene, pathways[unique(sig$pathway)],
+  rank_stat = de$rank_stat, weight = abs(de$clean_lfc),
+  seed = 1, n_cores = 8L
+) |>
+  select(pathway, direction, E_obs, E_null, n_perm_nles, NLES, NLES_signed, NLES_status)
+
+res <- sig |>
+  rows_update(nles, by = c("pathway", "direction"), unmatched = "ignore")
+```
+
+Use the same `direction`, `collapse_both`, `max_cutoff_frac` and `min_hits` in both runs. `unmatched = "ignore"` skips the end of a shortlisted pathway that was not significant.
+
 ---
 
 # Reference
@@ -368,7 +392,7 @@ res <- ohg_enrichment(
 | `min_set_size` | `3` | Minimum pathway size to include; does not gate `NLES`. |
 | `min_perm_nles` | `1000` | Minimum random sets with a leading edge before `NLES` is reported; if it is not reached, raise `n_perm`. |
 | `robust_nles` | `TRUE` | Median (`TRUE`) or mean (`FALSE`) for `E_obs` and `E_null`. |
-| `collapse_both` | `FALSE` | With `"both"`, keep the direction with the smaller p-value per pathway, then apply a factor-two penalty. |
+| `collapse_both` | `FALSE` | With `"both"`, keep the direction with the smaller p-value per pathway, then apply a factor-two (Bonferroni) penalty. One row per pathway; `FALSE` shows both ends. |
 | `seed` | `NULL` | Reproducibility of `NLES`: a whole number. With a seed your RNG state is restored afterward; with `NULL` a seed is drawn from your RNG (advancing it by one draw), so repeated calls differ and `set.seed()` before the call reproduces it. Not used without `weight`. |
 | `n_cores` | `1` | Number of parallel processes; identical results across core counts for a fixed seed. |
 
@@ -387,7 +411,7 @@ One row per pathway (or pathway × direction) with an eligible leading edge, ord
 | `leading_edge_fraction` | `overlap / set_size` (coverage) |
 | `hits_pos`, `hits_neg`, `hits_zero` | leading-edge genes with positive, negative and zero `rank_stat` (`NA` without `rank_stat`) |
 | `neg_log10_mHG` | `−log10` of the raw mHG score (not a p-value) |
-| `p_value`, `p_adjust` | exact p-value of the cutoff search, raw and corrected; with `collapse_both` `p_value` is twice the smaller of the two ends, at most 1. The smallest value reported is about 2.2e-308 |
+| `p_value`, `p_adjust` | exact p-value of the cutoff search, raw and corrected; with `collapse_both` `p_value` is twice the smaller of the two ends, at most 1 (exact per direction, Bonferroni-combined). The smallest value reported is about 2.2e-308 |
 | `p_adjust_method` | the correction used |
 | `E_obs` | observed leading-edge magnitude (median absolute weight; mean with `robust_nles = FALSE`) |
 | `E_null` | median (or mean) magnitude of random leading edges (same size and direction) |
