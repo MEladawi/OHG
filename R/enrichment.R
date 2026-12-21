@@ -322,13 +322,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # a worker without a job only costs its start
   groups <- .score_groups(groups, jobs, run, workers = min(n_cores, length(jobs)))
 
-  if (has_weight) { # one warning per run for the NLES gates of all groups
-    msg <- .nles_gate_message(
-      lapply(groups, `[[`, "nles"), lengths(lapply(groups, `[[`, "pathway")),
-      robust_nles, min_perm_nles
-    )
-    if (!is.null(msg)) warning(msg, call. = FALSE)
-  }
   out <- .bind_result_rows(unlist(lapply(groups, function(g) {
     lapply(seq_along(g$p), function(i) .result_row(g, i, ctxs[[g$d]]))
   }), recursive = FALSE))
@@ -338,6 +331,13 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     out <- out[fam$keep, ]
     out$p_value <- fam$p
     out$tied_tails <- fam$tied
+  }
+  if (has_weight) { # one warning per run, for the rows reported
+    msg <- .nles_gate_message(
+      out$NLES_status, out$n_perm_nles, out$set_size, out$direction, robust_nles,
+      min_perm_nles
+    )
+    if (!is.null(msg)) warning(msg, call. = FALSE)
   }
   out$p_adjust <- stats::p.adjust(out$p_value, method = p_adjust_method, n = n_family)
   out$p_adjust_method <- p_adjust_method

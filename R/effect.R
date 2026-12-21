@@ -73,14 +73,15 @@
   list(robust = robust, E_null = E_null, B = B, status = status)
 }
 
-# One warning text for the NLES gates that fired in a run: `summaries` are the
-# .nles_null_summary() of each set size and direction, `n_rows` the pathway rows each
-# one serves. NULL when nothing fired. Internal.
-.nles_gate_message <- function(summaries, n_rows, robust, min_perm_nles) {
-  status <- vapply(summaries, `[[`, "", "status")
+# One warning text for the NLES gates that fired on the reported rows: after
+# collapse_both, so a discarded tail is not counted. `status`, `B`, `size` and `direction`
+# are the columns NLES_status, n_perm_nles, set_size and direction. NULL when nothing
+# fired. Internal.
+.nles_gate_message <- function(status, B, size, direction, robust, min_perm_nles) {
   where <- function(k) {
     sprintf(
-      "%d pathway row(s) in %d set-size/direction group(s)", sum(n_rows[k]), sum(k)
+      "%d pathway row(s) in %d set-size/direction group(s)", sum(k),
+      length(unique(paste(size[k], direction[k])))
     )
   }
   parts <- character(0)
@@ -92,7 +93,7 @@
         "non-empty leading edge (as few as %d), too few to size the effect reliably. ",
         "Raise `n_perm`."
       ),
-      where(k), min_perm_nles, min(vapply(summaries[k], `[[`, integer(1), "B"))
+      where(k), min_perm_nles, min(B[k])
     ))
   }
   k <- status == "zero_null"

@@ -229,3 +229,30 @@ test_that("a non-finite null center is nonfinite, not zero", {
   expect_identical(.nles_from_summary(1:2, c(1, 2), 1, summ)$NLES_status, "nonfinite")
   expect_identical(.nles_null_summary(c(0, 0, 1), TRUE, 1L)$status, "zero_null")
 })
+
+test_that("the NLES warning counts the rows reported after collapse_both", {
+  # Untied at the top, blocks of 30 at the bottom: from the bottom only the first block
+  # end lies within L = 50, so fewer null draws there have a leading edge.
+  g <- paste0("g", 1:200)
+  rs <- c(seq(10, 1, length.out = 140), rep(-(1:2), each = 30))
+  sets <- list(S = g[c(1:6, 171)])
+  run <- function(collapse) {
+    w <- character(0)
+    r <- withCallingHandlers(
+      ohg_enrichment(g, sets, rank_stat = rs, weight = abs(rs), direction = "both",
+        collapse_both = collapse, n_perm = 1000L, min_perm_nles = 850L, seed = 1),
+      warning = function(cnd) {
+        w <<- c(w, conditionMessage(cnd))
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(r = r, w = grep("NLES skipped", w, value = TRUE))
+  }
+  both <- run(FALSE)
+  expect_identical(both$r$NLES_status[both$r$direction == "down"], "insufficient_perm")
+  expect_identical(both$r$NLES_status[both$r$direction == "up"], "ok")
+  expect_match(both$w, "NLES skipped for 1 pathway row\\(s\\) in 1 set-size")
+  one <- run(TRUE)
+  expect_identical(one$r$direction, "up")
+  expect_length(one$w, 0L)
+})
