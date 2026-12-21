@@ -1,9 +1,7 @@
-^LICENSE\.md$
+^\.[^/]*$
+^(?!README\.md$|NEWS\.md$)[^/]+\.md$
 ^CITATION\.cff$
-^\.gitattributes$
 ^doc$
 ^example$
-^\.tool-versions$
 \.DS_Store$
 ^inst/validation$
-^\.github$
