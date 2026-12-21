@@ -54,3 +54,27 @@ test_that("coerce_gene_sets disambiguates duplicate set names with a warning", {
   expect_setequal(names(out), c("X", "X.1"))
   expect_identical(out[["X"]], c("g1", "g2"))
 })
+
+test_that("a GMT file is read as UTF-8 whatever the locale", {
+  f <- tempfile(fileext = ".gmt")
+  on.exit(unlink(f))
+  writeLines("S\u00e9t\u00a0\td\tg1\u00a0\t\u03b2-gene\tg3", f, useBytes = TRUE)
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  for (loc in c(old, "C")) {
+    if (!nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", loc)))) next
+    x <- read_gmt(f)
+    # bytes, because the comparison itself must not depend on the locale
+    expect_identical(charToRaw(names(x)), charToRaw("S\u00e9t"), label = loc)
+    expect_identical(
+      lapply(x[[1]], charToRaw), lapply(c("g1", "\u03b2-gene", "g3"), charToRaw), label = loc
+    )
+  }
+})
+
+test_that("a GMT file in another encoding is an error that names the line", {
+  f <- tempfile(fileext = ".gmt")
+  on.exit(unlink(f))
+  writeBin(c(charToRaw("A\td\tg1\nB\td\tg"), as.raw(c(0xe9, 0x0a))), f) # Latin-1 e-acute
+  expect_error(read_gmt(f), "not valid UTF-8: 2")
+})
