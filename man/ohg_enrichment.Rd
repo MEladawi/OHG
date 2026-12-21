@@ -145,14 +145,23 @@ cutoff rank reached) and \code{attr(x, "X_used")} (minimum leading-edge hits).
 Columns:
 \describe{
 \item{\code{pathway}}{Gene-set name.}
-\item{\code{direction}}{The tested end of the list, \code{"up"} or \code{"down"}. Always
-present.}
+\item{\code{direction}}{The tested end of the list, \code{"up"} (the top) or \code{"down"}
+(the bottom). Always present. It names the end that was scanned, not the
+sign of the genes: a set can be enriched at the top while its genes have
+negative \code{rank_stat} (see \code{hits_pos}/\code{hits_neg}).}
+\item{\code{tied_tails}}{With \code{collapse_both}: \code{TRUE} when the two tails had equal
+\code{p_value} and an equal statistic (within the tolerance), so the kept
+direction (\code{"up"}) is arbitrary; \code{FALSE} otherwise. \code{NA} without
+\code{collapse_both}.}
 \item{\code{set_size}}{Pathway genes present in the ranked list (\verb{m = |T intersect U|}).}
 \item{\code{cutoff_rank}}{Rank of the mHG-optimal cutoff (the leading-edge depth);
 never exceeds \code{L}.}
 \item{\code{overlap}}{Pathway genes at or above \code{cutoff_rank} (leading-edge size).}
 \item{\code{leading_edge_fraction}}{\code{overlap / set_size} -- the fraction of the
 set captured in the leading edge (localization).}
+\item{\code{hits_pos}, \code{hits_neg}, \code{hits_zero}}{Leading-edge genes with positive,
+negative and zero \code{rank_stat} (they sum to \code{overlap}). \code{NA} when
+\code{rank_stat} is \code{NULL}.}
 \item{\code{neg_log10_mHG}}{\code{-log10} of the mHG statistic (larger = sharper).}
 \item{\code{mHG_stat}}{The raw mHG statistic (a minimum tail probability, not a
 p-value).}
@@ -211,7 +220,9 @@ when the null spread is ~0 relative to the null magnitudes or the null has
 fewer than \code{min_nles_support} distinct values.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
 \code{"insufficient_perm"}, \code{"zero_null_median"} or \code{"nonfinite"}.}
-\item{\code{hits}}{Space-separated leading-edge gene names.}
+\item{\code{hits}}{List column: the leading-edge gene ids of each row, in rank
+order from the tested end. For a flat file, join them, e.g.
+\code{vapply(x$hits, paste, "", collapse = ";")}.}
 }
 }
 \description{

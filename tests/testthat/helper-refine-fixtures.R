@@ -81,3 +81,10 @@ refine_old_columns <- c(
   "resolution_limited", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",
   "NLES_status", "hits"
 )
+
+# The goldens predate `hits` as a list column and store the ids joined by spaces;
+# compare either form through this view. Attributes (L_used, X_used) are kept.
+golden_view <- function(x) {
+  if (is.list(x$hits)) x$hits <- vapply(x$hits, paste, "", collapse = " ")
+  x
+}

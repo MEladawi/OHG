@@ -193,3 +193,56 @@ test_that("collapse_both picks the smaller raw p before clipping at 1", {
   expect_identical(coll$hits, best$hits)
   expect_identical(coll$p_value, min(1, best$p_value * 2))
 })
+
+test_that("hit sign counts show the genes' signs, whatever the tested end", {
+  # rank_stat = c(1, -(1:99)): a set at ranks 2-9 sits at the top of the list
+  # ("up") although every one of its genes has a negative rank_stat.
+  genes <- paste0("g", 1:100)
+  rs <- c(1, -(1:99))
+  sets <- list(NEG_TOP = genes[2:9], MIXED = genes[c(1:4, 50)])
+  r <- ohg_enrichment_quiet(genes, sets,
+    rank_stat = rs, direction = "up",
+    method = "permutation", n_perm = 500L, seed = 1
+  )
+  nt <- r[r$pathway == "NEG_TOP", ]
+  expect_identical(nt$direction, "up")
+  expect_identical(c(nt$hits_pos, nt$hits_neg, nt$hits_zero), c(0L, nt$overlap, 0L))
+  expect_identical(r$hits_pos + r$hits_neg + r$hits_zero, r$overlap)
+  expect_identical(lengths(r$hits), r$overlap)
+  # zero rank_stat and no rank_stat
+  r0 <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]),
+    rank_stat = c(rep(0, 10), -(1:90)), direction = "up",
+    method = "permutation", n_perm = 300L, seed = 1
+  )
+  expect_identical(r0$hits_zero, r0$overlap)
+  rn <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]),
+    method = "permutation", n_perm = 300L, seed = 1
+  )
+  expect_true(is.na(rn$hits_pos) && is.na(rn$hits_neg) && is.na(rn$hits_zero))
+})
+
+test_that("hits is a list column of ids in rank order from the tested end", {
+  genes <- paste0("g", 1:60)
+  r <- ohg_enrichment_quiet(genes, list(B = genes[c(60, 58, 57, 30)]),
+    direction = "down", method = "permutation", n_perm = 300L, seed = 1
+  )
+  expect_type(r$hits, "list")
+  expect_identical(r$hits[[1]], c("g60", "g58", "g57"))
+  expect_identical(vapply(r$hits, paste, "", collapse = ";"), "g60;g58;g57")
+})
+
+test_that("tied_tails marks a collapsed pathway whose two tails tie", {
+  genes <- paste0("g", 1:40)
+  sets <- list(MIRROR = genes[c(1, 2, 4, 37, 39, 40)], TOP = genes[1:5])
+  coll <- ohg_enrichment_quiet(genes, sets,
+    direction = "both", collapse_both = TRUE,
+    method = "permutation", n_perm = 200L, seed = 3
+  )
+  expect_identical(coll$tied_tails[coll$pathway == "MIRROR"], TRUE)
+  expect_identical(coll$tied_tails[coll$pathway == "TOP"], FALSE)
+  both <- ohg_enrichment_quiet(genes, sets,
+    direction = "both", method = "permutation", n_perm = 200L, seed = 3
+  )
+  expect_true(all(is.na(both$tied_tails)))
+  expect_type(both$tied_tails, "logical")
+})

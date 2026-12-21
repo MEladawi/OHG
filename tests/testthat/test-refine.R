@@ -30,7 +30,8 @@ test_that("h_max = target_hits reproduces the golden columns", {
   golden <- readRDS(test_path("fixtures", "refine_off_golden.rds"))
   for (nm in setdiff(names(golden), "tied_both_2cores")) {
     got <- run_refine_scenario(nm, h_max = 10L)
-    expect_identical(got[refine_old_columns], golden[[nm]][refine_old_columns],
+    expect_identical(golden_view(got)[refine_old_columns],
+      golden_view(golden[[nm]])[refine_old_columns],
       label = nm
     )
     expect_identical(attr(got, "X_used"), attr(golden[[nm]], "X_used"))
@@ -41,8 +42,9 @@ test_that("new columns sit after resolution_limited and are consistent", {
   for (nm in c("distinct_up", "tied_both", "collapse")) {
     for (hm in c(10L, 100L)) {
       r <- run_refine_scenario(nm, h_max = hm)
+      at <- match("resolution_limited", names(r))
       expect_identical(
-        names(r)[15:19],
+        names(r)[at + 1:5],
         c("h_final", "L_hit", "p_ci_low", "p_ci_high", "decision_stable")
       )
       expect_type(r$h_final, "integer")
@@ -182,7 +184,8 @@ test_that("refinement is identical sequentially and with two workers", {
   golden <- readRDS(test_path("fixtures", "refine_off_golden.rds"))
   off2 <- run_refine_scenario("tied_both_2cores", h_max = 10L)
   expect_identical(
-    off2[refine_old_columns], golden$tied_both_2cores[refine_old_columns]
+    golden_view(off2)[refine_old_columns],
+    golden_view(golden$tied_both_2cores)[refine_old_columns]
   )
   r1 <- run_refine_scenario("tied_both")
   r2 <- run_refine_scenario("tied_both_2cores")

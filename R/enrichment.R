@@ -1,8 +1,11 @@
 # Assemble one result-tibble row from a scored (pathway, direction). Both scoring
 # engines (fixed-B and adaptive) emit the same column schema; only the p-value and
 # permutation-accounting columns differ, so they are passed in. Keeping the schema
-# in one place stops the two paths drifting apart. Internal helper.
-.result_row <- function(pathway, direction, set_m, st, rg, eff,
+# in one place stops the two paths drifting apart. `rs` is the run's rank_stat in
+# the run's order (NULL without one): the signs of the hits' rank_stat are counted,
+# because `direction` names the tested end of the list, not the sign of its genes.
+# Internal helper.
+.result_row <- function(pathway, direction, set_m, st, rg, rs, eff,
                         p_value, n_perm_used, n_exceed, resolution_limited,
                         h_final = NA_integer_, L_hit = NA_integer_,
                         p_ci_low = NA_real_, p_ci_high = NA_real_) {
@@ -10,6 +13,9 @@
     pathway = pathway, direction = direction, set_size = set_m,
     cutoff_rank = st$cutoff,
     overlap = st$overlap, leading_edge_fraction = st$overlap / set_m,
+    hits_pos = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] > 0),
+    hits_neg = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] < 0),
+    hits_zero = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] == 0),
     neg_log10_mHG = -st$log_stat / log(10), mHG_stat = exp(st$log_stat),
     p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
     n_exceed = as.integer(unname(n_exceed)),
@@ -18,7 +24,8 @@
     decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
     NLES_signed = eff$NLES_signed, NLES_z = eff$NLES_z, NLES_status = eff$NLES_status,
-    hits = paste(rg[st$le_idx], collapse = " ")
+    tied_tails = NA,
+    hits = list(rg[st$le_idx])
   )
 }
 
@@ -124,14 +131,23 @@
 #'   Columns:
 #'   \describe{
 #'     \item{`pathway`}{Gene-set name.}
-#'     \item{`direction`}{The tested end of the list, `"up"` or `"down"`. Always
-#'       present.}
+#'     \item{`direction`}{The tested end of the list, `"up"` (the top) or `"down"`
+#'       (the bottom). Always present. It names the end that was scanned, not the
+#'       sign of the genes: a set can be enriched at the top while its genes have
+#'       negative `rank_stat` (see `hits_pos`/`hits_neg`).}
+#'     \item{`tied_tails`}{With `collapse_both`: `TRUE` when the two tails had equal
+#'       `p_value` and an equal statistic (within the tolerance), so the kept
+#'       direction (`"up"`) is arbitrary; `FALSE` otherwise. `NA` without
+#'       `collapse_both`.}
 #'     \item{`set_size`}{Pathway genes present in the ranked list (`m = |T intersect U|`).}
 #'     \item{`cutoff_rank`}{Rank of the mHG-optimal cutoff (the leading-edge depth);
 #'       never exceeds `L`.}
 #'     \item{`overlap`}{Pathway genes at or above `cutoff_rank` (leading-edge size).}
 #'     \item{`leading_edge_fraction`}{`overlap / set_size` -- the fraction of the
 #'       set captured in the leading edge (localization).}
+#'     \item{`hits_pos`, `hits_neg`, `hits_zero`}{Leading-edge genes with positive,
+#'       negative and zero `rank_stat` (they sum to `overlap`). `NA` when
+#'       `rank_stat` is `NULL`.}
 #'     \item{`neg_log10_mHG`}{`-log10` of the mHG statistic (larger = sharper).}
 #'     \item{`mHG_stat`}{The raw mHG statistic (a minimum tail probability, not a
 #'       p-value).}
@@ -190,7 +206,9 @@
 #'       fewer than `min_nles_support` distinct values.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,
 #'       `"insufficient_perm"`, `"zero_null_median"` or `"nonfinite"`.}
-#'     \item{`hits`}{Space-separated leading-edge gene names.}
+#'     \item{`hits`}{List column: the leading-edge gene ids of each row, in rank
+#'       order from the tested end. For a flat file, join them, e.g.
+#'       `vapply(x$hits, paste, "", collapse = ";")`.}
 #'   }
 #'
 #' @examples
@@ -450,7 +468,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     }
     list(
       label = run_dir, dir_sign = if (run_dir == "up") 1 else -1,
-      rg = rg, w = w, boundaries = tie_boundaries(rs, n = v$N)
+      rg = rg, rs = rs, w = w, boundaries = tie_boundaries(rs, n = v$N)
     )
   })
 
@@ -501,7 +519,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         set <- sets_m[[j]]
         eff <- .nles_from_summary(st$le_idx, ctx$w, ctx$dir_sign, summ)
         .result_row(
-          names(sets_m)[j], ctx$label, set$m, st, ctx$rg, eff,
+          names(sets_m)[j], ctx$label, set$m, st, ctx$rg, ctx$rs, eff,
           p_value = (1 + c_exc[i]) / (1 + n_perm), n_perm_used = n_perm,
           n_exceed = c_exc[i], resolution_limited = c_exc[i] < target_hits
         )
@@ -837,7 +855,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         set <- g$sets_m[[j]]
         eff <- .nles_from_summary(st$le_idx, g$ctx$w, g$ctx$dir_sign, summ)
         .result_row(
-          names(g$sets_m)[j], g$ctx$label, set$m, st, g$ctx$rg, eff,
+          names(g$sets_m)[j], g$ctx$label, set$m, st, g$ctx$rg, g$ctx$rs, eff,
           p_value = p_val[i],
           n_perm_used = if (capped[i]) g$b_cap[i] else g$b_used,
           n_exceed = if (capped[i]) g$c_cap[i] else g$c[i],
@@ -887,6 +905,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     out$p_value <- fam$p
     out$p_ci_low <- fam$lo
     out$p_ci_high <- fam$hi
+    out$tied_tails <- fam$tied
   }
   out$p_adjust <- stats::p.adjust(out$p_value, method = p_adjust_method, n = n_family)
   # Stable unless the call (p_adjust <= alpha) could flip within the row's
@@ -924,8 +943,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   }
 
   col_order <- c(
-    "pathway", "direction", "set_size", "cutoff_rank",
-    "overlap", "leading_edge_fraction", "neg_log10_mHG", "mHG_stat",
+    "pathway", "direction", "tied_tails", "set_size", "cutoff_rank",
+    "overlap", "leading_edge_fraction", "hits_pos", "hits_neg", "hits_zero",
+    "neg_log10_mHG", "mHG_stat",
     "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
     "resolution_limited", "h_final", "L_hit", "p_ci_low", "p_ci_high",
     "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",

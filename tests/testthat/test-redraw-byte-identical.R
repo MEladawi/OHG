@@ -15,7 +15,7 @@
 test_that("heterogeneous-group adaptive result is byte-identical to golden", {
   golden <- readRDS(test_path("fixtures", "redraw_golden_hetero.rds"))
   got <- suppressWarnings(run_redraw_fixture(FALSE, h_max = 10L))
-  expect_equal(got[names(golden)], golden)
+  expect_equal(golden_view(got)[names(golden)], golden_view(golden))
   expect_identical(attr(got, "L_used"), attr(golden, "L_used"))
   expect_identical(attr(got, "X_used"), attr(golden, "X_used"))
 })
@@ -23,7 +23,7 @@ test_that("heterogeneous-group adaptive result is byte-identical to golden", {
 test_that("signed-weight adaptive result is byte-identical to golden", {
   golden <- readRDS(test_path("fixtures", "redraw_golden_signed.rds"))
   got <- suppressWarnings(run_redraw_fixture(TRUE, h_max = 10L))
-  expect_equal(got[names(golden)], golden)
+  expect_equal(golden_view(got)[names(golden)], golden_view(golden))
   expect_identical(attr(got, "L_used"), attr(golden, "L_used"))
   expect_identical(attr(got, "X_used"), attr(golden, "X_used"))
 })
