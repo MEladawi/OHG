@@ -51,6 +51,18 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   x <= ref + .LOG_TOL * max(1, abs(ref))
 }
 
+# Largest eligible cutoff L = ceiling(max_cutoff_frac * N). The product is
+# snapped to the nearest integer first when it sits within a few ulps of one:
+# 0.07 * 100 is 7.000000000000001 in double precision, and a bare ceiling() made
+# that L = 8. One helper for ohg_enrichment() and plot_ohg_leading_edge() so the
+# plotted cutoff always matches the result. Internal.
+.cutoff_limit <- function(max_cutoff_frac, N) {
+  x <- max_cutoff_frac * N
+  r <- round(x)
+  if (abs(x - r) <= 8 * .Machine$double.eps * max(1, abs(x))) x <- r
+  as.integer(ceiling(x))
+}
+
 # Internal mHG kernel shared by ohg_statistic() and ohg_permutation_null().
 # Given a length-N hit indicator and the candidate cutoff `boundaries`, evaluates
 # the upper-tail hypergeometric only at boundaries that add a new hit (constant q

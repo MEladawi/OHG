@@ -11,8 +11,8 @@
     cutoff_rank = st$cutoff,
     overlap = st$overlap, leading_edge_fraction = st$overlap / set_m,
     neg_log10_mHG = -st$log_stat / log(10), mHG_stat = exp(st$log_stat),
-    p_value = p_value, n_perm_used = n_perm_used,
-    n_exceed = n_exceed, resolution_limited = resolution_limited,
+    p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
+    n_exceed = as.integer(unname(n_exceed)), resolution_limited = resolution_limited,
     h_final = h_final, L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
     decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
@@ -93,8 +93,10 @@
 #' @param robust_nles Median/MAD (default) versus mean/SD for `E_obs`, `E_null`
 #'   and `NLES_z`.
 #' @param collapse_both If `TRUE` with `direction = "both"`, keep the more
-#'   significant direction per pathway (smaller raw `p_value`; ties go to the larger
-#'   `neg_log10_mHG`), then apply a x2 Bonferroni penalty before adjustment.
+#'   significant direction per pathway (smaller raw `p_value`; on equal `p_value`
+#'   the larger `neg_log10_mHG`, equal within a relative tolerance of `1e-10`
+#'   counting as a tie, and a remaining tie keeps `"up"`), then apply a x2
+#'   Bonferroni penalty before adjustment.
 #' @param method One of `"adaptive"` (default; Besag-Clifford sequential
 #'   Monte-Carlo, removing the `1/(n_perm + 1)` floor by spending extra
 #'   permutations only on near-floor pathways), `"permutation"` (fixed-`n_perm`
@@ -108,7 +110,8 @@
 #'   package sets up the `future` plan itself (multicore where supported, else
 #'   multisession) and restores the caller's plan on exit; just pass `n_cores`.
 #'
-#' @return A tibble, one row per `(pathway[, direction])`, sorted by `p_value`.
+#' @return A tibble, one row per `(pathway[, direction])`, sorted by `p_value`
+#'   (ties by decreasing `neg_log10_mHG`, then `pathway` and `direction`).
 #'   The three reported axes are kept separate and never pre-mixed: significance
 #'   (`p_value`/`p_adjust`), localization (`cutoff_rank`/`leading_edge_fraction`),
 #'   and magnitude (`NLES`); the package emits no composite ranking column. The
@@ -238,6 +241,14 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       stop(sprintf("`%s` must be a single integer >= 1.", nm), call. = FALSE)
     }
   }
+  # Counts are carried as integers from here on, so integer-valued doubles
+  # (n_perm = 2000) give the same integer output columns as 2000L.
+  n_perm <- as.integer(n_perm)
+  target_hits <- as.integer(target_hits)
+  min_set_size <- as.integer(min_set_size)
+  min_perm_nles <- as.integer(min_perm_nles)
+  min_nles_support <- as.integer(min_nles_support)
+  n_cores <- as.integer(n_cores)
   if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.numeric(n_perm_max) ||
     !is.finite(n_perm_max) || n_perm_max < 1 || n_perm_max != round(n_perm_max) ||
     n_perm_max > .Machine$integer.max)) {
@@ -288,7 +299,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     min_hits != round(min_hits)) {
     stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
   }
-  L <- as.integer(ceiling(max_cutoff_frac * v$N))
+  L <- .cutoff_limit(max_cutoff_frac, v$N)
   X <- as.integer(min_hits)
 
   # Adaptive (Besag-Clifford) resampling removes the fixed-B floor 1/(n_perm+1).
@@ -677,7 +688,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           pw, unlist(lapply(rs, `[[`, "p")), unlist(lapply(rs, `[[`, "lo")),
           unlist(lapply(rs, `[[`, "hi")),
           unlist(lapply(groups, function(g) -unname(g$obs) / log(10))),
-          collapse
+          collapse, unlist(lapply(groups, function(g) rep(g$ctx$label, g$n)))
         )
         st <- .straddles(fam$p, fam$lo, fam$hi, p_adjust_method, n_family, alpha)
         unsure <- if (collapse) {
@@ -818,7 +829,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # the reported p_adjust.
   fam <- .family_p(
     out$pathway, out$p_value, out$p_ci_low, out$p_ci_high, out$neg_log10_mHG,
-    collapse
+    collapse, out$direction
   )
   if (collapse) {
     out <- out[fam$keep, ]
@@ -859,7 +870,12 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",
     "NLES_status", "hits"
   )
-  out <- out[order(out$p_value), col_order]
+  # Ties in p_value are ordered by the sharper statistic, then by name and
+  # direction, so the row order is fully determined (radix: locale-independent).
+  out <- out[order(
+    out$p_value, -out$neg_log10_mHG, out$pathway, out$direction,
+    method = "radix"
+  ), col_order]
   # Resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
   attr(out, "L_used") <- L
   attr(out, "X_used") <- X

@@ -51,7 +51,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
     rs <- if (is.null(rs)) NULL else rev(rs)
   }
   N <- v$N
-  L <- as.integer(ceiling(max_cutoff_frac * N))
+  L <- .cutoff_limit(max_cutoff_frac, N)
   t_eff <- intersect(unique(gene_set), rg)
   stat <- ohg_statistic(
     rg, t_eff, N,

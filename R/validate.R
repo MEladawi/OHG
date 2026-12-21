@@ -4,10 +4,12 @@
 #' `rank_stat` (if present), and a `weight` that is finite (hard error) but
 #' otherwise the user's responsibility (soft warnings on pathological-but-finite
 #' values). When `rank_stat` is given, **OHG sorts the genes by it (descending)**
-#' so callers need not pre-sort; ties keep their given order. Missing, empty and
+#' so callers need not pre-sort; genes tied on `rank_stat` are put in id order
+#' (byte order, independent of locale and of the input order). Missing, empty and
 #' whitespace-only gene ids are an error. De-duplicates `ranked_genes`, keeping the
 #' copy with the largest `abs(rank_stat)` (the strongest evidence in either
-#' direction; the first copy when `rank_stat` is `NULL` or tied). Names on the
+#' direction; the copy given first when `rank_stat` is `NULL` or the absolute
+#' values tie). Names on the
 #' inputs are dropped.
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
@@ -58,19 +60,11 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     stop("`weight` must be numeric aligned to `ranked_genes`.", call. = FALSE)
   }
 
-  # OHG orders the list itself -- callers pass genes and rank_stat in any order.
-  # Sort by rank_stat (descending; stable, so tie blocks keep their given order).
-  if (!is.null(rank_stat)) {
-    ord <- order(rank_stat, decreasing = TRUE)
-    ranked_genes <- ranked_genes[ord]
-    rank_stat <- rank_stat[ord]
-    if (!is.null(weight)) weight <- weight[ord]
-  }
-
-  # De-duplicate. Keep the copy with the largest |rank_stat|: with a signed metric
-  # the strongest copy may sit at the bottom (a down run), and keeping the
-  # top-most copy would keep the weakest one there. order() is stable, so ties
-  # (and rank_stat = NULL) keep the first, best-ranked copy.
+  # De-duplicate first, on the input order. Keep the copy with the largest
+  # |rank_stat|: with a signed metric the strongest copy may sit at the bottom (a
+  # down run), and keeping the top-most copy would keep the weakest one there. A
+  # tie in |rank_stat| (e.g. -5 and +5) goes to the copy given first, so neither
+  # sign is preferred; with rank_stat = NULL the first copy is kept.
   dup <- duplicated(ranked_genes)
   if (any(dup)) {
     warning(
@@ -81,13 +75,26 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     o <- if (is.null(rank_stat)) {
       seq_along(ranked_genes)
     } else {
-      order(abs(rank_stat), decreasing = TRUE)
+      order(-abs(rank_stat), seq_along(rank_stat), method = "radix")
     }
     keep <- logical(length(ranked_genes))
     keep[o[!duplicated(ranked_genes[o])]] <- TRUE
     ranked_genes <- ranked_genes[keep]
     if (!is.null(rank_stat)) rank_stat <- rank_stat[keep]
     if (!is.null(weight)) weight <- weight[keep]
+  }
+
+  # OHG orders the list itself -- callers pass genes and rank_stat in any order.
+  # Sort by rank_stat (descending). Inside a tie block the genes are put in a
+  # fixed order by id (radix: byte order, independent of locale), so the result
+  # does not depend on the order the caller listed tied genes in. The cutoff only
+  # sits at block ends, so this order never moves the statistic, but it decides
+  # which weights sit at which positions of the NLES null.
+  if (!is.null(rank_stat)) {
+    ord <- order(-rank_stat, ranked_genes, method = "radix")
+    ranked_genes <- ranked_genes[ord]
+    rank_stat <- rank_stat[ord]
+    if (!is.null(weight)) weight <- weight[ord]
   }
   N <- length(ranked_genes)
 

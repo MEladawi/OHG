@@ -26,7 +26,7 @@ test_that(".adaptive_draw_increment records exceedance positions up to the quota
   expect_null(inc0$pos)
 })
 
-test_that("h_max = target_hits reproduces the previous build's columns", {
+test_that("h_max = target_hits reproduces the golden columns", {
   golden <- readRDS(test_path("fixtures", "refine_off_golden.rds"))
   for (nm in setdiff(names(golden), "tied_both_2cores")) {
     got <- run_refine_scenario(nm, h_max = 10L)

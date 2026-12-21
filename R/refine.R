@@ -18,23 +18,36 @@
 }
 
 # The reported family. Without collapsing every row is a hypothesis. With
-# collapse_both each pathway keeps its stronger tail (smaller raw p; a tie goes to
-# the larger neg_log10_mHG) and that p is doubled, capped at 1; the interval of a
-# collapsed pathway is twice the smaller tail bound at each end, capped at 1.
-# Shared by the refinement decisions and the final output so the two agree.
-# Returns the kept row indices and the family p-values and interval bounds.
-.family_p <- function(pathway, p, lo, hi, nl10, collapse) {
+# collapse_both each pathway keeps its stronger tail and that p is doubled, capped
+# at 1; the interval of a collapsed pathway is twice the smaller tail bound at each
+# end, capped at 1. The stronger tail has the smaller raw p; on equal p, the
+# smaller log statistic, compared through .log_le() so that mathematically equal
+# tails (which differ by ulps) count as tied. Tails still tied keep "up" and are
+# reported as tied. Shared by the refinement decisions and the final output so the
+# two agree. Returns the kept row indices, the family p-values and interval bounds,
+# and `tied` (NA without collapsing).
+.family_p <- function(pathway, p, lo, hi, nl10, collapse, direction) {
   if (!collapse) {
-    return(list(keep = seq_along(p), p = p, lo = lo, hi = hi))
+    return(list(keep = seq_along(p), p = p, lo = lo, hi = hi, tied = rep(NA, length(p))))
   }
-  o <- order(pathway, p, -nl10)
-  keep <- o[!duplicated(pathway[o])]
-  lo_min <- tapply(lo, pathway, min)
-  hi_min <- tapply(hi, pathway, min)
+  ls <- -nl10 * log(10) # natural-log statistic, the scale .log_le() works on
+  dir_rank <- match(direction, c("up", "down"))
+  rows <- split(seq_along(p), factor(pathway, levels = unique(pathway)))
+  pick <- vapply(rows, function(j) {
+    if (length(j) == 1L) {
+      return(c(j, 0L))
+    }
+    cand <- j[p[j] == min(p[j])]
+    if (length(cand) > 1L) cand <- cand[.log_le(ls[cand], min(ls[cand]))]
+    c(cand[which.min(dir_rank[cand])], as.integer(length(cand) > 1L))
+  }, integer(2))
+  keep <- unname(pick[1L, ])
+  lo_min <- vapply(rows, function(j) min(lo[j]), numeric(1))
+  hi_min <- vapply(rows, function(j) min(hi[j]), numeric(1))
   list(
     keep = keep, p = pmin(1, p[keep] * 2),
-    lo = pmin(1, 2 * unname(lo_min[pathway[keep]])),
-    hi = pmin(1, 2 * unname(hi_min[pathway[keep]]))
+    lo = unname(pmin(1, 2 * lo_min)), hi = unname(pmin(1, 2 * hi_min)),
+    tied = unname(pick[2L, ] == 1L)
   )
 }
 

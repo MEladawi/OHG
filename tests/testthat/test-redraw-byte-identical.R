@@ -8,7 +8,9 @@
 # 2 directions = 8, not the 6 emitted rows), so the two tails with no eligible
 # leading edge are counted; only p_adjust moved. The goldens predate the
 # refinement columns, so they are compared on their own columns with refinement
-# switched off.)
+# switched off. Regenerated once more when tied genes were put in id order, names
+# were dropped from the p-value columns and counts became integers; the fixtures
+# have no ties, and only those types and the row order changed.)
 
 test_that("heterogeneous-group adaptive result is byte-identical to golden", {
   golden <- readRDS(test_path("fixtures", "redraw_golden_hetero.rds"))

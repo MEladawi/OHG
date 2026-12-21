@@ -1,7 +1,9 @@
 # Deterministic fixtures for the decision-aware refinement tests. The golden
-# (fixtures/refine_off_golden.rds) was generated on the build before refinement
-# existed; test-refine.R reruns the same scenarios with refinement switched off
-# (h_max = target_hits) and requires the original columns to match it exactly.
+# (fixtures/refine_off_golden.rds) was first generated on the build before
+# refinement existed, so refinement switched off (h_max = target_hits) had to
+# reproduce the earlier columns exactly. It was regenerated once, when genes tied
+# on rank_stat were put in id order (inst/validation/make_goldens.R records the
+# check); test-refine.R requires those columns to match it exactly.
 
 # A ranking with a graded mix of planted signals, so that some pathways land near
 # the significance threshold (where refinement acts), some far below it, some far

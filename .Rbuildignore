@@ -5,3 +5,4 @@
 ^example$
 ^\.tool-versions$
 \.DS_Store$
+^inst/validation$

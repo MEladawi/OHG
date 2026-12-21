@@ -25,10 +25,12 @@ Enforces the input contract: a non-empty character ranking, an aligned finite
 \code{rank_stat} (if present), and a \code{weight} that is finite (hard error) but
 otherwise the user's responsibility (soft warnings on pathological-but-finite
 values). When \code{rank_stat} is given, \strong{OHG sorts the genes by it (descending)}
-so callers need not pre-sort; ties keep their given order. Missing, empty and
+so callers need not pre-sort; genes tied on \code{rank_stat} are put in id order
+(byte order, independent of locale and of the input order). Missing, empty and
 whitespace-only gene ids are an error. De-duplicates \code{ranked_genes}, keeping the
 copy with the largest \code{abs(rank_stat)} (the strongest evidence in either
-direction; the first copy when \code{rank_stat} is \code{NULL} or tied). Names on the
+direction; the copy given first when \code{rank_stat} is \code{NULL} or the absolute
+values tie). Names on the
 inputs are dropped.
 }
 \examples{

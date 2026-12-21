@@ -111,8 +111,10 @@ reported. Does not gate \code{NLES}.}
 and \code{NLES_z}.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
-significant direction per pathway (smaller raw \code{p_value}; ties go to the larger
-\code{neg_log10_mHG}), then apply a x2 Bonferroni penalty before adjustment.}
+significant direction per pathway (smaller raw \code{p_value}; on equal \code{p_value}
+the larger \code{neg_log10_mHG}, equal within a relative tolerance of \code{1e-10}
+counting as a tie, and a remaining tie keeps \code{"up"}), then apply a x2
+Bonferroni penalty before adjustment.}
 
 \item{method}{One of \code{"adaptive"} (default; Besag-Clifford sequential
 Monte-Carlo, removing the \code{1/(n_perm + 1)} floor by spending extra
@@ -130,7 +132,8 @@ package sets up the \code{future} plan itself (multicore where supported, else
 multisession) and restores the caller's plan on exit; just pass \code{n_cores}.}
 }
 \value{
-A tibble, one row per \code{(pathway[, direction])}, sorted by \code{p_value}.
+A tibble, one row per \code{(pathway[, direction])}, sorted by \code{p_value}
+(ties by decreasing \code{neg_log10_mHG}, then \code{pathway} and \code{direction}).
 The three reported axes are kept separate and never pre-mixed: significance
 (\code{p_value}/\code{p_adjust}), localization (\code{cutoff_rank}/\code{leading_edge_fraction}),
 and magnitude (\code{NLES}); the package emits no composite ranking column. The
