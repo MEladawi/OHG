@@ -115,7 +115,10 @@
 #'   significant direction per pathway (smaller raw `p_value`; on equal `p_value`
 #'   the larger `neg_log10_mHG`, equal within a relative tolerance of `1e-12`
 #'   counting as a tie, and a remaining tie keeps `"up"`), then apply a x2
-#'   Bonferroni penalty before adjustment.
+#'   Bonferroni penalty before adjustment. The p-value is then exact per direction and
+#'   Bonferroni-combined, which is valid and slightly conservative. Only one tail is
+#'   kept, so a pathway with a significant up part and a significant down part is
+#'   reported once; use `FALSE` to see both.
 #' @param seed Integer RNG seed (a whole number within `+/- .Machine$integer.max`) for the
 #'   null draws of `NLES`, or `NULL` to draw one from the session's RNG. Without `weight`
 #'   nothing is drawn and the session's RNG is not touched. With `NULL` each call advances
@@ -164,7 +167,8 @@
 #'       probability and not a p-value (larger = sharper).}
 #'     \item{`p_value`}{Exact p-value (significance): the probability of a statistic at
 #'       least as extreme for a random gene set of the same size. With `collapse_both` it
-#'       is twice that of the reported tail, capped at 1. A value below
+#'       is twice that of the reported tail, capped at 1: exact per direction,
+#'       Bonferroni-combined. A value below
 #'       `.Machine$double.xmin` (about 2.2e-308) is reported as that number; the order of
 #'       such pathways follows `neg_log10_mHG`.}
 #'     \item{`p_adjust`}{Multiplicity-adjusted p-value.}
