@@ -65,7 +65,12 @@ jobs:
         with:
           use-public-rspm: true
       - name: Build and list
+        # Output of the validation scripts in their default places, and a stray file, must
+        # stay out of the tarball: only the package files may enter it.
         run: |
+          mkdir -p case_study exact_vs_adaptive inst/validation/case_study
+          for f in case_study/case_study.rds exact_vs_adaptive/x.rds fdr.rds level_package.rds \
+            inst/validation/case_study/case_study.rds notes.txt; do echo dummy > "$f"; done
           R CMD build .
           tar tzf OHG_*.tar.gz | sed 's|^OHG/||' | grep -v '^$' | cut -d/ -f1 | sort -u > found.txt
           printf '%s\n' DESCRIPTION LICENSE NAMESPACE NEWS.md R README.md man tests | sort -u > expected.txt

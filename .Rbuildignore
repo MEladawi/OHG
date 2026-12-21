@@ -1,7 +1,3 @@
-^\.[^/]*$
-^(?!README\.md$|NEWS\.md$)[^/]+\.md$
-^CITATION\.cff$
-^doc$
-^example$
-\.DS_Store$
+^(?!(DESCRIPTION|NAMESPACE|LICENSE|NEWS\.md|README\.md|R|man|tests|inst)$)[^/]+$
 ^inst/validation$
+\.DS_Store$
