@@ -131,7 +131,8 @@
 #'   Monte-Carlo, removing the `1/(n_perm + 1)` floor by spending extra
 #'   permutations only on near-floor pathways) or `"permutation"` (fixed-`n_perm`
 #'   empirical p-value).
-#' @param seed Integer RNG seed, or `NULL` to draw one from the session's RNG.
+#' @param seed Integer RNG seed (a whole number within `+/- .Machine$integer.max`),
+#'   or `NULL` to draw one from the session's RNG.
 #'   With `NULL` each call advances the session RNG by one draw, so repeated calls
 #'   differ, and `set.seed()` before the call makes it reproducible.
 #' @param n_cores Worker count. With `> 1` (and `future`/`furrr` installed) the
@@ -308,9 +309,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
   }
-  if (!is.null(seed) && (length(seed) != 1L || !is.numeric(seed) || !is.finite(seed))) {
-    stop("`seed` must be NULL or a single finite number.", call. = FALSE)
-  }
+  .check_seed(seed)
   for (nm in c("robust_nles", "collapse_both")) {
     x <- get(nm)
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {

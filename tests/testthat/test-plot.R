@@ -33,3 +33,14 @@ test_that("plot de-duplicates and handles a set with no eligible cutoff", {
   expect_length(ggplot2::ggplot_build(q)$data, 1L) # no cutoff line
   expect_match(q$labels$subtitle, "no eligible cutoff")
 })
+
+test_that("plot arguments are validated like ohg_enrichment()'s", {
+  skip_if_not_installed("ggplot2")
+  g <- paste0("g", 1:50)
+  expect_error(plot_ohg_leading_edge(g, g[1:3], max_cutoff_frac = 5), "max_cutoff_frac")
+  expect_error(plot_ohg_leading_edge(g, g[1:3], min_hits = -2), "min_hits")
+  expect_error(plot_ohg_leading_edge(g, list("g1", "g2")), "gene_set")
+  p <- plot_ohg_leading_edge(g, g[c(6:8)], max_cutoff_frac = 0.14, min_hits = 3L)
+  # 0.14 * 50 is 7.000000000000001; snapped, L = 7 holds only two of the three hits
+  expect_match(p$labels$subtitle, "no eligible cutoff within the top 7")
+})

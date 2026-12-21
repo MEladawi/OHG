@@ -9,8 +9,8 @@ ohg_statistic(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L)
 \arguments{
 \item{ranked_genes}{Character vector, most important first (length \code{N}).}
 
-\item{T_eff}{Character vector of pathway genes, already intersected with the
-universe and de-duplicated.}
+\item{T_eff}{Character vector of pathway genes. \code{m} is the number of list genes
+in it, so duplicated or absent members do not count.}
 
 \item{N}{Universe size (equal to \code{length(ranked_genes)}).}
 

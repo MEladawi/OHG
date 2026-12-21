@@ -20,24 +20,44 @@ read_gmt <- function(path) {
   if (!is.character(path) || length(path) != 1L || !file.exists(path)) {
     stop("`path` must be a single existing file path to a .gmt file.", call. = FALSE)
   }
+  if (dir.exists(path)) {
+    stop("`path` is a directory, not a .gmt file: ", path, call. = FALSE)
+  }
   lines <- readLines(path, warn = FALSE)
-  lines <- lines[nzchar(trimws(lines))]
+  line_no <- which(!.blank_id(lines))
+  lines <- lines[line_no]
   if (length(lines) == 0L) {
     stop("GMT file is empty: ", path, call. = FALSE)
   }
 
   fields <- strsplit(lines, "\t", fixed = TRUE)
   set_names <- vapply(fields, function(f) trimws(f[[1L]]), character(1))
+  # A row needs a name, a description and at least one gene. Report malformed rows
+  # by line number rather than letting them through as empty or misread sets.
+  no_name <- .blank_id(set_names)
+  if (any(no_name)) {
+    stop(
+      "GMT line(s) without a set name: ", paste(line_no[no_name], collapse = ", "),
+      ".",
+      call. = FALSE
+    )
+  }
+  short <- lengths(fields) < 3L
+  if (any(short)) {
+    warning(
+      "GMT line(s) with fewer than three tab-separated fields (name, description, ",
+      "genes) dropped: ", paste(line_no[short], collapse = ", "), ".",
+      call. = FALSE
+    )
+    fields <- fields[!short]
+    set_names <- set_names[!short]
+  }
   descriptions <- vapply(
     fields,
     function(f) if (length(f) >= 2L) trimws(f[[2L]]) else "",
     character(1)
   )
-  genes <- lapply(fields, function(f) {
-    g <- if (length(f) >= 3L) f[-(1:2)] else character(0)
-    g <- trimws(g)
-    unique(g[nzchar(g)])
-  })
+  genes <- lapply(fields, function(f) .clean_members(trimws(f[-(1:2)])))
 
   names(genes) <- set_names
   names(descriptions) <- set_names

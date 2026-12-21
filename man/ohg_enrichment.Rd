@@ -124,7 +124,8 @@ Monte-Carlo, removing the \code{1/(n_perm + 1)} floor by spending extra
 permutations only on near-floor pathways) or \code{"permutation"} (fixed-\code{n_perm}
 empirical p-value).}
 
-\item{seed}{Integer RNG seed, or \code{NULL} to draw one from the session's RNG.
+\item{seed}{Integer RNG seed (a whole number within \verb{+/- .Machine$integer.max}),
+or \code{NULL} to draw one from the session's RNG.
 With \code{NULL} each call advances the session RNG by one draw, so repeated calls
 differ, and \code{set.seed()} before the call makes it reproducible.}
 

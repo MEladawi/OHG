@@ -50,6 +50,21 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
   )
 }
 
+# A seed must be NULL or a whole number within the integer range: a fraction
+# (1.1, 1.9) was silently truncated to the same stream, and beyond the range
+# `seed + m` loses unit precision, so every set size got the same stream. Internal.
+.check_seed <- function(seed) {
+  if (!is.null(seed) && (length(seed) != 1L || !is.numeric(seed) ||
+    !is.finite(seed) || seed != round(seed) ||
+    abs(seed) > .Machine$integer.max)) {
+    stop(
+      "`seed` must be NULL or a single whole number within +/- .Machine$integer.max.",
+      call. = FALSE
+    )
+  }
+  invisible(seed)
+}
+
 # Per-size RNG seed keyed to m, overflow-safe. `seed + m` on two integers can
 # exceed .Machine$integer.max and silently overflow to NA, which then makes
 # set.seed(NA) abort ("supplied seed is not a valid integer") for large seeds.
@@ -83,6 +98,7 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 #' @export
 build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
                         L = N, X = 1L) {
+  .check_seed(seed)
   ms <- sort(unique(ms), decreasing = TRUE)
   if (!is.null(seed)) {
     # Parallel workers (furrr, seed = TRUE) run L'Ecuyer-CMRG, so set.seed() there

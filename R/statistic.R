@@ -8,8 +8,8 @@
 #' the path is underflow-safe.
 #'
 #' @param ranked_genes Character vector, most important first (length `N`).
-#' @param T_eff Character vector of pathway genes, already intersected with the
-#'   universe and de-duplicated.
+#' @param T_eff Character vector of pathway genes. `m` is the number of list genes
+#'   in it, so duplicated or absent members do not count.
 #' @param N Universe size (equal to `length(ranked_genes)`).
 #' @param boundaries Optional integer tie-block boundaries from [tie_boundaries()].
 #'   When `NULL`, distinct ranks are assumed (every position is a boundary).
@@ -28,8 +28,13 @@
 #'
 #' @export
 ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
-  m <- length(T_eff)
+  if (N != length(ranked_genes)) {
+    stop("`N` must equal length(ranked_genes).", call. = FALSE)
+  }
   is_hit <- ranked_genes %in% T_eff
+  # m counts the set's genes in the list: a duplicated or absent member of T_eff
+  # must not inflate it (the ranked ids are unique after validate_inputs()).
+  m <- sum(is_hit)
   if (is.null(boundaries)) boundaries <- seq_len(N) # distinct ranks
   .mhg_core(is_hit, m, N, boundaries, L = L, X = X)
 }

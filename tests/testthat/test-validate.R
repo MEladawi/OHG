@@ -98,8 +98,70 @@ test_that("control knobs are validated up front", {
   expect_error(run(max_cutoff_frac = 0), "`max_cutoff_frac` must be")
   expect_error(run(max_cutoff_frac = 1.5), "`max_cutoff_frac` must be")
   expect_error(run(method = "exact"), "should be one of")
-  expect_error(run(seed = c(1, 2)), "`seed` must be NULL or a single finite number")
-  expect_error(run(seed = NA), "`seed` must be NULL or a single finite number")
+  expect_error(run(seed = c(1, 2)), "`seed` must be NULL or a single whole number")
+  expect_error(run(seed = NA), "`seed` must be NULL or a single whole number")
   expect_error(run(robust_nles = NA), "`robust_nles` must be TRUE or FALSE")
   expect_error(run(collapse_both = "yes"), "`collapse_both` must be TRUE or FALSE")
+})
+
+test_that("seed must be a whole number within the integer range", {
+  g <- paste0("g", 1:60)
+  s <- list(A = g[1:5])
+  run <- function(seed) {
+    ohg_enrichment_quiet(g, s, method = "permutation", n_perm = 50L, seed = seed)
+  }
+  expect_error(run(1.1), "whole number")
+  expect_error(run(2^40), "whole number")
+  expect_error(run(c(1, 2)), "whole number")
+  expect_error(run("1"), "whole number")
+  expect_s3_class(run(-5), "tbl_df")
+  expect_identical(run(7), run(7L))
+  expect_error(build_nulls(5L, 60L, 10L, seq_len(60L), seed = 1.5), "whole number")
+})
+
+test_that("p_adjust_method must be a single known method", {
+  for (bad in list(c("BH", "BY"), character(0), 1, NA_character_)) {
+    expect_error(validate_inputs(c("a", "b"), NULL, NULL, p_adjust_method = bad),
+      "p_adjust_method"
+    )
+  }
+})
+
+test_that("Unicode white-space ids are blank: rejected in the ranking, dropped from sets", {
+  ids <- intToUtf8(c(160L, 8199L, 8201L), multiple = TRUE) # no-break, figure, thin
+  g <- paste0("g", 4:100)
+  expect_error(validate_inputs(c(ids, g), NULL, NULL), "whitespace-only")
+  sets <- coerce_gene_sets(list(S = c("g4", ids[1], NA, "g5", "  ")))
+  expect_identical(sets$S, c("g4", "g5"))
+  expect_error(coerce_gene_sets(stats::setNames(list("g1"), ids[2])), "fully named")
+})
+
+test_that("coerce_gene_sets names the problem with a path or a data frame", {
+  d <- tempfile()
+  dir.create(d)
+  expect_error(coerce_gene_sets(d), "is a directory")
+  expect_error(coerce_gene_sets(file.path(d, "none.gmt")), "file not found")
+  expect_error(
+    coerce_gene_sets(data.frame(term = c("a", "b"), gene = c("g1", "g2"))),
+    "data frame"
+  )
+  expect_error(coerce_gene_sets(list(A = c("g1", "g2"), B = list("g3"))), "not: B")
+})
+
+test_that("read_gmt reports malformed rows by line number", {
+  f <- tempfile(fileext = ".gmt")
+  writeLines(c("ok\tdesc\tg1\tg2\tg3", "", "broken\tg1", "only-name", "ok2\td\tg4\t"), f)
+  expect_warning(x <- read_gmt(f), "dropped: 3, 4")
+  expect_named(x, c("ok", "ok2"))
+  expect_identical(x$ok2, "g4")
+  writeLines(c("ok\tdesc\tg1", "\tdesc\tg2"), f)
+  expect_error(read_gmt(f), "without a set name: 2")
+})
+
+test_that("ohg_statistic counts only list genes, once each", {
+  g <- paste0("g", 1:100)
+  ref <- ohg_statistic(g, g[1:3], 100L)
+  expect_identical(ohg_statistic(g, c(g[1:3], "g1"), 100L), ref)
+  expect_identical(ohg_statistic(g, c(g[1:3], "absent"), 100L), ref)
+  expect_error(ohg_statistic(g, g[1:3], 120L), "length\\(ranked_genes\\)")
 })

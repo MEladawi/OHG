@@ -42,6 +42,17 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
     )
   }
   direction <- match.arg(direction)
+  if (!is.character(gene_set) && !is.factor(gene_set)) {
+    stop("`gene_set` must be a character vector of gene ids.", call. = FALSE)
+  }
+  if (length(max_cutoff_frac) != 1L || !is.numeric(max_cutoff_frac) ||
+    !is.finite(max_cutoff_frac) || max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
+    stop("`max_cutoff_frac` must be a single number in (0, 1].", call. = FALSE)
+  }
+  if (length(min_hits) != 1L || !is.numeric(min_hits) || !is.finite(min_hits) ||
+    min_hits < 1 || min_hits != round(min_hits) || min_hits > .Machine$integer.max) {
+    stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
+  }
   # Same preprocessing as ohg_enrichment(): id checks, sort, de-duplication.
   v <- validate_inputs(ranked_genes, rank_stat, weight = NULL)
   rg <- v$ranked_genes
@@ -52,7 +63,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   }
   N <- v$N
   L <- .cutoff_limit(max_cutoff_frac, N)
-  t_eff <- intersect(unique(gene_set), rg)
+  t_eff <- intersect(.clean_members(gene_set), rg)
   stat <- ohg_statistic(
     rg, t_eff, N,
     boundaries = tie_boundaries(rs, n = N), L = L, X = as.integer(min_hits)

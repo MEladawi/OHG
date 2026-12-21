@@ -1,3 +1,10 @@
+# TRUE for a missing id or one made only of white space, Unicode included (PCRE
+# \h and \v cover the no-break, figure and thin spaces). Used for the ranking, the
+# gene sets and their names. Internal.
+.blank_id <- function(x) {
+  is.na(x) | grepl("^[\\h\\v]*$", enc2utf8(as.character(x)), perl = TRUE)
+}
+
 #' Validate and normalize OHG inputs
 #'
 #' Enforces the input contract: a non-empty character ranking, an aligned finite
@@ -30,8 +37,10 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     stop("`ranked_genes` must be a non-empty character vector.", call. = FALSE)
   }
   # A missing or blank id would sit in the universe and match the same junk in a
-  # gene set (intersect() and %in% match NA and "" like any other value).
-  bad_id <- is.na(ranked_genes) | !nzchar(trimws(ranked_genes))
+  # gene set (intersect() and %in% match NA and "" like any other value). Blank
+  # includes Unicode white space (no-break, figure, thin space), which trimws()
+  # does not strip.
+  bad_id <- .blank_id(ranked_genes)
   if (any(bad_id)) {
     stop(sprintf(
       "`ranked_genes` has %d missing, empty or whitespace-only id(s); remove them first.",
@@ -43,7 +52,8 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   ranked_genes <- unname(ranked_genes)
   if (!is.null(rank_stat)) rank_stat <- unname(rank_stat)
   if (!is.null(weight)) weight <- unname(weight)
-  if (!p_adjust_method %in% stats::p.adjust.methods) {
+  if (!is.character(p_adjust_method) || length(p_adjust_method) != 1L ||
+    !p_adjust_method %in% stats::p.adjust.methods) {
     stop(
       "`p_adjust_method` must be one of: ",
       paste(stats::p.adjust.methods, collapse = ", "), ".",
