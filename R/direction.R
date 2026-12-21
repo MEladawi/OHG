@@ -21,7 +21,7 @@ tie_boundaries <- function(rank_stat, n = length(rank_stat)) {
     if (missing(n)) {
       stop("`n` is required when `rank_stat` is NULL.", call. = FALSE)
     }
-    if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 0 || n != round(n)) {
+    if (!.is_count(n, min = 0)) {
       stop("`n` must be a single whole number >= 0.", call. = FALSE)
     }
     return(seq_len(n))
@@ -65,4 +65,17 @@ infer_direction <- function(rank_stat, supplied = NULL) {
   has_neg <- any(rank_stat < 0)
   has_pos <- any(rank_stat > 0)
   if (has_neg && has_pos) "both" else if (has_neg) "down" else "up"
+}
+
+# The list as one direction reads it: ranked genes, rank_stat and weights from the
+# tested end, the tie boundaries and the sign of NLES_signed. `v` is the value of
+# validate_inputs(). Internal.
+.run_context <- function(v, direction) {
+  turn <- if (direction == "down") rev else identity
+  rs <- turn(v$rank_stat)
+  list(
+    label = direction, dir_sign = if (direction == "down") -1 else 1,
+    rg = turn(v$ranked_genes), rs = rs, w = turn(v$weight),
+    boundaries = tie_boundaries(rs, n = v$N)
+  )
 }

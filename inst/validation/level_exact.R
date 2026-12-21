@@ -26,7 +26,7 @@ for (cs in list(
 
 # --- level on a dense grid -----------------------------------------------------------
 set.seed(1)
-tied <- which(c(diff(sort(round(stats::rnorm(500), 1), decreasing = TRUE)) != 0, TRUE))
+tied <- OHG:::tie_boundaries(sort(round(stats::rnorm(500), 1), decreasing = TRUE))
 nulls <- list(
   "500 ranks, m = 20" = exact_null(500L, 20L, 125L),
   "500 ranks in tie blocks, m = 20" = exact_null(500L, 20L, 125L, boundaries = tied),

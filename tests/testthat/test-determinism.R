@@ -106,9 +106,13 @@ test_that("collapse_both treats mirror-image tails as tied and keeps up", {
   expect_true(.log_le(-mb$neg_log10_mHG[1] * log(10), -mb$neg_log10_mHG[2] * log(10)))
   expect_true(.log_le(-mb$neg_log10_mHG[2] * log(10), -mb$neg_log10_mHG[1] * log(10)))
   expect_identical(r$direction[r$pathway == "MIRROR"], "up")
+  # tied_tails marks it; without collapse_both there is nothing to mark
+  expect_identical(r$tied_tails[r$pathway == "MIRROR"], TRUE)
+  expect_identical(r$tied_tails[r$pathway == "TOP"], FALSE)
+  expect_identical(both$tied_tails, rep(NA, nrow(both)))
 })
 
-test_that("review edge cases: equal tails from different ranks, ties blocking every cutoff", {
+test_that("edge cases: equal tails from different ranks, ties blocking every cutoff", {
   g <- paste0("g", 1:48)
   # the two tails come from different rank patterns yet are mathematically equal
   ss <- list(equal = g[c(1:3, 19:25, 44, 45, 47, 48)])

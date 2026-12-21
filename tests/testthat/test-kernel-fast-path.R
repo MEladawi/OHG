@@ -1,4 +1,4 @@
-# Regression guard for the mHG kernel (no-ties fast path and tie-aware fallback).
+# Regression guard for the mHG kernels on hit positions, with and without ties.
 # log-statistics are compared within a numeric tolerance: phyper() can differ by a
 # few ulps across platforms and R versions. The discrete outputs -- overlaps and
 # leading-edge indices -- must match exactly. The golden was regenerated when the
@@ -8,7 +8,7 @@
 test_that("ohg_permutation_null matches the kernel golden", {
   golden <- readRDS(test_path("fixtures", "kernel_golden.rds"))
   got <- kernel_fixture()
-  for (grp in c("tie_free", "tied")) { # fast path, tie-aware fallback
+  for (grp in c("tie_free", "tied")) {
     expect_named(got[[grp]], names(golden[[grp]]))
     for (nm in names(golden[[grp]])) {
       a <- got[[grp]][[nm]]

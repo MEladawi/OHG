@@ -5,28 +5,33 @@
 # "adaptive" ramps a group from its baseline to the cap until every pathway has
 # target_hits exceedances; "permutation" is a single round of n_perm draws.
 #
-# Workers run the top-level functions .prep_size() and .sampling_block() on
-# arguments that hold only what they read. A closure defined inside
+# Workers run the top-level function .sampling_block() on arguments that hold only what
+# it reads. A closure defined inside
 # ohg_enrichment() would carry that call's whole frame (ranked list, all gene sets,
 # all groups) to every multisession worker.
 
-# Observed statistics of the pathways of one set size, for each orientation in
-# `lists` (ranked list and tie boundaries). Returns one record per orientation with
-# at least one pathway that has an eligible leading edge. The scan reads the whole
-# list once per pathway, so it runs on the workers, one size per task. Internal.
-.prep_size <- function(sets_m, m, lists, N, L, X) {
-  out <- list()
-  for (d in seq_along(lists)) {
-    stats <- lapply(sets_m, function(set) {
-      .observed_stat(lists[[d]]$rg, set$genes, N, lists[[d]]$boundaries, L, X)
-    })
-    keep <- unname(which(vapply(stats, function(s) s$overlap >= 1L, logical(1))))
-    if (length(keep) == 0L) next
-    out <- c(out, list(list(
-      m = m, d = d, pathway = names(sets_m)[keep], stats = unname(stats[keep])
-    )))
+# The groups to sample: one record per set size and direction with at least one pathway
+# that has an eligible leading edge, holding the observed statistics of those pathways.
+# `sets` are the positions from .match_sets(), `ctxs` the directions from .run_context()
+# with their `block_end`. Internal.
+.observed_groups <- function(sets, ctxs, N, L, X) {
+  groups <- list()
+  for (i in split(seq_along(sets), lengths(sets))) {
+    m <- length(sets[[i[1L]]])
+    for (d in seq_along(ctxs)) {
+      stats <- lapply(sets[i], function(pos) {
+        if (ctxs[[d]]$label == "down") pos <- N + 1L - rev(pos)
+        .mhg_core_pos(pos, m, N, ctxs[[d]]$block_end, L, X)
+      })
+      stats <- stats[vapply(stats, function(s) s$overlap >= 1L, logical(1))]
+      if (length(stats) == 0L) next
+      groups <- c(groups, list(list(
+        m = m, d = d, pathway = names(stats), stats = unname(stats),
+        block_end = ctxs[[d]]$block_end
+      )))
+    }
   }
-  out
+  groups
 }
 
 # Exceedances of each observed log statistic among a block of null log statistics,
@@ -36,15 +41,10 @@
 # `b_prev` is the number of draws before the block. Internal.
 .count_exceedances <- function(log_stat_b, obs, c_prev, L_hit, b_prev, target_hits) {
   for (i in seq_along(obs)) {
-    hits <- .log_le(log_stat_b, obs[i])
-    if (is.na(L_hit[i])) {
-      at <- which(hits)
-      need <- target_hits - c_prev[i]
-      if (length(at) >= need) L_hit[i] <- b_prev + at[need]
-      c_prev[i] <- c_prev[i] + length(at)
-    } else {
-      c_prev[i] <- c_prev[i] + sum(hits)
-    }
+    at <- which(.log_le(log_stat_b, obs[i]))
+    need <- target_hits - c_prev[i]
+    if (is.na(L_hit[i]) && length(at) >= need) L_hit[i] <- b_prev + at[need]
+    c_prev[i] <- c_prev[i] + length(at)
   }
   list(c = c_prev, L_hit = L_hit)
 }
@@ -141,9 +141,8 @@
   order(cost, decreasing = TRUE)[order(bin, turn)]
 }
 
-# Run every group to its stopping point. `groups` are .prep_size() records with
-# `block_end` added, `weights` holds one weight vector per
-# orientation (NULL without weights), and `map` is lapply() or its parallel twin on
+# Run every group to its stopping point. `groups` come from .observed_groups(),
+# `weights` holds one weight vector per direction (NULL without weights), and `map` is lapply() or its parallel twin on
 # `workers` processes. A group draws while one of its pathways is still short of
 # target_hits, first `b0` draws, then doubling its total up to `b_max`. Which rounds
 # are drawn never affects a pathway's stopping draw, only when it is found. The NLES
@@ -174,7 +173,7 @@
         b_used = g1$b_used, n_new = as.integer(target) - g1$b_used,
         target_hits = target_hits, robust = robust,
         groups = lapply(groups[b], function(g) {
-          list(obs = g$obs, c = g$c, L_hit = g$L_hit, 
+          list(obs = g$obs, c = g$c, L_hit = g$L_hit,
             w = if (g$b_used == 0L && !is.null(weights)) g$d)
         })
       )

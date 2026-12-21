@@ -1,14 +1,12 @@
-# Deterministic kernel fixtures for the no-ties fast-path byte-identity golden.
-# Exercises ohg_permutation_null on BOTH the tie-free case (boundaries == seq_len(N),
-# the O(m) fast path) and a tie-aware case (the O(N) fallback), across several set
-# sizes and X values plus edge cases (a set with no hits in the top L). The golden
-# is snapshotted on the pre-refactor build; the fast path must reproduce it byte for
-# byte. Standalone calls use the default RNG kind; set.seed before each draw set.
+# Deterministic kernel fixtures: ohg_permutation_null() on distinct ranks and on a
+# heavily tied ranking, across several set sizes and X values plus edge cases (a set
+# with no hits in the top L). The golden (fixtures/kernel_golden.rds) is a snapshot of
+# an earlier implementation, which the current one must reproduce. Standalone calls use the default RNG kind; set.seed before each draw set.
 kernel_fixture <- function() {
   N <- 500L
   Lq <- as.integer(ceiling(0.25 * N)) # 125
 
-  # --- tie-free (fast path): boundaries == seq_len(N) ---
+  # --- distinct ranks: boundaries == seq_len(N) ---
   tf_cfg <- list(
     c(m = 10L, X = 1L), c(m = 47L, X = 1L), c(m = 47L, X = 3L),
     c(m = 120L, X = 1L), c(m = 3L, X = 1L), c(m = 250L, X = 5L)
@@ -23,7 +21,7 @@ kernel_fixture <- function() {
   set.seed(999L)
   tie_free[["tinyL"]] <- ohg_permutation_null(N, 8L, 200L, seq_len(N), L = 20L, X = 1L)
 
-  # --- tie-aware (fallback): boundaries from a heavily-tied rank vector ---
+  # --- ties: boundaries from a heavily-tied rank vector ---
   set.seed(7L)
   rs <- sort(sample.int(60L, N, replace = TRUE), decreasing = TRUE) # many ties
   tb <- tie_boundaries(rs, n = N)

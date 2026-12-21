@@ -36,12 +36,6 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     )
   }
   .check_kernel_args(N, boundaries, L, X)
-  .observed_stat(ranked_genes, T_eff, N, boundaries, L, X)
-}
-
-# ohg_statistic() without the argument checks, for callers that scan many sets
-# against one list they have already validated. Internal.
-.observed_stat <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
   is_hit <- ranked_genes %in% T_eff
   # m counts the set's genes in the list: a duplicated or absent member of T_eff
   # must not inflate it.
@@ -54,6 +48,23 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 .is_count <- function(x, min = 1) {
   is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
     x <= .Machine$integer.max
+}
+
+# A count argument as an integer, so that n_perm = 2000 and 2000L give the same
+# result, or an error naming the argument. Internal.
+.check_count <- function(x, arg) {
+  if (!.is_count(x)) {
+    stop(sprintf("`%s` must be a single integer >= 1.", arg), call. = FALSE)
+  }
+  as.integer(x)
+}
+
+# Stop unless `x` is one number in (0, 1]. Internal.
+.check_fraction <- function(x, arg) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
+    stop(sprintf("`%s` must be a single number in (0, 1].", arg), call. = FALSE)
+  }
+  invisible(x)
 }
 
 # Contract of ohg_statistic() and ohg_permutation_null(). Out-of-range values did not fail:
@@ -112,12 +123,12 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # Internal mHG kernel, the definition of the statistic.
 # Given a length-N hit indicator and the candidate cutoff `boundaries`, evaluates
 # the upper-tail hypergeometric only at boundaries that add a new hit (constant q
-# with larger k can only worsen the tail; statistic plan section 2.3) and returns
-# the most-enriched prefix in natural-log space. The single source of truth for
-# the statistic. The observed path calls it; the permutation null calls the two O(m)
-# twins below, which work on hit positions and are tested to be identical to it on
-# tied and untied lists. The XL-mHG restriction (k <= L, q >= X) must be the same in
-# all three -- the calibration depends on that.
+# with larger k can only worsen the tail) and returns the most-enriched prefix in
+# natural-log space. The single source of truth for the statistic. ohg_enrichment()
+# scores the observed sets and the null draws with the two O(m) twins below, which
+# work on hit positions and are tested to be identical to this function on tied and
+# untied lists. The XL-mHG restriction (k <= L, q >= X) must be the same in all three
+# -- the calibration depends on that.
 .mhg_core <- function(is_hit, m, N, boundaries, L = N, X = 1L) {
   pos <- which(is_hit)
   if (length(pos) == 0L) {
@@ -158,7 +169,7 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   rep(as.integer(boundaries), diff(c(0L, boundaries)))
 }
 
-# O(m) twin of .mhg_core on hit positions, for the permutation null. A cutoff that
+# O(m) twin of .mhg_core on hit positions, for one observed set. A cutoff that
 # adds a hit is the end of a tie block holding one, so with `block_end` (from
 # .block_ends(); only its first L entries are read) the candidates are the distinct
 # block ends of the hits, and the overlap at each is the number of hits up to it.

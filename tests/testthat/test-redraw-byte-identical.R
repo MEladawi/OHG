@@ -47,10 +47,10 @@ test_that("the engine equals one continuous stream scored by hand", {
   expect_identical(unique(r$n_perm_used), 3000L)
   b <- tie_boundaries(ids$rank_stat)
   L <- attr(r, "L_used")
-  kind <- RNGkind("L'Ecuyer-CMRG")
+  restore_rng <- .use_lecuyer()
   set.seed(9 + 8)
   nb <- ohg_permutation_null(N, 8L, 3000L, b, L = L)
-  do.call(RNGkind, as.list(kind))
+  restore_rng()
   for (i in seq_len(nrow(r))) {
     obs <- ohg_statistic(ids$ranked_genes, sets[[r$pathway[i]]], N, b, L = L)$log_stat
     at <- which(.log_le(nb$log_stat_b, obs))
@@ -75,7 +75,6 @@ test_that("a sampling block needs no state beyond its arguments and stays small"
   out <- .sampling_block(job)
   expect_named(out, c("rng_state", "groups"))
   expect_null(out$groups[[1]]$E_b)
-  # the functions sent to workers belong to the namespace, not to a call frame
+  # the function sent to workers belongs to the namespace, not to a call frame
   expect_identical(environment(.sampling_block), asNamespace("OHG"))
-  expect_identical(environment(.prep_size), asNamespace("OHG"))
 })

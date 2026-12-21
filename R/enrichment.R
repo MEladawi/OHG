@@ -4,8 +4,7 @@
 # Internal helper.
 .result_row <- function(pathway, direction, set_m, st, rg, rs, eff,
                         p_value, n_perm_used, n_exceed, resolution_limited,
-                        L_hit = NA_integer_,
-                        p_ci_low = NA_real_, p_ci_high = NA_real_) {
+                        L_hit, p_ci_low, p_ci_high) {
   list(
     pathway = pathway, direction = direction, set_size = set_m,
     cutoff_rank = st$cutoff,
@@ -14,11 +13,9 @@
     hits_neg = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] < 0),
     hits_zero = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] == 0),
     neg_log10_mHG = -st$log_stat / log(10),
-    p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
-    n_exceed = as.integer(unname(n_exceed)),
-    resolution_limited = unname(resolution_limited),
+    p_value = p_value, n_perm_used = n_perm_used, n_exceed = n_exceed,
+    resolution_limited = resolution_limited,
     L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
-    decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, n_perm_nles = eff$n_perm_nles,
     NLES = eff$NLES,
     NLES_signed = eff$NLES_signed, NLES_status = eff$NLES_status,
@@ -42,7 +39,8 @@
 }
 
 # The result schema with zero rows: every column of ohg_enrichment()'s output, in
-# order and with its type. Returned when no pathway has an eligible leading edge.
+# order and with its type; the one definition of the column order. Returned as it is
+# when no pathway has an eligible leading edge.
 # Internal helper.
 .empty_result <- function() {
   tibble::tibble(
@@ -301,34 +299,20 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
 
   # Fail loudly on out-of-range control knobs rather than letting them produce a
   # silent wrong p-value (e.g. target_hits = 0 -> p = 0) or an NA budget (e.g.
-  # alpha = 0 -> b_max = NA) deep inside the engine. Each count is a single integer
-  # >= 1; alpha is a probability in (0, 1).
-  counts <- list(
-    n_perm = n_perm, target_hits = target_hits, min_set_size = min_set_size,
-    min_perm_nles = min_perm_nles, n_cores = n_cores
-  )
-  for (nm in names(counts)) {
-    x <- counts[[nm]]
-    if (length(x) != 1L || !is.numeric(x) || !is.finite(x) || x < 1 ||
-      x != round(x) || x > .Machine$integer.max) {
-      stop(sprintf("`%s` must be a single integer >= 1.", nm), call. = FALSE)
-    }
-  }
-  # Counts are carried as integers from here on, so integer-valued doubles
-  # (n_perm = 2000) give the same integer output columns as 2000L.
-  n_perm <- as.integer(n_perm)
-  target_hits <- as.integer(target_hits)
-  min_set_size <- as.integer(min_set_size)
-  min_perm_nles <- as.integer(min_perm_nles)
-  n_cores <- as.integer(n_cores)
-  if (!is.null(n_perm_max) && (length(n_perm_max) != 1L || !is.numeric(n_perm_max) ||
-    !is.finite(n_perm_max) || n_perm_max < 1 || n_perm_max != round(n_perm_max) ||
-    n_perm_max > .Machine$integer.max)) {
+  # alpha = 0 -> b_max = NA) deep inside the engine.
+  n_perm <- .check_count(n_perm, "n_perm")
+  target_hits <- .check_count(target_hits, "target_hits")
+  min_hits <- .check_count(min_hits, "min_hits")
+  min_set_size <- .check_count(min_set_size, "min_set_size")
+  min_perm_nles <- .check_count(min_perm_nles, "min_perm_nles")
+  n_cores <- .check_count(n_cores, "n_cores")
+  if (!is.null(n_perm_max) && !.is_count(n_perm_max)) {
     stop("`n_perm_max` must be NULL or a single integer >= 1.", call. = FALSE)
   }
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
   }
+  .check_fraction(max_cutoff_frac, "max_cutoff_frac")
   .check_seed(seed)
   for (nm in c("robust_nles", "collapse_both")) {
     x <- get(nm)
@@ -337,85 +321,73 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     }
   }
 
-  if (length(min_hits) != 1L || !is.numeric(min_hits) || !is.finite(min_hits) ||
-    min_hits < 1 || min_hits != round(min_hits) || min_hits > .Machine$integer.max) {
-    stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
-  }
-  min_hits <- as.integer(min_hits)
-
   v <- validate_inputs(ranked_genes, rank_stat, weight, p_adjust_method)
-  sets <- coerce_gene_sets(gene_sets)
-  dir <- infer_direction(v$rank_stat, supplied = direction)
-  dirs <- if (dir == "both") c("up", "down") else dir
-
-  # A set with fewer genes than min_hits can never reach an eligible cutoff, so it
-  # is screened out with the size filter and stays out of the family (§7).
-  pruned <- prune_gene_sets(sets, v$ranked_genes, min_set_size, v$N, min_hits = min_hits)
-  if (length(pruned$kept) == 0L) {
+  N <- v$N
+  sets <- .match_sets(
+    coerce_gene_sets(gene_sets), v$ranked_genes, max(min_set_size, min_hits)
+  )
+  if (length(sets) == 0L) {
     stop(
       "No gene set passed min_set_size = ", min_set_size, " and min_hits = ",
       min_hits, ".",
       call. = FALSE
     )
   }
+  dir <- infer_direction(v$rank_stat, supplied = direction)
+  dirs <- if (dir == "both") c("up", "down") else dir
 
   # XL-mHG restriction: the optimal cutoff may not sit deeper than L = the top
   # `max_cutoff_frac` of the list (so a "leading edge" stays near the top, not a
   # diffuse whole-list shift), and needs at least X = min_hits genes. Applied
   # identically to the observed statistic and the permutation null (statistic.R).
-  if (!is.numeric(max_cutoff_frac) || length(max_cutoff_frac) != 1L ||
-    !is.finite(max_cutoff_frac) || max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
-    stop("`max_cutoff_frac` must be a single number in (0, 1].", call. = FALSE)
-  }
-  L <- .cutoff_limit(max_cutoff_frac, v$N)
+  L <- .cutoff_limit(max_cutoff_frac, N)
   X <- min_hits
 
-  # Adaptive (Besag-Clifford) resampling removes the fixed-B floor 1/(n_perm+1).
-  # Baseline draws B0 = max(n_perm, min_perm_nles) feed both the p-value and NLES;
-  # the cap B_max defaults so a rank-1 pathway can still clear alpha after BH
-  # (floor 1/(B_max+1) <= alpha / n_tests). n_perm0 == n_perm when adaptive = FALSE.
-  n_tests <- length(pruned$kept) * length(dirs)
-  n_perm0 <- if (adaptive) max(n_perm, min_perm_nles) else n_perm
-
   # Multiple-testing family size = every hypothesis that was TESTED, not just the
-  # rows that survived the overlap >= 1 drop. A kept pathway whose hits all fall
+  # rows that survived the overlap >= 1 drop. A pathway whose hits all fall
   # below the cutoff cap was still tested; its permutation p-value is exactly 1 (a
   # null result), and it is dropped from the output only for tidiness. Adjusting
   # over the surviving subset alone would shrink the BH/BY denominator and make
-  # every survivor's adjusted p-value anti-conservative (a pathway count of
-  # n_kept reported as n_emitted inflates significance by n_kept / n_emitted).
-  # Pass the full family size via `n` instead -- for BH this is identical to
-  # carrying the omitted p = 1 hypotheses through adjustment, since their terms
-  # (>= 1) never bind the cumulative minimum. Pathways removed by min_set_size are
-  # NOT in the family, nor are sets smaller than min_hits (they can never reach an
-  # eligible cutoff): both screens depend only on set size (independent of the
-  # ranking), so they are legitimate pre-test filters. With collapse_both each
-  # pathway's two tails become one reported hypothesis, so the family is the
-  # pathway count there, not the per-tail count.
-  collapse <- isTRUE(collapse_both) && dir == "both"
-  n_family <- if (collapse) length(pruned$kept) else n_tests
+  # every survivor's adjusted p-value anti-conservative. Pass the full family size
+  # via `n` instead -- for BH this is identical to carrying the omitted p = 1
+  # hypotheses through adjustment, since their terms (>= 1) never bind the cumulative
+  # minimum. With collapse_both each pathway's two tails become one reported
+  # hypothesis, so the family is the pathway count there, not the per-tail count.
+  n_tests <- length(sets) * length(dirs)
+  collapse <- collapse_both && dir == "both"
+  n_family <- if (collapse) length(sets) else n_tests
 
-  # Computed in double precision and capped at the integer range: n_tests / alpha
-  # overflows as.integer() (-> NA) for small alpha or many tests. The default cap
-  # also never sits below the baseline B0.
-  b_max <- if (is.null(n_perm_max)) {
-    as.integer(min(
-      max(1e5, ceiling(n_tests / alpha), n_perm0),
-      .Machine$integer.max
-    ))
+  # Adaptive (Besag-Clifford) resampling removes the fixed-B floor 1/(n_perm+1). The
+  # baseline B0 of its first round feeds both the p-value and NLES; the default cap
+  # lets a rank-1 pathway still clear alpha after BH (floor 1/(B_max+1) <= alpha /
+  # n_tests) and never sits below B0. It is computed in double precision and capped at
+  # the integer range: n_tests / alpha overflows for a small alpha or many tests.
+  # method = "permutation" is one round of n_perm draws.
+  b0 <- if (adaptive) max(n_perm, min_perm_nles) else n_perm
+  b_max <- if (!adaptive) {
+    n_perm
+  } else if (is.null(n_perm_max)) {
+    as.integer(min(max(1e5, ceiling(n_tests / alpha), b0), .Machine$integer.max))
   } else {
     as.integer(n_perm_max)
   }
-  # The cap must not sit below the baseline B0: the adaptive ramp draws B0 on its
-  # first round, so b_max < B0 would draw past the cap and then finalize capped
-  # pathways as (c + 1)/(b_max + 1) with c counted over the larger B0 -- yielding
-  # p-values above 1. A cap below its own baseline is contradictory; fail loudly.
-  if (adaptive && b_max < n_perm0) {
+  # A cap below the first round is contradictory: the round would draw past the cap,
+  # and capped pathways would be finalized as (c + 1)/(b_max + 1) with c counted over
+  # more draws -- p-values above 1.
+  if (b_max < b0) {
     stop(sprintf(
       "`n_perm_max` (%d) must be >= the adaptive baseline B0 = max(n_perm, min_perm_nles) = %d.",
-      b_max, n_perm0
+      b_max, b0
     ), call. = FALSE)
   }
+
+  # Each direction reads the list from its own end. Tie blocks are kept as the kernels
+  # read them: first L ranks, NULL without ties.
+  ctxs <- lapply(dirs, function(d) {
+    ctx <- .run_context(v, d)
+    ctx$block_end <- .block_ends(ctx$boundaries, N)[seq_len(L)]
+    ctx
+  })
   # seed = NULL: draw the base seed from the caller's RNG ONCE, before its state is
   # saved below. The restore then leaves the caller's stream advanced by exactly
   # that one draw, so consecutive calls get different draws while an outer
@@ -423,134 +395,13 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # made every seed = NULL call repeat the same draws.) From here on the run is
   # seeded like any other: L'Ecuyer streams keyed to m, identical across n_cores.
   if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
+  groups <- .observed_groups(sets, ctxs, N, L, X)
 
-  # Always restore the caller's global RNG state, even when seed = NULL: the
-  # adaptive path draws a base seed and the per-size workers call set.seed(),
-  # which clobbers .GlobalEnv$.Random.seed regardless of whether the user set a
-  # seed. Save it on entry and restore (or remove, if we created it) on exit. The
-  # RNGkind switch to L'Ecuyer-CMRG (reproducible per-size streams; seed is always
-  # set by now) is restored first.
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  old_seed <- if (had_seed) get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  on.exit(
-    {
-      if (had_seed) {
-        assign(".Random.seed", old_seed, envir = .GlobalEnv)
-      } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-        rm(".Random.seed", envir = .GlobalEnv)
-      }
-    },
-    add = TRUE
-  )
-  old_kind <- RNGkind("L'Ecuyer-CMRG")
-  # Restore the kind AFTER the seed restore above. on.exit runs in reverse of
-  # registration when after = FALSE; registering this last (add = TRUE keeps the
-  # seed handler) and with after = FALSE makes the kind reset run first, then the
-  # seed assignment, so the caller sees both as they were.
-  on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE, after = FALSE)
-
-  # Parallel backend: the package owns plan setup so callers only pass n_cores.
-  # Prefer multicore (fork) where supported -- it shares memory copy-on-write, so
-  # the ranked-list/gene-set globals are never serialized to workers and forked
-  # workers inherit the loaded namespace; otherwise fall back to multisession
-  # (portable). The caller's own plan is restored on exit.
-  use_par <- n_cores > 1L &&
-    requireNamespace("furrr", quietly = TRUE) &&
-    requireNamespace("future", quietly = TRUE)
-  if (n_cores > 1L && !use_par) {
-    warning(
-      "n_cores > 1 needs the 'future' and 'furrr' packages; running sequentially.",
-      call. = FALSE
-    )
-  }
-  if (use_par) {
-    # parallelly (a dependency of future) answers the fork question; the
-    # future::supportsMulticore() wrapper is deprecated and warned on every call.
-    backend <- if (requireNamespace("parallelly", quietly = TRUE) &&
-      parallelly::supportsMulticore()) {
-      future::multicore
-    } else {
-      future::multisession
-    }
-    oplan <- future::plan(backend, workers = n_cores)
-    on.exit(future::plan(oplan), add = TRUE)
-  }
-
-  # Per-direction context: the (possibly reversed) ranked list, weights, tie-block
-  # boundaries and direction sign. Small relative to the permutation nulls.
-  dir_ctx <- lapply(dirs, function(run_dir) {
-    if (run_dir == "up") {
-      rg <- v$ranked_genes
-      rs <- v$rank_stat
-      w <- v$weight
-    } else {
-      rg <- rev(v$ranked_genes)
-      rs <- if (is.null(v$rank_stat)) NULL else rev(v$rank_stat)
-      w <- if (is.null(v$weight)) NULL else rev(v$weight)
-    }
-    list(
-      label = run_dir, dir_sign = if (run_dir == "up") 1 else -1,
-      rg = rg, rs = rs, w = w, boundaries = tie_boundaries(rs, n = v$N)
-    )
-  })
-
-  # `map` runs its function on the workers, or here. The per-size streams are keyed
-  # to m inside the function, so the results do not depend on which one it is.
-  map <- if (use_par) {
-    function(...) {
-      furrr::future_map(..., .options = furrr::furrr_options(seed = TRUE))
-    }
-  } else {
-    lapply
-  }
-  by_size <- split(pruned$kept, vapply(pruned$kept, `[[`, integer(1), "m"))
-  lists <- lapply(dir_ctx, `[`, c("rg", "boundaries"))
-  groups <- unlist(unname(if (use_par) {
-    furrr::future_map2(
-      by_size, as.integer(names(by_size)), .prep_size,
-      lists = lists, N = v$N, L = L, X = X,
-      .options = furrr::furrr_options(seed = TRUE)
-    )
-  } else {
-    Map(.prep_size, by_size, as.integer(names(by_size)),
-      MoreArgs = list(lists = lists, N = v$N, L = L, X = X)
-    )
-  }), recursive = FALSE)
-
-  # Tie blocks as the kernels read them: first L ranks, NULL without ties.
-  block_ends <- lapply(dir_ctx, function(ctx) {
-    b <- .block_ends(ctx$boundaries, v$N)
-    if (is.null(b)) NULL else b[seq_len(L)]
-  })
-  groups <- lapply(groups, function(g) {
-    c(g, list(block_end = block_ends[[g$d]]))
-  })
-  groups <- .run_groups(
-    groups, if (is.null(v$weight)) NULL else lapply(dir_ctx, `[[`, "w"),
-    v$N, L, X, seed, target_hits, b0 = n_perm0,
-    b_max = if (adaptive) b_max else n_perm, robust = robust_nles, map = map,
-    workers = if (use_par) n_cores else 1L
-  )
-  results <- lapply(groups, function(g) {
-    ctx <- dir_ctx[[g$d]]
-    summ <- if (!is.null(ctx$w)) .nles_null_summary(g$E_b, robust_nles, min_perm_nles)
-    list(rows = .group_rows(g, ctx, adaptive, target_hits, summ), summ = summ)
-  })
-
-  out <- .bind_result_rows(unlist(lapply(results, `[[`, "rows"), recursive = FALSE))
-  # One warning per run for the NLES gates of every set size and direction.
-  if (!is.null(v$weight)) {
-    msg <- .nles_gate_message(
-      lapply(results, `[[`, "summ"), vapply(groups, function(g) length(g$pathway), integer(1)),
-      robust_nles, min_perm_nles
-    )
-    if (!is.null(msg)) warning(msg, call. = FALSE)
-  }
   # No tested pathway had an eligible leading edge (no hit within the top L, fewer
   # than X there, or every cutoff blocked by a tie block crossing L): return the
   # empty result with the full schema rather than an error, so pipelines that bind
   # results across contrasts keep working.
-  if (nrow(out) == 0L) {
+  if (length(groups) == 0L) {
     warning(sprintf(
       if (X > L) {
         paste0(
@@ -571,14 +422,67 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     return(out)
   }
 
-  # Pick the stronger tail on the RAW p-value first, then apply the x2 penalty:
-  # clipping first turns every p >= 0.5 into 1 and the first row would win. A
-  # p-value tie goes to the sharper statistic (larger neg_log10_mHG).
-  fam <- .family_p(
-    out$pathway, out$p_value, out$p_ci_low, out$p_ci_high, out$neg_log10_mHG,
-    collapse, out$direction
+  # The sampling rounds call set.seed(), here or in forked workers, so the caller's
+  # generator and state are restored on exit whether or not a seed was given.
+  restore_rng <- .use_lecuyer()
+  on.exit(restore_rng(), add = TRUE)
+
+  # Parallel backend: the package owns plan setup so callers only pass n_cores.
+  # Prefer multicore (fork) where supported -- it shares memory copy-on-write and
+  # forked workers inherit the loaded namespace; otherwise fall back to multisession
+  # (portable). The caller's own plan is restored on exit.
+  use_par <- n_cores > 1L &&
+    requireNamespace("furrr", quietly = TRUE) &&
+    requireNamespace("future", quietly = TRUE)
+  if (n_cores > 1L && !use_par) {
+    warning(
+      "n_cores > 1 needs the 'future' and 'furrr' packages; running sequentially.",
+      call. = FALSE
+    )
+  }
+  map <- lapply
+  if (use_par) {
+    # parallelly (a dependency of future) answers the fork question; the
+    # future::supportsMulticore() wrapper is deprecated and warned on every call.
+    backend <- if (requireNamespace("parallelly", quietly = TRUE) &&
+      parallelly::supportsMulticore()) {
+      future::multicore
+    } else {
+      future::multisession
+    }
+    oplan <- future::plan(backend, workers = n_cores)
+    on.exit(future::plan(oplan), add = TRUE)
+    # The per-size streams are keyed to m inside the mapped function, so the results do
+    # not depend on where it runs.
+    map <- function(...) {
+      furrr::future_map(..., .options = furrr::furrr_options(seed = TRUE))
+    }
+  }
+
+  groups <- .run_groups(
+    groups, if (!is.null(v$weight)) lapply(ctxs, `[[`, "w"), N, L, X, seed, target_hits,
+    b0 = b0, b_max = b_max, robust = robust_nles, map = map,
+    workers = if (use_par) n_cores else 1L
   )
+  # One null summary per set size and direction, shared by its pathways, and one
+  # warning per run for the NLES gates of all of them.
+  summaries <- lapply(groups, function(g) {
+    if (!is.null(v$weight)) .nles_null_summary(g$E_b, robust_nles, min_perm_nles)
+  })
+  if (!is.null(v$weight)) {
+    n_rows <- vapply(groups, function(g) length(g$pathway), integer(1))
+    msg <- .nles_gate_message(summaries, n_rows, robust_nles, min_perm_nles)
+    if (!is.null(msg)) warning(msg, call. = FALSE)
+  }
+  out <- .bind_result_rows(unlist(Map(function(g, summ) {
+    .group_rows(g, ctxs[[g$d]], adaptive, target_hits, summ)
+  }, groups, summaries), recursive = FALSE))
+
   if (collapse) {
+    fam <- .family_p(
+      out$pathway, out$p_value, out$p_ci_low, out$p_ci_high, out$neg_log10_mHG,
+      out$direction
+    )
     out <- out[fam$keep, ]
     out$p_value <- fam$p
     out$p_ci_low <- fam$lo
@@ -629,21 +533,12 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     }
   }
 
-  col_order <- c(
-    "pathway", "direction", "tied_tails", "set_size", "cutoff_rank",
-    "overlap", "leading_edge_fraction", "hits_pos", "hits_neg", "hits_zero",
-    "neg_log10_mHG",
-    "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
-    "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
-    "decision_stable", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
-    "NLES_status", "hits"
-  )
   # Ties in p_value are ordered by the sharper statistic, then by name and
   # direction, so the row order is fully determined (radix: locale-independent).
   out <- out[order(
     out$p_value, -out$neg_log10_mHG, out$pathway, out$direction,
     method = "radix"
-  ), col_order]
+  ), names(.empty_result())]
   # Resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
   attr(out, "L_used") <- L
   attr(out, "X_used") <- X

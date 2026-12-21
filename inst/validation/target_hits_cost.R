@@ -72,7 +72,7 @@ derive <- function(pass, s) {
   ci <- matrix(NA_real_, length(p), 2)
   ci[res, ] <- OHG:::.nb_interval(h, L[res])
   ci[!res, ] <- OHG:::.cp_interval(c_cap[!res], cap)
-  f <- OHG:::.family_p(obs$pathway, p, ci[, 1], ci[, 2], obs$neg_log10_mHG, TRUE, obs$direction)
+  f <- OHG:::.family_p(obs$pathway, p, ci[, 1], ci[, 2], obs$neg_log10_mHG, obs$direction)
   need <- tapply(ifelse(res, L, Inf), paste(obs$set_size, obs$direction), max)
   list(
     fam = data.frame(pathway = obs$pathway[f$keep], direction = obs$direction[f$keep], p = f$p,

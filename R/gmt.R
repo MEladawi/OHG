@@ -64,11 +64,7 @@ read_gmt <- function(path) {
     fields <- fields[!short]
     set_names <- set_names[!short]
   }
-  descriptions <- vapply(
-    fields,
-    function(f) if (length(f) >= 2L) .trim_ws(f[[2L]]) else "",
-    character(1)
-  )
+  descriptions <- vapply(fields, function(f) .trim_ws(f[[2L]]), character(1))
   genes <- lapply(fields, function(f) .clean_members(.trim_ws(f[-(1:2)])))
 
   names(genes) <- set_names

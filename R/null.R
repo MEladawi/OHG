@@ -90,3 +90,20 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 .keyed_seed <- function(seed, m) {
   as.integer((as.double(seed) + as.double(m)) %% .Machine$integer.max)
 }
+
+# Switch the session to L'Ecuyer-CMRG, the generator of the parallel workers, so that
+# a stream opened with set.seed() is the same in every process. Returns the function
+# that restores the caller's generator and then its state (removed if there was none):
+# RNGkind() itself changes the state, so the kind has to come first. Internal.
+.use_lecuyer <- function() {
+  state <- get0(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  kind <- RNGkind("L'Ecuyer-CMRG")
+  function() {
+    do.call(RNGkind, as.list(kind))
+    if (is.null(state)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    } else {
+      assign(".Random.seed", state, envir = .GlobalEnv)
+    }
+  }
+}

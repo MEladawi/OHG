@@ -64,10 +64,7 @@ run_adaptive_scenario <- function(name, ...) {
     if (use_w) list(weight = fx$weight),
     sc, list(...)
   )
-  # Call through a wrapper so the recorded call stays short: do.call() on
-  # ohg_enrichment itself would inline the data into it.
-  run <- function(...) suppressWarnings(ohg_enrichment(...))
-  do.call(run, args)
+  do.call(ohg_enrichment_quiet, args)
 }
 
 # Columns the goldens hold that ohg_enrichment() no longer returns.

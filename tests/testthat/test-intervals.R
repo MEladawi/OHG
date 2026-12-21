@@ -126,9 +126,10 @@ test_that("a stable call holds for any p-values inside the intervals", {
   for (meth in setdiff(stats::p.adjust.methods, "none")) {
     st <- .decision_stable(lo, hi, meth, n = 40L, alpha = 0.05)
     call0 <- stats::p.adjust(p, meth, n = 40L) <= 0.05
-    for (i in 1:200) {
+    same <- replicate(200, {
       q <- lo + stats::runif(30) * (hi - lo)
-      expect_true(all((stats::p.adjust(q, meth, n = 40L) <= 0.05)[st] == call0[st]))
-    }
+      all((stats::p.adjust(q, meth, n = 40L) <= 0.05)[st] == call0[st])
+    })
+    expect_true(all(same), label = meth)
   }
 })

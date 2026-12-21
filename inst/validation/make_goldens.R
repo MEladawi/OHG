@@ -14,6 +14,7 @@
 # were last regenerated when genes tied on rank_stat were put in id order; they have
 # no ties, and only column types and the row order changed.
 library(OHG)
+source("tests/testthat/helper-ohg.R")
 source("tests/testthat/helper-adaptive-fixtures.R")
 source("tests/testthat/helper-redraw-fixtures.R")
 cat("OHG", as.character(packageVersion("OHG")), "\n")

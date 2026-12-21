@@ -46,10 +46,12 @@ test_that("p_adjust_method validated against stats::p.adjust.methods", {
 test_that("set_size m = |T intersect U|; min_set_size gates inclusion not NLES", {
   v <- validate_inputs(paste0("g", 1:10), NULL, NULL)
   sets <- list(BIG = paste0("g", 1:5), TINY = c("g1", "zzz"))
-  pruned <- prune_gene_sets(sets, universe = v$ranked_genes, min_set_size = 3L, N = 10L)
-  expect_named(pruned$kept, "BIG")
-  expect_identical(pruned$kept$BIG$m, 5L)
-  expect_true("TINY" %in% pruned$dropped$pathway) # m=1 < 3 dropped from inclusion
+  expect_identical(.match_sets(sets, v$ranked_genes, 3L), list(BIG = 1:5)) # TINY has m = 1
+  expect_identical(.match_sets(sets, v$ranked_genes, 1L), list(BIG = 1:5, TINY = 1L))
+  # ascending positions whatever the order of the members; sets without any are dropped
+  sets <- list(NONE = "zzz", REV = c("g9", "x", "g2"), EMPTY = character(0))
+  expect_identical(.match_sets(sets, v$ranked_genes, 1L), list(REV = c(2L, 9L)))
+  expect_length(.match_sets(sets, v$ranked_genes, 3L), 0L)
 })
 
 test_that("de-dup keeps the strongest copy of a signed duplicate", {

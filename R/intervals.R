@@ -18,18 +18,15 @@
   cbind(lo, hi, deparse.level = 0)
 }
 
-# The reported family. Without collapsing every row is a hypothesis. With
-# collapse_both each pathway keeps its stronger tail and that p is doubled, capped
-# at 1; the interval of a collapsed pathway is twice the smaller tail bound at each
+# The reported family under collapse_both: each pathway keeps its stronger tail and
+# that p is doubled, capped at 1 (picking first: clipping first turns every p >= 0.5
+# into 1 and the first row would win). The interval of a collapsed pathway is twice the smaller tail bound at each
 # end, capped at 1. The stronger tail has the smaller raw p; on equal p, the
 # smaller log statistic, compared through .log_le() so that mathematically equal
 # tails (which differ by ulps) count as tied. Tails still tied keep "up" and are
 # reported as tied. Returns the kept row indices, the family p-values and interval
-# bounds, and `tied` (NA without collapsing).
-.family_p <- function(pathway, p, lo, hi, nl10, collapse, direction) {
-  if (!collapse) {
-    return(list(keep = seq_along(p), p = p, lo = lo, hi = hi, tied = rep(NA, length(p))))
-  }
+# bounds, and `tied`.
+.family_p <- function(pathway, p, lo, hi, nl10, direction) {
   ls <- -nl10 * log(10) # natural-log statistic, the scale .log_le() works on
   dir_rank <- match(direction, c("up", "down"))
   rows <- split(seq_along(p), factor(pathway, levels = unique(pathway)))

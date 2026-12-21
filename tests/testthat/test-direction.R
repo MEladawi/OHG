@@ -51,7 +51,7 @@ test_that("down == up on the reversed list; both pools one adjustment", {
   # not down, and BOTTOM the reverse, so the TOP-down and BOTTOM-up tails are
   # tested null results (p = 1) dropped from the output -- they still belong in
   # the family, hence n = 2 * kept, not the emitted-row count.
-  kept <- length(prune_gene_sets(coerce_gene_sets(sets), ranked, 3L, length(ranked))$kept)
+  kept <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L))
   expect_equal(both$p_adjust, stats::p.adjust(both$p_value, "BH", n = 2L * kept))
 })
 
@@ -219,20 +219,4 @@ test_that("hits is a list column of ids in rank order from the tested end", {
   expect_type(r$hits, "list")
   expect_identical(r$hits[[1]], c("g60", "g58", "g57"))
   expect_identical(vapply(r$hits, paste, "", collapse = ";"), "g60;g58;g57")
-})
-
-test_that("tied_tails marks a collapsed pathway whose two tails tie", {
-  genes <- paste0("g", 1:40)
-  sets <- list(MIRROR = genes[c(1, 2, 4, 37, 39, 40)], TOP = genes[1:5])
-  coll <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", collapse_both = TRUE,
-    method = "permutation", n_perm = 200L, seed = 3
-  )
-  expect_identical(coll$tied_tails[coll$pathway == "MIRROR"], TRUE)
-  expect_identical(coll$tied_tails[coll$pathway == "TOP"], FALSE)
-  both <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", method = "permutation", n_perm = 200L, seed = 3
-  )
-  expect_true(all(is.na(both$tied_tails)))
-  expect_type(both$tied_tails, "logical")
 })

@@ -218,8 +218,8 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   expect_identical(g$NLES_status, "insufficient_perm")
   # the null holds the usable draws of the first round and nothing later
   usable <- function(B) {
-    kind <- RNGkind("L'Ecuyer-CMRG")
-    on.exit(do.call(RNGkind, as.list(kind)))
+    restore_rng <- .use_lecuyer()
+    on.exit(restore_rng())
     set.seed(.keyed_seed(2, 10))
     ohg_permutation_null(N, 10L, B, L = 100L, X = 5L)$le_idx_b
   }

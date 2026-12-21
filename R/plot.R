@@ -46,31 +46,18 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   if (!is.character(gene_set) && !is.factor(gene_set)) {
     stop("`gene_set` must be a character vector of gene ids.", call. = FALSE)
   }
-  if (length(max_cutoff_frac) != 1L || !is.numeric(max_cutoff_frac) ||
-    !is.finite(max_cutoff_frac) || max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
-    stop("`max_cutoff_frac` must be a single number in (0, 1].", call. = FALSE)
-  }
-  if (length(min_hits) != 1L || !is.numeric(min_hits) || !is.finite(min_hits) ||
-    min_hits < 1 || min_hits != round(min_hits) || min_hits > .Machine$integer.max) {
-    stop("`min_hits` must be a single integer >= 1.", call. = FALSE)
-  }
+  .check_fraction(max_cutoff_frac, "max_cutoff_frac")
+  min_hits <- .check_count(min_hits, "min_hits")
   # Same preprocessing as ohg_enrichment(): id checks, sort, de-duplication.
   v <- validate_inputs(ranked_genes, rank_stat, weight = NULL)
-  rg <- v$ranked_genes
-  rs <- v$rank_stat
-  if (direction == "down") {
-    rg <- rev(rg)
-    rs <- if (is.null(rs)) NULL else rev(rs)
-  }
+  ctx <- .run_context(v, direction)
   N <- v$N
   L <- .cutoff_limit(max_cutoff_frac, N)
-  t_eff <- intersect(.clean_members(gene_set), rg)
-  stat <- .observed_stat(
-    rg, t_eff, N,
-    boundaries = tie_boundaries(rs, n = N), L = L, X = as.integer(min_hits)
-  )
+  is_hit <- ctx$rg %in% .clean_members(gene_set)
+  m <- sum(is_hit)
+  stat <- .mhg_core(is_hit, m, N, ctx$boundaries, L = L, X = min_hits)
 
-  df <- tibble::tibble(rank = seq_len(N), cum_hits = cumsum(rg %in% t_eff))
+  df <- tibble::tibble(rank = seq_len(N), cum_hits = cumsum(is_hit))
   p <- ggplot2::ggplot(df, ggplot2::aes(x = rank, y = cum_hits)) +
     ggplot2::geom_step()
   if (!is.na(stat$cutoff)) {
@@ -88,7 +75,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
       } else {
         sprintf(
           "%s: cutoff = %d, overlap = %d of %d", direction, stat$cutoff,
-          stat$overlap, length(t_eff)
+          stat$overlap, m
         )
       }
     ) +

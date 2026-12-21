@@ -98,13 +98,12 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
       sum(bad_id)
     ), call. = FALSE)
   }
-  # Names would ride along into the tie boundaries and defeat the identical()
-  # check that selects the tie-free fast path; they carry no information here.
+  # Names carry nothing beyond the alignment check and would ride along into the result.
   ranked_genes <- unname(ranked_genes)
   .check_names_align(rank_stat, ranked_genes, "rank_stat")
   .check_names_align(weight, ranked_genes, "weight")
-  if (!is.null(rank_stat)) rank_stat <- unname(rank_stat)
-  if (!is.null(weight)) weight <- unname(weight)
+  rank_stat <- unname(rank_stat)
+  weight <- unname(weight)
   if (!is.character(p_adjust_method) || length(p_adjust_method) != 1L ||
     !p_adjust_method %in% stats::p.adjust.methods) {
     stop(
@@ -156,8 +155,8 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     keep <- logical(length(ranked_genes))
     keep[o[!duplicated(ranked_genes[o])]] <- TRUE
     ranked_genes <- ranked_genes[keep]
-    if (!is.null(rank_stat)) rank_stat <- rank_stat[keep]
-    if (!is.null(weight)) weight <- weight[keep]
+    rank_stat <- rank_stat[keep]
+    weight <- weight[keep]
   }
 
   # OHG orders the list itself -- callers pass genes and rank_stat in any order.
@@ -170,7 +169,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     ord <- order(-rank_stat, ranked_genes, method = "radix")
     ranked_genes <- ranked_genes[ord]
     rank_stat <- rank_stat[ord]
-    if (!is.null(weight)) weight <- weight[ord]
+    weight <- weight[ord]
   }
   N <- length(ranked_genes)
 
@@ -223,49 +222,17 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   )
 }
 
-#' Intersect, de-duplicate, and size-filter gene sets against the universe
-#'
-#' Computes `T_eff = unique(T) intersect U` and `m = |T_eff|` for each set, then
-#' drops sets with `m < min_set_size` or `m < min_hits` (`m` cannot exceed `N`:
-#' `T_eff` is an intersection with the universe). A set smaller than `min_hits` can
-#' never reach an eligible cutoff, whatever the ranking, so it is not a hypothesis
-#' and does not enter the multiple-testing family. Both screens depend on set size
-#' only. `min_set_size` controls significance inclusion only; it never gates the
-#' NLES column.
-#'
-#' @param gene_sets Named list of character vectors (post-coercion).
-#' @param universe The ranked gene vector.
-#' @param min_set_size Minimum `m` for significance inclusion.
-#' @param N Universe size.
-#' @param min_hits Minimum leading-edge hits (XL-mHG `X`); sets with fewer genes are
-#'   dropped too.
-#'
-#' @return A list with `kept` (named list of `list(genes, m)`) and `dropped`
-#'   (a tibble of `pathway` and `reason`).
-#'
-#' @noRd
-prune_gene_sets <- function(gene_sets, universe, min_set_size, N, min_hits = 1L) {
-  kept <- list()
-  drop_name <- character(0)
-  drop_reason <- character(0)
-  # m = |T_eff| is bounded above by N because T_eff is an intersection with the
-  # universe, so only the lower size filter can ever fire.
-  for (nm in names(gene_sets)) {
-    t_eff <- intersect(unique(gene_sets[[nm]]), universe)
-    m <- length(t_eff)
-    if (m < min_set_size || m < min_hits) {
-      drop_name <- c(drop_name, nm)
-      drop_reason <- c(drop_reason, if (m < min_set_size) {
-        sprintf("m=%d < min_set_size=%d", m, min_set_size)
-      } else {
-        sprintf("m=%d < min_hits=%d", m, min_hits)
-      })
-    } else {
-      kept[[nm]] <- list(genes = t_eff, m = m)
-    }
-  }
-  list(
-    kept = kept,
-    dropped = tibble::tibble(pathway = drop_name, reason = drop_reason)
-  )
+# The positions of each gene set in the ranked list `universe`, ascending, for the sets
+# with at least `min_size` genes in it. The number of positions is the set size m.
+# `gene_sets` comes from coerce_gene_sets(), so its members are unique. A set below
+# min_set_size is left out by choice, and one below min_hits can never reach an eligible
+# cutoff whatever the ranking; neither is a hypothesis, and neither enters the
+# multiple-testing family. Both screens depend on set size only. Internal.
+.match_sets <- function(gene_sets, universe, min_size) {
+  pos <- match(unlist(gene_sets, use.names = FALSE), universe)
+  set <- rep.int(seq_along(gene_sets), lengths(gene_sets))
+  o <- order(set, pos, method = "radix", na.last = NA)
+  sets <- split(pos[o], factor(set[o], levels = seq_along(gene_sets)))
+  names(sets) <- names(gene_sets)
+  sets[lengths(sets) >= min_size]
 }

@@ -67,8 +67,7 @@ test_that("BH family counts tested pathways with no eligible leading edge", {
     ranked, sets,
     method = "permutation", n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
   )
-  pruned <- prune_gene_sets(coerce_gene_sets(sets), ranked, 3L, N)
-  n_family <- length(pruned$kept)
+  n_family <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L))
 
   # More hypotheses tested than rows emitted (overlap == 0 sets are dropped).
   expect_gt(n_family, nrow(res))
@@ -123,8 +122,7 @@ test_that("collapse_both uses the pathway count as the BH family size", {
     rank_stat = rs, direction = "both", collapse_both = TRUE,
     method = "permutation", n_perm = 600L, max_cutoff_frac = 0.1, seed = 1
   )
-  pruned <- prune_gene_sets(coerce_gene_sets(sets), ranked, 3L, N)
-  n_family <- length(pruned$kept) # collapse: one reported hypothesis per pathway
+  n_family <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L)) # collapse: one reported hypothesis per pathway
 
   expect_lte(nrow(res), n_family)
   expect_equal(res$p_adjust, stats::p.adjust(res$p_value, "BH", n = n_family))
@@ -136,9 +134,6 @@ test_that("sets smaller than min_hits are not tested and leave the family", {
     BIG = genes[c(1, 2, 3, 5, 8, 40)], SMALL = genes[c(1, 2, 4)],
     MID = genes[c(4, 6, 7, 9, 30, 50)]
   )
-  pr <- prune_gene_sets(coerce_gene_sets(sets), genes, 3L, 60L, min_hits = 5L)
-  expect_named(pr$kept, c("BIG", "MID"))
-  expect_identical(pr$dropped$reason, "m=3 < min_hits=5")
   r5 <- ohg_enrichment_quiet(genes, sets,
     min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
   )
