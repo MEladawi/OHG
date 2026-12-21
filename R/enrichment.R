@@ -79,8 +79,10 @@
 #'   `method = "permutation"` it only sets `resolution_limited`: a row with fewer
 #'   exceedances among its `n_perm` draws is flagged.
 #' @param n_perm_max Permutation cap (`B_max`). `NULL` (default) uses
-#'   `max(1e5, ceil(n_tests / alpha))` so a rank-1 pathway can still clear `alpha`
-#'   after correction. Only used when `method = "adaptive"`.
+#'   `max(1e5, ceil(n_tests / alpha), B0)` with `B0 = max(n_perm, min_perm_nles)`
+#'   the baseline draws and `n_tests` the tested pathways times directions, so a
+#'   rank-1 pathway can still clear `alpha` after correction. Only used when
+#'   `method = "adaptive"`.
 #' @param h_max Top of the refinement ladder. After every pathway has resolved at
 #'   `target_hits` exceedances (or hit the cap), a pathway whose significance
 #'   call (`p_adjust <= alpha`) could flip within its 95% Monte-Carlo interval is
@@ -210,8 +212,8 @@
 #'     \item{`E_obs`}{Observed leading-edge magnitude: median of `abs(weight)` over
 #'       the leading-edge genes (mean when `robust_nles = FALSE`); `NA` when
 #'       `weight` is `NULL`.}
-#'     \item{`E_null`}{Median of the permutation null of leading-edge magnitudes
-#'       for the same set size and direction. Under `method = "adaptive"` the null
+#'     \item{`E_null`}{Median (mean when `robust_nles = FALSE`) of the permutation
+#'       null of leading-edge magnitudes for the same set size and direction. Under `method = "adaptive"` the null
 #'       is the baseline `B0` draws only, so it does not depend on the stopping rule
 #'       or on other pathways of the same size.}
 #'     \item{`NLES`}{Normalized leading-edge score, `E_obs / E_null`: the leading
@@ -222,8 +224,9 @@
 #'       `NLES < 1`.}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES.}
-#'     \item{`NLES_z`}{Robust z-score `(E_obs - E_null) / mad(E_b)` (the meaning of
-#'       `NLES` before version 2.0.0). `NLES < 1` exactly when `NLES_z < 0`. Also `NA`
+#'     \item{`NLES_z`}{Robust z-score `(E_obs - E_null) / mad(E_b)`, with `mad()`'s
+#'       default consistency constant 1.4826 (`sd(E_b)` when `robust_nles = FALSE`;
+#'       the meaning of `NLES` before version 2.0.0). `NLES < 1` exactly when `NLES_z < 0`. Also `NA`
 #'       when the null spread is ~0 relative to the null magnitudes or the null has
 #'       fewer than `min_nles_support` distinct values.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,

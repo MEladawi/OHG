@@ -114,8 +114,8 @@ test_that("collapse_both keeps the more significant direction with a x2 penalty"
   expect_setequal(coll$pathway, c("TOP", "BOTTOM"))
 
   # collapsed p_value is the per-pathway minimum, x2-penalized and capped at 1
-  best <- dplyr::summarise(both, p = min(p_value), .by = pathway)
-  expected <- pmin(1, best$p[match(coll$pathway, best$pathway)] * 2)
+  best <- tapply(both$p_value, both$pathway, min)
+  expected <- pmin(1, unname(best[coll$pathway]) * 2)
   expect_equal(coll$p_value, expected)
 })
 

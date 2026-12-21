@@ -280,3 +280,32 @@ test_that("cap advice uses double arithmetic and never points below the cap used
   cap2 <- grep("hit the permutation cap", w2, value = TRUE)
   if (length(cap2)) expect_false(grepl("toward", cap2)) # 10 * 4 / 0.5 = 80 < 8000
 })
+
+test_that("the adaptive NLES null does not depend on same-size siblings", {
+  # E_b is frozen at the baseline B0 draws, so adding a strongly enriched pathway
+  # of the same size (which makes the group draw far longer) must leave E_null,
+  # NLES and NLES_z of every other pathway unchanged.
+  set.seed(12)
+  N <- 300L
+  genes <- paste0("g", seq_len(N))
+  rs <- rnorm(N)
+  w <- abs(rnorm(N))
+  top <- genes[order(rs, decreasing = TRUE)]
+  base <- list(R = sample(genes, 12), M = c(top[c(2, 5, 9)], sample(genes, 9)))
+  run <- function(sets) {
+    ohg_enrichment_quiet(genes, sets,
+      rank_stat = rs, weight = w, direction = "up",
+      n_perm = 200L, min_perm_nles = 100L, n_perm_max = 50000L, seed = 2
+    )
+  }
+  a <- run(base)
+  b <- run(c(base, list(STRONG = top[1:12])))
+  expect_gt(max(b$n_perm_used), max(a$n_perm_used)) # the group drew longer
+  for (pw in names(base)) {
+    for (col in c("E_obs", "E_null", "NLES", "NLES_z", "NLES_status")) {
+      expect_identical(b[[col]][b$pathway == pw], a[[col]][a$pathway == pw],
+        label = paste(pw, col)
+      )
+    }
+  }
+})

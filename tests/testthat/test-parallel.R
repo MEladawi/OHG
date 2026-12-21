@@ -66,6 +66,10 @@ test_that("build_nulls gives the same draws for n_cores = 1 and 2", {
   kind <- RNGkind()
   b1 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
                     seed = 7, n_cores = 1L)
+  # build_nulls() uses the caller's plan; set a real one so the draws do run on
+  # workers (without a plan furrr runs sequentially).
+  oplan <- future::plan(future::multisession, workers = 2L)
+  on.exit(future::plan(oplan), add = TRUE)
   b2 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
                     seed = 7, n_cores = 2L)
   expect_identical(b2, b1)

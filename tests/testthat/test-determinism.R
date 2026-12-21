@@ -107,3 +107,26 @@ test_that("collapse_both treats mirror-image tails as tied and keeps up", {
   expect_true(.log_le(-mb$neg_log10_mHG[2] * log(10), -mb$neg_log10_mHG[1] * log(10)))
   expect_identical(r$direction[r$pathway == "MIRROR"], "up")
 })
+
+test_that("review edge cases: equal tails from different ranks, ties blocking every cutoff", {
+  g <- paste0("g", 1:48)
+  # the two tails come from different rank patterns yet are mathematically equal
+  ss <- list(equal = g[c(1:3, 19:25, 44, 45, 47, 48)])
+  z <- ohg_enrichment_quiet(g, ss, direction = "both", method = "permutation",
+    n_perm = 500L, seed = 1)
+  expect_true(.log_le(-z$neg_log10_mHG[1] * log(10), -z$neg_log10_mHG[2] * log(10)))
+  expect_true(.log_le(-z$neg_log10_mHG[2] * log(10), -z$neg_log10_mHG[1] * log(10)))
+  zc <- ohg_enrichment_quiet(g, ss, direction = "both", collapse_both = TRUE,
+    method = "permutation", n_perm = 500L, seed = 1)
+  expect_identical(z$p_value[1], z$p_value[2]) # one null serves both tails
+  expect_identical(zc$direction, "up")
+  expect_true(zc$tied_tails)
+  # one tie block over the whole list: no cutoff within the top L is eligible
+  g100 <- paste0("g", 1:100)
+  expect_warning(
+    e <- ohg_enrichment(g100, list(top = g100[1:3]), rank_stat = rep(1, 100),
+      n_perm = 100L, min_perm_nles = 100L, seed = 1),
+    "No pathway had an eligible leading edge"
+  )
+  expect_identical(nrow(e), 0L)
+})

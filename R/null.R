@@ -88,7 +88,9 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 #' @param N Universe size.
 #' @param B Permutations per `m`.
 #' @param boundaries Integer tie-block boundaries.
-#' @param n_cores Worker count; `> 1` parallelizes when furrr/future are available.
+#' @param n_cores Any value `> 1` maps the sizes with `furrr` (when furrr and future
+#'   are installed); the number of workers is set by the caller's `future` plan,
+#'   not by this value.
 #' @param seed Integer base seed or `NULL`.
 #' @param L,X XL-mHG restriction forwarded to [ohg_permutation_null()].
 #'

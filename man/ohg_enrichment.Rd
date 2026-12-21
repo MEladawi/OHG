@@ -60,8 +60,10 @@ sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}). Und
 exceedances among its \code{n_perm} draws is flagged.}
 
 \item{n_perm_max}{Permutation cap (\code{B_max}). \code{NULL} (default) uses
-\code{max(1e5, ceil(n_tests / alpha))} so a rank-1 pathway can still clear \code{alpha}
-after correction. Only used when \code{method = "adaptive"}.}
+\code{max(1e5, ceil(n_tests / alpha), B0)} with \code{B0 = max(n_perm, min_perm_nles)}
+the baseline draws and \code{n_tests} the tested pathways times directions, so a
+rank-1 pathway can still clear \code{alpha} after correction. Only used when
+\code{method = "adaptive"}.}
 
 \item{h_max}{Top of the refinement ladder. After every pathway has resolved at
 \code{target_hits} exceedances (or hit the cap), a pathway whose significance
@@ -205,8 +207,8 @@ under \code{method = "permutation"}.}
 \item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}
-\item{\code{E_null}}{Median of the permutation null of leading-edge magnitudes
-for the same set size and direction. Under \code{method = "adaptive"} the null
+\item{\code{E_null}}{Median (mean when \code{robust_nles = FALSE}) of the permutation
+null of leading-edge magnitudes for the same set size and direction. Under \code{method = "adaptive"} the null
 is the baseline \code{B0} draws only, so it does not depend on the stopping rule
 or on other pathways of the same size.}
 \item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
@@ -217,8 +219,9 @@ independent of localization: deep, broad leading edges tend to have
 \code{NLES < 1}.}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES.}
-\item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)} (the meaning of
-\code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
+\item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)}, with \code{mad()}'s
+default consistency constant 1.4826 (\code{sd(E_b)} when \code{robust_nles = FALSE};
+the meaning of \code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
 when the null spread is ~0 relative to the null magnitudes or the null has
 fewer than \code{min_nles_support} distinct values.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},

@@ -15,7 +15,9 @@ build_nulls(ms, N, B, boundaries, n_cores = 1L, seed = NULL, L = N, X = 1L)
 
 \item{boundaries}{Integer tie-block boundaries.}
 
-\item{n_cores}{Worker count; \verb{> 1} parallelizes when furrr/future are available.}
+\item{n_cores}{Any value \verb{> 1} maps the sizes with \code{furrr} (when furrr and future
+are installed); the number of workers is set by the caller's \code{future} plan,
+not by this value.}
 
 \item{seed}{Integer base seed or \code{NULL}.}
 
