@@ -79,7 +79,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 }
 
 # Summarize a precomputed null E_b vector for ONE set size+direction: the null
-# median E_null, the spread, the gates, and at most one warning per gate. Depends
+# median E_null, the spread and the gates; with `warn = TRUE` one warning naming
+# the gates that fired (ohg_enrichment passes FALSE and warns once per run). Depends
 # only on (E_b, robust, gates) -- never on the observed pathway -- so every pathway
 # of a given size+direction shares it. E_b holds one entry per null draw WITH a
 # non-empty leading edge (empty draws are dropped upstream in .eb_from_leidx), so
@@ -90,7 +91,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # so it stays scale-invariant. NLES_z keeps its own rules (near-zero spread, too
 # few distinct magnitudes), computed exactly as before so NLES_z reproduces the
 # former NLES on the same E_b. Internal kernel helper (cf. .mhg_core).
-.nles_summary_from_Eb <- function(E_b, robust, min_perm_nles, min_nles_support) {
+.nles_summary_from_Eb <- function(E_b, robust, min_perm_nles, min_nles_support,
+                                  warn = TRUE) {
   center <- if (robust) stats::median else mean
   scale_fn <- if (robust) stats::mad else stats::sd
 
@@ -98,7 +100,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   spread <- scale_fn(E_b)
   eps <- .Machine$double.eps^0.5
   n_distinct <- length(unique(E_b))
-  E_null <- center(E_b)
+  # NA, not the NaN that mean(numeric(0)) gives, when no draw had a leading edge
+  E_null <- if (B == 0L) NA_real_ else center(E_b)
 
   status <- if (B < min_perm_nles) {
     "insufficient_perm"
@@ -114,43 +117,89 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   z_gated <- B < min_perm_nles || degenerate_spread ||
     n_distinct < min_nles_support
 
-  if (status == "insufficient_perm") {
-    warning(sprintf(
-      paste0(
-        "NLES and NLES_z skipped: only %d permutation(s) with a non-empty leading ",
-        "edge (< min_perm_nles = %d), too few to size the effect reliably. ",
-        "Increase `n_perm`."
-      ),
-      B, min_perm_nles
-    ), call. = FALSE)
-  } else {
-    if (status == "zero_null_median") {
-      warning(paste0(
-        "NLES skipped: the permutation null's median leading-edge magnitude is ",
-        "not positive. This usually means `weight` is dominated by exact zeros."
-      ), call. = FALSE)
-    }
-    if (degenerate_spread) {
-      warning(paste0(
-        "NLES_z skipped: the permutation null has near-zero spread (",
-        if (robust) "mad" else "sd", "(E_b) ~= 0), so the z-score is undefined. ",
-        "NLES (the ratio) is unaffected."
-      ), call. = FALSE)
-    } else if (n_distinct < min_nles_support) {
-      warning(sprintf(
-        paste0(
-          "NLES_z skipped: the permutation null has only %d distinct leading-edge ",
-          "magnitude(s) (< min_nles_support = %d), too thin to standardize against."
-        ),
-        n_distinct, min_nles_support
-      ), call. = FALSE)
-    }
+  # Which gates fired, for the warning. The count gate blanks both columns, so the
+  # NLES_z-only gates are not reported on top of it.
+  gate <- list(
+    status = status, B = B,
+    spread = status != "insufficient_perm" && degenerate_spread,
+    support = status != "insufficient_perm" && !degenerate_spread &&
+      n_distinct < min_nles_support
+  )
+  if (warn) {
+    msg <- .nles_gate_message(
+      list(gate), NULL, robust, min_perm_nles, min_nles_support
+    )
+    if (!is.null(msg)) warning(msg, call. = FALSE)
   }
 
   list(
     center = center, E_null = E_null, spread = spread,
-    status = status, z_gated = z_gated
+    status = status, z_gated = z_gated, gate = gate
   )
+}
+
+# One warning text for the NLES gates that fired in one or more null summaries
+# (`gates`: gate records from .nles_summary_from_Eb; `n_rows`: pathway rows per
+# summary, or NULL for a single standalone summary). One sentence per gate, naming
+# how many set-size/direction groups and rows it hit; NULL when nothing fired.
+# ohg_enrichment() calls it once per run, so a run warns at most once. Internal.
+.nles_gate_message <- function(gates, n_rows, robust, min_perm_nles, min_nles_support) {
+  where <- function(k) {
+    if (is.null(n_rows)) {
+      return("this null")
+    }
+    sprintf(
+      "%d pathway row(s) in %d set-size/direction group(s)",
+      sum(n_rows[k]), sum(k)
+    )
+  }
+  status <- vapply(gates, `[[`, "", "status")
+  spread <- vapply(gates, `[[`, logical(1), "spread")
+  support <- vapply(gates, `[[`, logical(1), "support")
+  B <- vapply(gates, `[[`, numeric(1), "B")
+  parts <- character(0)
+  k <- status == "insufficient_perm"
+  if (any(k)) {
+    parts <- c(parts, sprintf(
+      paste0(
+        "NLES and NLES_z skipped for %s: fewer than min_perm_nles = %d permutations ",
+        "had a non-empty leading edge (as few as %d), too few to size the effect ",
+        "reliably. Increase `n_perm`."
+      ),
+      where(k), min_perm_nles, as.integer(min(B[k]))
+    ))
+  }
+  k <- status == "zero_null_median"
+  if (any(k)) {
+    parts <- c(parts, sprintf(
+      paste0(
+        "NLES skipped for %s: the permutation null's %s leading-edge magnitude is ",
+        "not positive. This usually means `weight` is dominated by exact zeros."
+      ),
+      where(k), if (robust) "median" else "mean"
+    ))
+  }
+  if (any(spread)) {
+    parts <- c(parts, sprintf(
+      paste0(
+        "NLES_z skipped for %s: the permutation null has near-zero spread ",
+        "(%s(E_b) ~= 0 relative to its magnitudes), so the z-score is undefined.%s"
+      ),
+      where(spread), if (robust) "mad" else "sd",
+      if (all(status[spread] == "ok")) " NLES (the ratio) is unaffected." else ""
+    ))
+  }
+  if (any(support)) {
+    parts <- c(parts, sprintf(
+      paste0(
+        "NLES_z skipped for %s: the permutation null has fewer than ",
+        "min_nles_support = %d distinct leading-edge magnitudes, too thin to ",
+        "standardize against."
+      ),
+      where(support), min_nles_support
+    ))
+  }
+  if (length(parts) == 0L) NULL else paste(parts, collapse = "\n")
 }
 
 # Summarize the permutation null of leading-edge magnitudes for ONE set size
@@ -160,9 +209,9 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # size and reuses it across all pathways of that size. Internal kernel helper
 # (cf. .mhg_core).
 .nles_null_summary <- function(le_idx_b, weight, robust, min_perm_nles,
-                               min_nles_support) {
+                               min_nles_support, warn = TRUE) {
   E_b <- .eb_from_leidx(le_idx_b, weight, robust)
-  .nles_summary_from_Eb(E_b, robust, min_perm_nles, min_nles_support)
+  .nles_summary_from_Eb(E_b, robust, min_perm_nles, min_nles_support, warn = warn)
 }
 
 # Size ONE observed leading edge against a precomputed null summary: the observed

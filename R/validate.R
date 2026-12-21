@@ -130,14 +130,21 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
         call. = FALSE
       )
     }
-    if (mean(aw == 0) > 0.5) {
-      warning("`weight` is >50% exact zeros; NLES may be NA.", call. = FALSE)
-    }
-    if (length(unique(aw)) == 1L) {
+    if (all(aw == 0)) {
       warning(
-        "`abs(weight)` is all-equal; NLES will be 1 and NLES_z NA for every pathway.",
+        "`weight` is all zero; NLES and NLES_z will be NA for every pathway.",
         call. = FALSE
       )
+    } else {
+      if (mean(aw == 0) > 0.5) {
+        warning("`weight` is >50% exact zeros; NLES may be NA.", call. = FALSE)
+      }
+      if (length(unique(aw)) == 1L) {
+        warning(
+          "`abs(weight)` is all-equal; NLES will be 1 and NLES_z NA for every pathway.",
+          call. = FALSE
+        )
+      }
     }
   }
 

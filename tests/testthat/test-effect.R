@@ -45,7 +45,7 @@ test_that("constant weights: NLES = 1, NLES_z NA with a NLES_z-only warning", {
   w <- rep(2, N) # E_null > 0 but MAD = 0
   expect_warning(
     res <- compute_effect(1:6, w, le_idx_b, -1, TRUE, 1000L, 10L),
-    "NLES_z skipped: the permutation null has near-zero spread"
+    "NLES_z skipped for this null: the permutation null has near-zero spread"
   )
   expect_identical(res$NLES, 1)
   expect_identical(res$NLES_signed, -1)
@@ -204,5 +204,46 @@ test_that("NLES and NLES_z do not depend on the scale of weight", {
     expect_equal(res$NLES, ref$NLES, tolerance = 1e-12)
     expect_equal(res$NLES_z, ref$NLES_z, tolerance = 1e-12)
     expect_false(is.na(res$NLES_z))
+  }
+})
+
+test_that("a run warns about the NLES gates once, naming groups and rows", {
+  genes <- paste0("g", 1:120)
+  sets <- list(
+    A = genes[1:5], B = genes[c(2, 9, 40, 70, 90)], C = genes[c(1, 3, 50:57)],
+    D = genes[c(4, 60:68)], E = genes[c(5, 20, 30, 40, 80, 100, 110, 115)]
+  )
+  w <- rep(c(3, 0, 0, 0), 30) # random leading edges mostly zero: E_null = 0
+  for (meth in c("permutation", "adaptive")) {
+    warns <- capture_warnings(ohg_enrichment(genes, sets,
+      weight = w, method = meth, n_perm = 300L, min_perm_nles = 100L,
+      n_perm_max = 3000L, seed = 1
+    ))
+    nles <- grep("skipped", warns, value = TRUE)
+    expect_length(nles, 1L)
+    expect_match(nles, "NLES skipped for [0-9]+ pathway row\\(s\\) in [0-9]+ set-size")
+    expect_match(nles, "median leading-edge magnitude is not positive")
+  }
+})
+
+test_that("all-zero weights get one accurate input warning and one NLES warning", {
+  genes <- paste0("g", 1:80)
+  sets <- list(A = genes[1:6], B = genes[c(3, 30:36)])
+  warns <- capture_warnings(r <- ohg_enrichment(genes, sets,
+    weight = rep(0, 80), method = "permutation", n_perm = 300L,
+    min_perm_nles = 100L, seed = 1, robust_nles = FALSE
+  ))
+  expect_true(any(grepl("`weight` is all zero; NLES and NLES_z will be NA", warns)))
+  expect_false(any(grepl("NLES will be 1|>50%|unaffected", warns)))
+  expect_length(grep("NLES skipped", warns), 1L)
+  expect_true(any(grepl("null's mean leading-edge magnitude", warns))) # not "median"
+  expect_true(all(r$NLES_status == "zero_null_median"))
+})
+
+test_that("E_null is NA, not NaN, when no draw has a leading edge", {
+  for (rob in c(TRUE, FALSE)) {
+    summ <- suppressWarnings(.nles_summary_from_Eb(numeric(0), rob, 1L, 1L))
+    expect_identical(summ$E_null, NA_real_)
+    expect_identical(summ$status, "insufficient_perm")
   }
 })

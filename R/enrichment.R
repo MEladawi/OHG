@@ -485,6 +485,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   score_size_fixed <- function(sets_m, m) {
     fixed_cache <- list() # null draws keyed by boundaries
     rows_m <- list()
+    gates_m <- list() # NLES gates per direction, for the one run-level warning
     for (ctx in dir_ctx) {
       stats <- lapply(sets_m, function(set) {
         ohg_statistic(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
@@ -514,8 +515,12 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         NULL
       } else {
         .nles_null_summary(
-          nb$le_idx_b, ctx$w, robust_nles, min_perm_nles, min_nles_support
+          nb$le_idx_b, ctx$w, robust_nles, min_perm_nles, min_nles_support,
+          warn = FALSE
         )
+      }
+      if (!is.null(summ)) {
+        gates_m <- c(gates_m, list(list(gate = summ$gate, n = length(keep))))
       }
       rows_m <- c(rows_m, purrr::imap(keep, function(j, i) {
         st <- stats[[j]]
@@ -528,7 +533,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         )
       }))
     }
-    rows_m
+    list(rows = rows_m, gates = gates_m)
   }
 
   # Adaptive path (method = "adaptive"): a sequential Besag-Clifford ramp. Every
@@ -850,10 +855,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         NULL
       } else {
         .nles_summary_from_Eb(
-          g$E_b, robust_nles, min_perm_nles, min_nles_support
+          g$E_b, robust_nles, min_perm_nles, min_nles_support,
+          warn = FALSE
         )
       }
-      purrr::imap(g$keep, function(j, i) {
+      rows <- purrr::imap(g$keep, function(j, i) {
         st <- g$stats[[j]]
         set <- g$sets_m[[j]]
         eff <- .nles_from_summary(st$le_idx, g$ctx$w, g$ctx$dir_sign, summ)
@@ -867,6 +873,10 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           p_ci_low = rs$lo[i], p_ci_high = rs$hi[i]
         )
       })
+      list(
+        rows = rows,
+        gates = if (is.null(summ)) list() else list(list(gate = summ$gate, n = g$n))
+      )
     }
     if (use_par) {
       furrr::future_map(
@@ -889,7 +899,16 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     purrr::map2(by_size, sizes, score_size_fixed)
   }
 
-  out <- purrr::list_rbind(purrr::list_flatten(results))
+  out <- purrr::list_rbind(unlist(lapply(results, `[[`, "rows"), recursive = FALSE))
+  gates <- unlist(lapply(results, `[[`, "gates"), recursive = FALSE)
+  # One warning per run for the NLES gates of every set size and direction.
+  if (length(gates) > 0L) {
+    msg <- .nles_gate_message(
+      lapply(gates, `[[`, "gate"), vapply(gates, `[[`, integer(1), "n"),
+      robust_nles, min_perm_nles, min_nles_support
+    )
+    if (!is.null(msg)) warning(msg, call. = FALSE)
+  }
   if (nrow(out) == 0L) {
     stop("No pathway had overlap >= 1.", call. = FALSE)
   }
