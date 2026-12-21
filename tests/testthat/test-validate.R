@@ -38,15 +38,23 @@ test_that("set_size m = |T intersect U|; min_set_size gates inclusion not NLES",
   expect_length(.match_sets(sets, v$ranked_genes, 3L), 0L)
 })
 
-test_that("de-dup keeps the strongest copy of a signed duplicate", {
-  expect_warning(
-    v <- validate_inputs(c("g1", "g2", "g1", "g3"), rank_stat = c(0.1, 2, -10, -1),
-                         weight = c(1, 2, 3, 4)),
-    "duplicate"
+test_that("a duplicated gene id is an error, with or without rank_stat", {
+  # Keeping one copy by the statistic would favour genes with more features.
+  for (rs in list(NULL, c(0.1, 2, -10, -1))) {
+    expect_error(
+      validate_inputs(c("g1", "g2", "g1", "g3"), rank_stat = rs, weight = NULL),
+      "1 duplicated id\\(s\\) \\(g1\\)\\. Collapse to one prespecified result per gene"
+    )
+  }
+  expect_error(
+    validate_inputs(rep(paste0("g", 1:5), 2), NULL, NULL),
+    "5 duplicated id\\(s\\) \\(g1, g2, g3, \\.\\.\\.\\)"
   )
-  expect_identical(v$ranked_genes, c("g2", "g3", "g1")) # g1 kept at -10, not 0.1
-  expect_identical(v$rank_stat, c(2, -1, -10))
-  expect_identical(v$weight, c(2, 4, 3))
+  # whole-number ids are compared as the text they become
+  expect_error(validate_inputs(c(7, 8, 7), NULL, NULL), "\\(7\\)")
+  expect_error(
+    ohg_enrichment(c("a", "b", "a"), list(S = c("a", "b"))), "duplicated id"
+  )
 })
 
 test_that("missing, empty and whitespace-only gene ids are rejected", {
@@ -145,14 +153,6 @@ test_that("a set counts only list genes, once each", {
   run <- function(x) ohg_enrichment(g, list(S = x))
   expect_identical(run(c(g[1:3], "g1")), run(g[1:3]))
   expect_identical(run(c(g[1:3], "absent")), run(g[1:3]))
-})
-
-test_that("the duplicate warning names the copy actually kept", {
-  expect_warning(validate_inputs(c("a", "b", "a"), NULL, NULL), "keeping the first copy")
-  expect_warning(
-    validate_inputs(c("a", "b", "a"), c(1, 2, 3), NULL),
-    "largest \\|rank_stat\\|"
-  )
 })
 
 test_that("a matrix with more than one column is rejected wherever a vector is expected", {

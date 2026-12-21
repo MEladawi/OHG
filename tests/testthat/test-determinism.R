@@ -34,13 +34,6 @@ test_that("reversing a tied block leaves the whole result unchanged", {
   expect_identical(run(sample.int(N)), run(seq_len(N)))
 })
 
-test_that("a tie in |rank_stat| between duplicate copies keeps the copy given first", {
-  expect_warning(v <- validate_inputs(c("a", "b", "a"), c(-5, 1, 5), NULL), "duplicate")
-  expect_identical(v$rank_stat[v$ranked_genes == "a"], -5)
-  expect_warning(v <- validate_inputs(c("a", "b", "a"), c(5, 1, -5), NULL), "duplicate")
-  expect_identical(v$rank_stat[v$ranked_genes == "a"], 5)
-})
-
 test_that("the cutoff limit snaps products within a few ulps of an integer", {
   expect_identical(.cutoff_limit(0.07, 100L), 7L) # 0.07 * 100 = 7.000000000000001
   expect_identical(.cutoff_limit(0.25, 300L), 75L)

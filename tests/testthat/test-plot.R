@@ -20,13 +20,14 @@ test_that("plot marks the same cutoff and overlap as ohg_enrichment, both tails"
   }
 })
 
-test_that("plot de-duplicates and handles a set with no eligible cutoff", {
+test_that("plot rejects duplicated ids and handles a set with no eligible cutoff", {
   skip_if_not_installed("ggplot2")
   genes <- c(paste0("g", 1:40), "g1") # duplicate id
-  expect_warning(
-    p <- plot_ohg_leading_edge(genes, c("g1", "g2", "g3"), rank_stat = c(40:1, 0.5)),
-    "duplicate"
+  expect_error(
+    plot_ohg_leading_edge(genes, c("g1", "g2", "g3"), rank_stat = c(40:1, 0.5)),
+    "1 duplicated id\\(s\\) \\(g1\\)"
   )
+  p <- plot_ohg_leading_edge(genes[1:40], c("g1", "g2", "g3"), rank_stat = 40:1)
   expect_identical(max(p$data$cum_hits), 3L)
   q <- plot_ohg_leading_edge(paste0("g", 1:40), c("g38", "g39", "g40"))
   expect_length(ggplot2::ggplot_build(q)$data, 1L) # no cutoff line

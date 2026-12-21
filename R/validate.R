@@ -144,10 +144,8 @@
 #' values). When `rank_stat` is given, **OHG sorts the genes by it (descending)**
 #' so callers need not pre-sort; genes tied on `rank_stat` are put in id order
 #' (byte order, independent of locale and of the input order). Missing, empty and
-#' whitespace-only gene ids are an error. De-duplicates `ranked_genes`, keeping the
-#' copy with the largest `abs(rank_stat)` (the strongest evidence in either
-#' direction; the copy given first when `rank_stat` is `NULL` or the absolute
-#' values tie). `rank_stat`
+#' whitespace-only gene ids are an error, and so is a duplicated id: which copy to keep
+#' is the caller's decision, made before ranking. `rank_stat`
 #' and `weight` are matched to `ranked_genes` by position; if they carry gene names
 #' that contradict that order the call is an error, otherwise names are dropped. Each
 #' of the three can also be a one-column matrix; a wider one is an error.
@@ -158,8 +156,8 @@
 #' @param rank_stat Numeric ordering statistic aligned to `ranked_genes`, or `NULL`.
 #' @param weight Numeric magnitude aligned to `ranked_genes`, or `NULL`.
 #'
-#' @return A list with the de-duplicated `ranked_genes`, aligned `rank_stat` and
-#'   `weight`, and `N`.
+#' @return A list with the sorted `ranked_genes`, aligned `rank_stat` and `weight`, and
+#'   `N`.
 #'
 #' @noRd
 validate_inputs <- function(ranked_genes, rank_stat, weight) {
@@ -197,8 +195,6 @@ validate_inputs <- function(ranked_genes, rank_stat, weight) {
   if (!is.null(weight) && (!is.numeric(weight) || length(weight) != n0)) {
     stop("`weight` must be numeric aligned to `ranked_genes`.", call. = FALSE)
   }
-  # Before de-duplication, like rank_stat: a bad value on a dropped copy still means
-  # the input table is broken.
   if (!is.null(weight) && any(!is.finite(weight))) {
     stop(
       "`weight` has non-finite values (NA/NaN/Inf). Build any -log10(p) term ",
@@ -207,32 +203,25 @@ validate_inputs <- function(ranked_genes, rank_stat, weight) {
     )
   }
 
-  # De-duplicate first, on the input order. Keep the copy with the largest
-  # |rank_stat|: with a signed metric the strongest copy may sit at the bottom (a
-  # down run), and keeping the top-most copy would keep the weakest one there. A
-  # tie in |rank_stat| (e.g. -5 and +5) goes to the copy given first, so neither
-  # sign is preferred; with rank_stat = NULL the first copy is kept.
+  # A gene measured by several features has several chances at an extreme rank. Keeping
+  # the strongest copy (or the first row of a table sorted by p-value) then moves the
+  # gene up whatever the truth, and a pathway of such genes looks enriched: with 2 or 3
+  # features per pathway gene and no signal, 42% or 81% of tests rejected at 5%. Only
+  # the caller can pick a copy without looking at the statistic.
   dup <- duplicated(ranked_genes)
   if (any(dup)) {
-    warning(
-      sum(dup), " duplicate gene(s) dropped, keeping ",
-      if (is.null(rank_stat)) {
-        "the first copy."
-      } else {
-        "the copy with the largest |rank_stat| (the first given on a tie)."
-      },
-      call. = FALSE
-    )
-    o <- if (is.null(rank_stat)) {
-      seq_along(ranked_genes)
-    } else {
-      order(-abs(rank_stat), seq_along(rank_stat), method = "radix")
-    }
-    keep <- logical(length(ranked_genes))
-    keep[o[!duplicated(ranked_genes[o])]] <- TRUE
-    ranked_genes <- ranked_genes[keep]
-    rank_stat <- rank_stat[keep]
-    weight <- weight[keep]
+    ids <- unique(ranked_genes[dup])
+    stop(sprintf(
+      paste0(
+        "`ranked_genes` has %d duplicated id(s) (%s%s). Collapse to one prespecified ",
+        "result per gene before ranking: a gene-level test, or a rule that does not use ",
+        "the statistic, such as the feature with the highest average expression. ",
+        "Keeping the strongest copy, or the first row of a table sorted by p-value, ",
+        "favours genes with more features and creates enrichment where there is none."
+      ),
+      length(ids), paste(ids[seq_len(min(3L, length(ids)))], collapse = ", "),
+      if (length(ids) > 3L) ", ..." else ""
+    ), call. = FALSE)
   }
 
   # OHG orders the list itself -- callers pass genes and rank_stat in any order.

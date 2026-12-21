@@ -1,10 +1,8 @@
 # Contracts of the arguments: a wrong input must fail, not change the result.
 
-test_that("a non-finite weight is an error even on a duplicate that is dropped", {
+test_that("a non-finite weight is an error", {
   expect_error(
-    suppressWarnings(validate_inputs(
-      c("g1", "g2", "g1"), rank_stat = c(5, 2, 1), weight = c(1.5, 2, NA)
-    )),
+    validate_inputs(c("g1", "g2", "g3"), rank_stat = c(5, 2, 1), weight = c(1.5, 2, NA)),
     "non-finite"
   )
 })

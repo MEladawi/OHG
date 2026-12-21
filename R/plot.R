@@ -2,13 +2,14 @@
 #'
 #' Shows the cumulative number of pathway genes along the ranked list, scanned from
 #' the tested end, and marks the optimal mHG cutoff. The list is prepared exactly as
-#' in [ohg_enrichment()]: sorted by `rank_stat`, de-duplicated, reversed for
+#' in [ohg_enrichment()]: sorted by `rank_stat`, checked for duplicates, reversed for
 #' `direction = "down"`, with the same tie blocks and `L`/`X` restriction, so the
 #' marked cutoff and overlap match the result row for the same pathway and
 #' direction. Requires the suggested `ggplot2` package.
 #'
-#' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
-#'   irrelevant (the plot sorts by it); with `rank_stat = NULL` it is the ranking.
+#' @param ranked_genes Character vector of unique gene ids, or whole-number ids, which
+#'   become text. When `rank_stat` is supplied the order is irrelevant (the plot sorts by
+#'   it); with `rank_stat = NULL` it is the ranking.
 #' @param gene_set Pathway genes: a character vector or whole-number ids.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
 #' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, as in
@@ -48,7 +49,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   }
   .check_fraction(max_cutoff_frac, "max_cutoff_frac")
   min_hits <- .check_count(min_hits, "min_hits")
-  # Same preprocessing as ohg_enrichment(): id checks, sort, de-duplication.
+  # Same preprocessing as ohg_enrichment(): id checks, sort.
   v <- validate_inputs(ranked_genes, rank_stat, weight = NULL)
   N <- v$N
   L <- .cutoff_limit(max_cutoff_frac, N)

@@ -14,8 +14,9 @@ plot_ohg_leading_edge(
 )
 }
 \arguments{
-\item{ranked_genes}{Character vector. When \code{rank_stat} is supplied the order is
-irrelevant (the plot sorts by it); with \code{rank_stat = NULL} it is the ranking.}
+\item{ranked_genes}{Character vector of unique gene ids, or whole-number ids, which
+become text. When \code{rank_stat} is supplied the order is irrelevant (the plot sorts by
+it); with \code{rank_stat = NULL} it is the ranking.}
 
 \item{gene_set}{Pathway genes: a character vector or whole-number ids.}
 
@@ -34,7 +35,7 @@ A \code{ggplot} object.
 \description{
 Shows the cumulative number of pathway genes along the ranked list, scanned from
 the tested end, and marks the optimal mHG cutoff. The list is prepared exactly as
-in \code{\link[=ohg_enrichment]{ohg_enrichment()}}: sorted by \code{rank_stat}, de-duplicated, reversed for
+in \code{\link[=ohg_enrichment]{ohg_enrichment()}}: sorted by \code{rank_stat}, checked for duplicates, reversed for
 \code{direction = "down"}, with the same tie blocks and \code{L}/\code{X} restriction, so the
 marked cutoff and overlap match the result row for the same pathway and
 direction. Requires the suggested \code{ggplot2} package.
