@@ -3,8 +3,7 @@
 #
 # One 20-gene pathway in 500 genes, no mean shift. Scores are standard normal; the
 # pathway's genes share a pairwise correlation rho, all others are independent. The
-# rejection region is the exact one (exact_null()), so nothing here is Monte-Carlo
-# error of the p-value: the excess over the exact size comes from the null model
+# rejection region is the exact one (exact_null()): the excess over the exact size comes from the null model
 # alone. This is a known property of every gene-permutation (competitive) test, see
 # Wu and Smyth (2012), Nucleic Acids Research 40:e133. It is reported, not checked,
 # apart from the row rho = 0.

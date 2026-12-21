@@ -29,34 +29,12 @@ start_workers <- function(n, lib) {
   cl
 }
 
-# MD5 of the value of an R object.
+# MD5 of the value of an R object, names included.
 md5_of <- function(x) {
   f <- tempfile()
   on.exit(unlink(f))
-  writeLines(utils::capture.output(dput(x, control = "digits17")), f)
+  writeLines(utils::capture.output(dput(x, control = c("digits17", "niceNames"))), f)
   unname(tools::md5sum(f))
-}
-
-# MD5 of the code of the installed package, so that a cache notices another build.
-package_md5 <- function() {
-  f <- Filter(is.function, mget(ls(asNamespace("OHG"), all.names = TRUE), asNamespace("OHG")))
-  md5_of(lapply(f, function(f) list(as.list(formals(f)), body(f))))
-}
-
-# Results kept on disk between runs. `cached(what, depends, compute)` returns the stored
-# result for the same `what` and the same content of `depends`, and otherwise computes
-# and stores it. `depends` must hold everything the result depends on: a result made
-# from other inputs, settings or code then has another key and is never returned.
-open_cache <- function(path) {
-  items <- if (file.exists(path)) readRDS(path) else list()
-  function(what, depends, compute) {
-    key <- paste(what, md5_of(depends))
-    if (is.null(items[[key]])) {
-      items[[key]] <<- compute()
-      saveRDS(items, path)
-    }
-    items[[key]]
-  }
 }
 
 # One replicate, never silently: `status` is "ok" (rows returned), "empty" (a
@@ -94,7 +72,9 @@ finish <- function() {
 }
 
 # Exact distribution of the mHG statistic for a random placement of m hits among N
-# ranks, by forward recursion over the ranks (no simulation). For every attainable
+# ranks, by forward recursion over the ranks (no simulation). An independent check of the
+# package's .exact_p(): it applies the definition to every attainable score at every tie
+# block, without critical cutoffs, so it is far too slow for real lists. For every attainable
 # score s the probability P(log_stat <= s) is found by following the hit count down
 # the list and absorbing a path at the first tie-block end k <= L where it has at
 # least X hits and a tail at most s. Returns the scores, their exact p-values
@@ -127,17 +107,4 @@ exact_null <- function(N, m, L, X = 1L, boundaries = seq_len(N)) {
   }
   hit[score == 0] <- 1 # no eligible cutoff: the statistic is 1
   data.frame(score = score, q = pmin(1, hit), mass = diff(c(0, hit)))
-}
-
-# P(p <= t) for one pathway whose exact p-value is q, under the package's rule:
-# p = h / L_hit when the h-th exceedance comes within b draws, else (c + 1)/(b + 1).
-# For t >= h / b, p <= t means fewer than h exceedances in the first ceiling(h/t) - 1
-# draws; below that only capped rows can qualify.
-p_at_most <- function(t, q, h, b) {
-  eps <- 1e-9
-  if (t >= h / b) {
-    stats::pbinom(h - 1, ceiling(h / t - eps) - 1, q)
-  } else {
-    stats::pbinom(floor(t * (b + 1) + eps) - 1, b, q)
-  }
 }

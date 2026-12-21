@@ -1,4 +1,4 @@
-# Inputs of the README case study, shared by case_study.R and target_hits_cost.R so
+# Inputs of the README case study, shared by case_study.R and exact_vs_adaptive.R so
 # that both analyse the same ranking and gene sets. Source it, then call
 # case_inputs(de_csv). Needs dplyr and msigdbr.
 #
@@ -46,6 +46,6 @@ case_run <- function(inp, seed, n_cores, ...) {
   OHG::ohg_enrichment(inp$ranked$gene, inp$sets,
     rank_stat = inp$ranked$rank_stat, weight = inp$ranked$weight,
     direction = "both", min_set_size = MIN_SIZE, max_cutoff_frac = MAX_CUTOFF_FRAC,
-    n_perm = 2000L, alpha = FDR_CUT, seed = seed, n_cores = n_cores, ...
+    n_perm = 2000L, seed = seed, n_cores = n_cores, ...
   )
 }

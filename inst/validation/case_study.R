@@ -1,5 +1,7 @@
 # README case study: OHG and preranked GSEA on one contrast, GO:BP.
 # Usage: Rscript case_study.R --de=de.csv --out=dir [--workers=8] [--commit=hash] [--lib=path]
+#        Rscript case_study.R --from=old.rds --out=dir ...   (the ranking, the sets and the
+#                                     GSEA result of an earlier saved object; new OHG run)
 #        Rscript case_study.R --out=dir      (rebuild the report from the saved object)
 #
 # One OHG run with the package defaults and one fgsea run on the same ranked list and
@@ -15,7 +17,7 @@
 #   ohg_leading_edge_top.png       README figures (copied to man/figures by hand)
 a <- commandArgs(FALSE)
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
-arg <- parse_args(list(de = "", out = "case_study", workers = 8L, commit = "", lib = ""))
+arg <- parse_args(list(de = "", from = "", out = "case_study", workers = 8L, commit = "", lib = ""))
 source(file.path(script_dir, "case_inputs.R"))
 suppressPackageStartupMessages({
   library(OHG)
@@ -27,8 +29,9 @@ SEED <- 1L
 dir.create(arg$out, showWarnings = FALSE, recursive = TRUE)
 rds <- file.path(arg$out, "case_study.rds")
 
-if (nzchar(arg$de)) {
-  inp <- case_inputs(arg$de)
+if (nzchar(arg$de) || nzchar(arg$from)) {
+  old <- if (nzchar(arg$from)) readRDS(arg$from)
+  inp <- if (is.null(old)) case_inputs(arg$de) else old$inputs
   warned <- character(0)
   t_ohg <- system.time(ohg <- withCallingHandlers(
     case_run(inp, SEED, arg$workers, collapse_both = TRUE),
@@ -37,21 +40,28 @@ if (nzchar(arg$de)) {
       invokeRestart("muffleWarning")
     }
   ))[["elapsed"]]
-  set.seed(SEED)
-  t_gsea <- system.time(gsea <- fgsea::fgsea(
-    pathways = inp$sets, stats = stats::setNames(inp$ranked$rank_stat, inp$ranked$gene),
-    minSize = MIN_SIZE, maxSize = MAX_SIZE, eps = 0, nproc = 1
-  ))[["elapsed"]]
+  if (is.null(old)) {
+    set.seed(SEED)
+    t_gsea <- system.time(gsea <- fgsea::fgsea(
+      pathways = inp$sets, stats = stats::setNames(inp$ranked$rank_stat, inp$ranked$gene),
+      minSize = MIN_SIZE, maxSize = MAX_SIZE, eps = 0, nproc = 1
+    ))[["elapsed"]]
+    versions <- vapply(c("fgsea", "msigdbr"), function(p) as.character(utils::packageVersion(p)), "")
+  } else {
+    gsea <- old$gsea
+    t_gsea <- old$time[["gsea"]]
+    versions <- old$versions[c("fgsea", "msigdbr")]
+  }
   saveRDS(list(
     ohg = ohg, gsea = tibble::as_tibble(gsea), inputs = inp, seed = SEED,
     workers = arg$workers, time = c(ohg = t_ohg, gsea = t_gsea), warnings = warned,
     settings = c(list(min_size = MIN_SIZE, max_size = MAX_SIZE, fdr = FDR_CUT,
       max_cutoff_frac = MAX_CUTOFF_FRAC, collapse_both = TRUE, direction = "both"),
-      lapply(formals(ohg_enrichment)[c("target_hits", "min_hits", "n_perm", "p_adjust_method", "method")],
+      lapply(formals(ohg_enrichment)[c("min_hits", "n_perm", "p_adjust_method")],
         function(x) eval(x)[1])),
     commit = arg$commit, session = utils::sessionInfo(),
-    versions = vapply(c("OHG", "fgsea", "msigdbr", "dplyr", "ggplot2", "stringr"),
-      function(p) as.character(utils::packageVersion(p)), "")
+    versions = c(vapply(c("OHG", "dplyr", "ggplot2", "stringr"),
+      function(p) as.character(utils::packageVersion(p)), ""), versions)
   ), rds)
 }
 
@@ -67,8 +77,8 @@ sets <- cs$inputs$sets
 # Cell-cycle and chromosome terms are recognized by name with this rule.
 cc_pat <- "CELL_CYCLE|MITOTIC|MITOSIS|CHROMATID|CHROMOSOME|NUCLEAR_DIVISION|ORGANELLE_FISSION|CENTRIOLE|CENTROSOME|SPINDLE|CYTOKINESIS|DNA_REPLICATION|KINETOCHORE|CELL_DIVISION"
 merged <- full_join(
-  ohg |> transmute(pathway, set_size, direction_ohg = direction, padj_ohg = p_adjust,
-    NLES, overlap, cutoff_rank, leading_edge_fraction, resolution_limited, decision_stable),
+  ohg |> transmute(pathway, set_size, direction_ohg = direction, p_ohg = p_value, padj_ohg = p_adjust,
+    E_obs, NLES, overlap, cutoff_rank, leading_edge_fraction),
   gsea |> transmute(pathway, direction_gsea = if_else(NES > 0, "up", "down"),
     padj_gsea = padj, NES),
   by = "pathway"
@@ -97,8 +107,8 @@ utils::write.csv(
 )
 sig <- ohg |> filter(p_adjust <= FDR_CUT) # already in order of p-value
 utils::write.csv(
-  sig |> transmute(pathway, direction, p_adjust, NLES, cutoff_rank, overlap, set_size,
-    decision_stable, lead_genes = vapply(hits, paste, "", collapse = ";")),
+  sig |> transmute(pathway, direction, p_value, p_adjust, E_obs, NLES, cutoff_rank, overlap,
+    set_size, lead_genes = vapply(hits, paste, "", collapse = ";")),
   file.path(arg$out, "ohg_significant_lead_genes.csv"), row.names = FALSE
 )
 
@@ -130,8 +140,7 @@ cat(sprintf("both: same direction in %d of %d\n", sum(group("Both")$direction_oh
 cat(sprintf("co-tested %d: Spearman rho of -log10 FDR %.2f; opposite directions in %d, of which %d significant by either\n",
   nrow(co), rho, sum(co$direction_ohg != co$direction_gsea),
   sum(co$direction_ohg != co$direction_gsea & co$agreement != "Neither")))
-cat(sprintf("OHG calls: capped %d, decision_stable FALSE %d | all rows: capped %d, decision_stable FALSE %d\n",
-  sum(sig$resolution_limited), sum(!sig$decision_stable), sum(ohg$resolution_limited), sum(!ohg$decision_stable)))
+if (nrow(ohg)) cat(sprintf("OHG: smallest p_value %.3g, smallest p_adjust %.3g\n", min(ohg$p_value), min(ohg$p_adjust)))
 for (g in c("Both", "OHG only")) {
   d <- group(g)
   if (nrow(d)) cat(sprintf("%s: mean leading_edge_fraction %.3f, mean cutoff_rank %.0f\n", g,
@@ -146,7 +155,7 @@ cat(sprintf("GSEA-only cell-cycle and chromosome terms, by name: %d of %d\n",
   sum(group("GSEA only")$cell_cycle_name), n_gsea_only))
 cat("warnings:", if (length(cs$warnings)) paste("\n  -", cs$warnings) else "none", "\n\n")
 print(as.data.frame(terms |> transmute(agreement, pathway = sub("^GOBP_", "", pathway), direction_ohg,
-  direction_gsea, padj_ohg = signif(padj_ohg, 2), padj_gsea = signif(padj_gsea, 2), decision_stable)),
+  direction_gsea, padj_ohg = signif(padj_ohg, 2), padj_gsea = signif(padj_gsea, 2), overlap, cutoff_rank, NLES = signif(NLES, 2))),
   row.names = FALSE)
 sink()
 

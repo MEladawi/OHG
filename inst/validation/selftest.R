@@ -2,8 +2,7 @@
 # Usage: Rscript selftest.R [--lib=path]
 #
 # Runs short versions of level_package.R and fdr.R with and without a deliberate error
-# in one replicate and checks the exit status. Then checks that the cache of
-# target_hits_cost.R never returns a result made from something else, and that the
+# in one replicate and checks the exit status. Then checks that the
 # report of case_study.R works for a run without any discovery (this one needs dplyr,
 # ggplot2 and stringr and is left out without them).
 a <- commandArgs(FALSE)
@@ -24,19 +23,6 @@ check("fdr.R passes on a sound build", status("fdr.R", "--reps=40", "--cells=nul
 check("fdr.R fails on an injected error",
   status("fdr.R", "--reps=40", "--cells=null_collapse", "--inject_error=3") == 1L)
 
-# --- the cache ---
-path <- tempfile(fileext = ".rds")
-n_run <- 0L
-ask <- function(inputs, value) open_cache(path)("run", inputs, function() {
-  n_run <<- n_run + 1L
-  value
-})
-check("the cache returns a stored result for the same inputs",
-  ask(list(sets = 1:3, h = 50L), "a") == "a" && ask(list(sets = 1:3, h = 50L), "b") == "a" && n_run == 1L)
-check("the cache computes again for other inputs or settings",
-  ask(list(sets = 1:4, h = 50L), "b") == "b" && ask(list(sets = 1:3, h = 10L), "c") == "c" && n_run == 3L)
-unlink(path)
-
 # --- a case study without discoveries ---
 if (all(vapply(c("dplyr", "ggplot2", "stringr"), requireNamespace, logical(1), quietly = TRUE))) {
   genes <- paste0("g", 1:200)
@@ -45,7 +31,7 @@ if (all(vapply(c("dplyr", "ggplot2", "stringr"), requireNamespace, logical(1), q
   sets <- lapply(stats::setNames(nm = paste0("GOBP_TERM_", 1:30)), function(i) sample(genes, 20))
   run <- function(sets) {
     suppressWarnings(OHG::ohg_enrichment(genes, sets, rank_stat = ranked$rank_stat, weight = ranked$weight,
-      direction = "both", collapse_both = TRUE, method = "permutation", n_perm = 200L,
+      direction = "both", collapse_both = TRUE, n_perm = 200L,
       min_perm_nles = 100L, seed = 1L))
   }
   report <- function(ohg) {

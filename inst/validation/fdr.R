@@ -1,12 +1,10 @@
 # False-discovery rate of the deployed decision rule.
 # Usage: Rscript fdr.R [--reps=2000] [--workers=6] [--out=fdr.rds] [--cells=all]
-#          [--target_hits=50] [--cap=10000]
 #          [--lib=path] [--inject_error=0]
 #
 # Benjamini-Hochberg at alpha = 0.05 on 500 genes, for the way the package is used:
 # direction = "both", with and without collapse_both, untied and tied rankings,
-# disjoint-size random sets and nested, overlapping families, 20 and 200 pathways, and
-# a cap low enough to bind. Global null: FDR = P(any rejection). Mixed: one set in four
+# disjoint-size random sets and nested, overlapping families, 20 and 200 pathways. Global null: FDR = P(any rejection). Mixed: one set in four
 # has 40% of its genes among the 60 top or bottom ranks; a rejection counts as false for the
 # remaining sets, drawn at random. In the nested design a null set can share genes
 # with an alternative and is then not strictly null, so nested cells are null only.
@@ -19,7 +17,7 @@
 a <- commandArgs(FALSE)
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
 arg <- parse_args(list(reps = 2000L, workers = 6L, out = "fdr.rds", cells = "all", lib = "",
-  target_hits = 50L, cap = 10000L, inject_error = 0L))
+  inject_error = 0L))
 library(parallel)
 ALPHA <- 0.05
 cells <- list(
@@ -29,14 +27,12 @@ cells <- list(
   null_nested_pooled = list(k = 20L, nested = TRUE),
   null_nested_collapse = list(k = 20L, nested = TRUE, ties = TRUE, collapse = TRUE),
   null_200_nested = list(k = 200L, nested = TRUE, collapse = TRUE),
-  null_cap = list(k = 20L, collapse = TRUE, b = 400L),
   mixed_pooled = list(k = 20L, mixed = TRUE), mixed_collapse = list(k = 20L, mixed = TRUE, collapse = TRUE),
-  mixed_tied_collapse = list(k = 20L, mixed = TRUE, ties = TRUE, collapse = TRUE),
-  mixed_cap = list(k = 20L, mixed = TRUE, collapse = TRUE, b = 1000L)
+  mixed_tied_collapse = list(k = 20L, mixed = TRUE, ties = TRUE, collapse = TRUE)
 )
 if (arg$cells != "all") cells <- cells[strsplit(arg$cells, ",")[[1]]]
 
-one <- function(r, cell, alpha, inject, h, cap) {
+one <- function(r, cell, alpha, inject) {
   N <- 500L
   genes <- paste0("g", seq_len(N))
   set.seed(r)
@@ -63,12 +59,9 @@ one <- function(r, cell, alpha, inject, h, cap) {
   x <- run_replicate({
     if (r == inject) stop("deliberate error")
     OHG::ohg_enrichment(genes, sets, rank_stat = rs, direction = "both",
-      collapse_both = isTRUE(cell$collapse), n_perm = 100L, min_perm_nles = 100L,
-      n_perm_max = if (is.null(cell$b)) cap else cell$b, target_hits = h,
-      alpha = alpha, seed = r)
+      collapse_both = isTRUE(cell$collapse))
   })
-  out <- list(status = x$status, msg = x$msg, V = 0L, R = 0L, wrong_dir = 0L, power = 0,
-    unstable = 0L, capped = 0L)
+  out <- list(status = x$status, msg = x$msg, V = 0L, R = 0L, wrong_dir = 0L, power = 0)
   if (x$status == "ok") {
     d <- x$res
     rej <- d$p_adjust <= alpha
@@ -78,8 +71,6 @@ one <- function(r, cell, alpha, inject, h, cap) {
     out$R <- sum(rej)
     out$wrong_dir <- sum(rej & is_alt & d$direction != want)
     out$power <- if (any(alt)) length(unique(d$pathway[rej & is_alt])) / sum(alt) else NA_real_
-    out$unstable <- sum(!d$decision_stable)
-    out$capped <- sum(d$resolution_limited)
   }
   out
 }
@@ -89,7 +80,6 @@ saved <- list()
 for (nm in names(cells)) {
   t0 <- proc.time()[[3]]
   x <- parLapplyLB(cl, seq_len(arg$reps), one, cell = cells[[nm]], alpha = ALPHA, inject = arg$inject_error,
-    h = arg$target_hits, cap = arg$cap,
     chunk.size = 25L)
   df <- do.call(rbind, lapply(x, as.data.frame))
   saved[[nm]] <- df
@@ -98,8 +88,8 @@ for (nm in names(cells)) {
   fdp <- df$V / pmax(df$R, 1L)
   se <- stats::sd(fdp) / sqrt(length(fdp))
   check(sprintf(
-    "%s: FDR %.4f (SE %.4f); power %.2f; wrong-end calls %d; unstable %.2f and capped %.2f rows per family; %.0f s",
-    nm, mean(fdp), se, mean(df$power), sum(df$wrong_dir), mean(df$unstable), mean(df$capped),
+    "%s: FDR %.4f (SE %.4f); power %.2f; wrong-end calls %d; %.0f s",
+    nm, mean(fdp), se, mean(df$power), sum(df$wrong_dir),
     proc.time()[[3]] - t0
   ), mean(fdp) <= ALPHA + 3 * se)
 }
