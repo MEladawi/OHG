@@ -15,6 +15,8 @@ test_that("p_emp in [0,1] and every permutation has overlap >= 1", {
   expect_lte(p_emp, 1)
 })
 
+# A regression check only: the statistic is discrete and all p-values share one set of
+# null draws. The level itself is computed exactly in inst/validation/level_exact.R.
 test_that("CALIBRATION: random ranking => p_emp ~ Uniform (the correction works)", {
   set.seed(7)
   N <- 300L
