@@ -11,13 +11,13 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 
 | Script | What it checks | Time |
 |---|---|---|
-| `level_exact.R` | The p-values of the package equal an independent exact calculation at every attainable score, and P(p <= t) <= t at every t. No simulation. Untied and tied lists, `min_hits` 1 and 3, small and dense sets, with and without a cutoff limit. | 1 min |
+| `level_exact.R` | The p-values of the package equal an independent exact calculation at every threshold the statistic can be compared with, and P(p <= t) <= t at every t. No simulation. Untied and tied lists, `min_hits` 1 and 3, small and dense sets, with and without a cutoff limit. | 1 min |
 | `level_package.R` | `ohg_enrichment()`, from gene list to p-value, reproduces that exact level: untied, tied, and tied with `min_hits = 3`. | 2 min |
-| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, null and mixed. | 5 min |
+| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, null and mixed. Reported beside it: the rate when a call at the wrong end counts as false. | 3 min |
 | `exact_vs_adaptive.R` | The study in the README: the exact calculation against the permutation engine it replaced, over five seeds, and against direct sampling. Needs the earlier engine in a library of its own (tag `adaptive-engine`; the header has the commands). | 15 min |
 | `correlation_stress.R` | What within-pathway correlation does to a null of exchangeable genes. A known limitation, reported rather than tested. | 1 min |
-| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected; `case_study.R` reports a run without discoveries and an empty one. | 1 min |
-| `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object. | 1 min |
+| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected; `case_study.R` reports a run with a discovery, one without and an empty one. | 1 min |
+| `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object, with five seeds of GSEA and three cutoff limits of OHG. | 1 min |
 | `make_goldens.R` | Regenerates the regression fixture of `test-exact.R`. | 1 min |
 
 `common.R` (workers, error reporting, the exact null distribution) and `case_inputs.R`
@@ -38,13 +38,16 @@ are controlled on real expression data, where co-regulated genes are correlated;
 - `level_package.R`: at most 4 standard errors from the exact level, over all thresholds
   where at least 25 p-values are expected.
 - `fdr.R`: false-discovery rate at most 0.05 plus 3 standard errors in every cell.
-- `exact_vs_adaptive.R`: `NLES` identical in both engines; interval coverage and the mean of
+- `exact_vs_adaptive.R`: the same `E_obs` and `NLES_status` in both engines and `E_null` within 1% in
+  the median (the engines draw from different streams); interval coverage and the mean of
   the sampling comparison within 4 standard errors, clustered by set size.
 
 ## Dependencies and data
 
 The simulation scripts need only the package. `exact_vs_adaptive.R` and `case_study.R`
-also need `dplyr` (1.2.1 used), `msigdbr` (26.2.0) and `future`/`furrr`; `case_study.R`
+also need `dplyr` (1.2.1 used) and `msigdbr` (26.2.0), and the permutation engine needs
+`future` and `furrr`; `case_study.R`
 needs `fgsea` (1.36.2, Bioconductor), `ggplot2` (4.0.5) and `stringr` (1.6.0). They read a
-differential-expression table with columns `gene`, `logFC` and `P.Value`. The contrast
+differential-expression table with columns `gene`, `logFC` and `P.Value`, and stop if a
+`P.Value` is missing or outside 0 to 1. The contrast
 used for the README is not distributed; its checksum is recorded with the results.

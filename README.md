@@ -19,7 +19,7 @@ It is built to sit alongside GSEA and over-representation analysis, not to repla
 remotes::install_github("MEladawi/OHG")
 ```
 
-Optional extras, installed only if you need them: `ashr` (for `ohg_shrink_lfc()` fold-change shrinkage) and `future` + `furrr` (for parallel runs with `n_cores > 1`). The examples on this page use `dplyr` and `purrr` for readability; OHG itself does not need them.
+Optional extras, installed only if you need them: `ashr` (for `ohg_shrink_lfc()` fold-change shrinkage) and `ggplot2` (for `plot_ohg_leading_edge()`). Parallel runs need nothing extra. The examples on this page use `dplyr` and `purrr` for readability; OHG itself does not need them.
 
 ## Run
 
@@ -30,7 +30,13 @@ library(OHG)
 library(dplyr)
 
 # 1. Build the ranking metric: signed significance. OHG sorts by it for you.
+#    Check the p-values first: OHG never sees them, and a placeholder such as -1 or a
+#    percentage would become a wrong rank without an error.
 #    pmax() keeps p-values that underflowed to 0 finite.
+de <- de |>
+  filter(!is.na(log2FC), !is.na(pvalue))
+stopifnot(all(between(de$pvalue, 0, 1)))
+
 de <- de |>
   mutate(rank_stat = sign(log2FC) * -log10(pmax(pvalue, .Machine$double.xmin)))
 
@@ -82,8 +88,8 @@ A pathway can be highly significant on a modest effect or modestly significant o
 - **Use the absolute log fold change** as the effect weight, regularized first — `ohg_shrink_lfc(log2FC, se)` when you have a standard error, otherwise `ohg_winsorize(log2FC)` — so noisy low-count genes don't dominate.
 - **Pathways** can be a named list, a `.gmt` file (MSigDB, Enrichr, g:Profiler), or a `GSEABase::GeneSetCollection`.
 - **No calls on a handful of genes:** set `min_hits` to `4` or `5` before the run if a call resting on 3 genes is of no use to you (default `1`).
-- **Sharper or broader leading edges:** lower or raise `max_cutoff_frac` (default `0.25`).
-- **Run in parallel:** just set `n_cores > 1` (with `future` + `furrr` installed) — OHG sets up and tears down the parallel backend itself.
+- **Sharper or broader leading edges:** lower or raise `max_cutoff_frac` (default `0.25`). Fix this value and `min_hits` before you look at any result; trying several and keeping the best one is not covered by the p-value.
+- **Run in parallel:** just set `n_cores > 1` — OHG starts the processes and stops them itself.
 
 The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and `plot_ohg_leading_edge()`. See the help pages (e.g. `?ohg_enrichment`) for the full reference.
 
@@ -91,7 +97,7 @@ The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and 
 
 # A real comparison: what OHG adds alongside GSEA
 
-This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default settings and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 16 seconds on 8 cores.
+This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default settings and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 8 seconds on 8 cores.
 
 | At FDR ≤ 0.05 | Pathways |
 |---|---:|
@@ -102,6 +108,8 @@ This is one contrast, shown to illustrate how the two methods behave. It is not 
 | GSEA only | 23 |
 
 <p align="center"><img src="man/figures/ohg_vs_gsea_overlap.png" alt="Significant GO:BP terms (FDR of at most 0.05) by method: 21 OHG only, 24 both, 23 GSEA only" width="480"></p>
+
+The counts are specific to these settings. fgsea estimates its p-values by sampling: with five seeds it called 34 to 49 pathways, 32 of them every time, and shared 22 to 25 with OHG. The table and the figures show the first seed. The OHG calls do not depend on a seed, but they do depend on how deep the cutoff may go (see the last point below).
 
 **What both methods find.** Most of the 24 shared pathways belong to three programs: cell division and genome maintenance, lower in cases (mitotic nuclear division, chromosome segregation, DNA replication, double-strand break repair); immune response, lower in cases (antimicrobial humoral response, lymphocyte and cell chemotaxis); and synaptic function, higher in cases (regulation of membrane potential, regulation of trans-synaptic signaling). Both methods read the same ranking, so this agreement shows that the result does not hinge on one statistic. It is not independent replication. In postmortem cortex such programs can also track cell-type composition, which is worth checking before interpretation.
 
@@ -118,14 +126,18 @@ This is one contrast, shown to illustrate how the two methods behave. It is not 
 | regulation of nuclear division | down | 0.21 | 0.029 | GSEA |
 | cell killing | down | 0.51 | 0.028 | GSEA |
 
-<p align="center"><img src="man/figures/ohg_vs_gsea_scatter.png" alt="−log10(FDR) for OHG vs GSEA across 3,428 co-tested GO:BP terms, colored by agreement; Spearman rho 0.75" width="560"></p>
+<p align="center"><img src="man/figures/ohg_vs_gsea_scatter.png" alt="Two panels comparing OHG and GSEA across 3,428 co-tested GO:BP terms, colored by agreement: −log10 of the p-values, and −log10 of the adjusted p-values, Spearman rho 0.75" width="760"></p>
+
+The rows of points in the right panel are not a loss of resolution in either test. The Benjamini-Hochberg correction gives neighboring ranks the same adjusted value wherever the p-values grow more slowly than their ranks: the 45 OHG calls have 45 different p-values and 15 different adjusted ones, the 47 GSEA calls 47 and 25. The left panel shows the p-values themselves. To order pathways with the same `p_adjust`, use `p_value`.
 
 **What the OHG columns add.**
 
 - *Which genes, and how deep.* Double-strand break repair is called because 66 of its 298 genes lie in the top 2,175. `hits` lists them.
-- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.0037) and `NLES = 3.5`: fewer genes, large changes. The p-value alone does not separate the two. `NLES` is descriptive and goes with depth: 26 of the 45 calls have `NLES < 1`, and its rank correlation with `cutoff_rank` among them is −0.61.
+- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.0037) and `NLES = 3.4`: fewer genes, large changes. The p-value alone does not separate the two. `NLES` is descriptive and goes with depth: 26 of the 45 calls have `NLES < 1`, and its rank correlation with `cutoff_rank` among them is −0.61.
 - *Calls that rest on very few genes.* The two OHG-only pathways that GSEA does not support at all (FDR 0.67 and 0.74: retrograde transport from endosome to Golgi, and cytosolic transport) are called on the same 3 genes within the top 7. `overlap` and `cutoff_rank` show it at once. If you do not want such calls, set `min_hits` before the run: `4` or `5` excludes a 3-gene cutoff, `3` does not. The pathway can still be called on a deeper cutoff.
-<p align="center"><img src="man/figures/ohg_vs_gsea_top10.png" alt="Top 10 GO:BP terms per direction for OHG and GSEA, ranked by FDR" width="720"></p>
+- *A limit you have to choose in advance.* The default lets the cutoff go down to the top quarter of the list. With `max_cutoff_frac = 0.10` this contrast gives 12 calls, with `0.25` it gives 45, and with `0.50` it gives 54; each longer list contains the shorter one. Every one of these runs is valid by itself, and none of them is the right one: the limit says how deep a signal may reach and still interest you. Decide it before you see results, and report it.
+
+<p align="center"><img src="man/figures/ohg_vs_gsea_top10.png" alt="Top 10 GO:BP terms per direction for OHG and GSEA, ranked by FDR, then p-value" width="720"></p>
 
 **In practice, run both.** Start from the pathways that both call in the same direction. Treat a pathway called by only one as a lead, and look at why: its leading edge, its `NLES`, and its FDR in the other method.
 
@@ -191,14 +203,14 @@ Development versions of OHG 2.0.0, and version 1.0.0, estimated this same probab
 
 | | Shuffling (adaptive) | Exact |
 |---|---:|---:|
-| Time | 115 s run alone; about 170 s with two runs at a time | 19 s; 6 s without `NLES` |
+| Time | 110 s | 8 s |
 | Significant pathways (FDR ≤ 0.05) | 44 to 47, depending on the seed | 45 |
 | Called with every seed / with any seed | 43 / 48 | 45 / 45 |
 | Smallest `p_adjust` | 0.0125 to 0.017, set by the cap on shuffles | 0.0037 |
 | Significant pathways whose p-value was limited by the cap | all | none |
 | Significant calls flagged as open to shuffling error | 11 to 15 | none |
 
-**Both give the same answer.** The exact p-value lies inside the 95% interval of the shuffling engine for 94% to 97% of the pathways, whichever the seed, and `NLES` is byte-identical. The shuffling engine was valid; it was imprecise where it mattered most.
+**Both give the same answer.** The exact p-value lies inside the 95% interval of the shuffling engine for 94% to 97% of the pathways, whichever the seed. The shuffling engine was valid; it was imprecise where it mattered most.
 
 **The calls that changed were all near the line.** Five pathways were called with some seeds and not with others:
 
@@ -308,13 +320,13 @@ Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a
 
 **Ties.** Genes with the exact same `rank_stat` form a block; OHG takes the whole block or none, and puts the genes inside a block in a fixed order (by gene ID), so the order in which you list tied genes never changes any result. The cost is resolution — a metric with big tied blocks (raw `log2FC` with many repeats, or p-values all equal to 1) gives OHG few places to put the cutoff, while a continuous metric like `sign(log2FC) × −log10(p)` lets it place the leading edge precisely.
 
-**When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` random sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`), `"zero_null_median"` (the background median is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
+**When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` random sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`), `"zero_null"` (the background median, or mean, is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
 
 **Dependence between genes and between pathways.** The p-values are too small for co-regulated pathways (see the top of this page). That is a property of the null hypothesis, and no correction repairs it. The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence.
 
-**`NLES` and the seed.** `NLES` divides by a median over `n_perm` random sets, so it moves slightly with `seed`. Use a fixed seed for a reproducible table. To see how much it moves, choose seeds that are far apart (`1`, `1000001`, ...): each set size reads the random stream of `seed` plus its size, and streams of neighboring seeds are related, so seeds `1`, `2`, `3` understate the variation. The p-values are not affected.
+**`NLES` and the seed.** `NLES` divides by a median over `n_perm` random sets, so it moves slightly with `seed`. Use a fixed seed for a reproducible table; to see how much it moves, run a few seeds. Each set size has its own random stream, so the `NLES` of a pathway does not depend on which other pathways you test. The p-values are not affected.
 
-**Big jobs.** Set `n_cores > 1` to run in parallel (you need `future` and `furrr` installed). OHG picks the parallel backend, forked workers where they are available and separate sessions elsewhere (Windows), and restores your own `future` plan on exit. Results are identical across core counts for a fixed `seed`.
+**Big jobs.** Set `n_cores > 1` to run in parallel. OHG starts that many R processes with R's own `parallel` package, at most one per distinct set size, and stops them when the call ends. Results are identical across core counts for a fixed `seed`.
 
 ```r
 res <- ohg_enrichment(
@@ -332,8 +344,8 @@ res <- ohg_enrichment(
 
 | Input | Type | Notes |
 |---|---|---|
-| `ranked_genes` | character vector | Gene IDs; this list is the background. Missing, empty or whitespace-only IDs (Unicode spaces included) are an error; a duplicated ID keeps the copy with the largest `\|rank_stat\|`, the first one given on a tie. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
-| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. Blank members are dropped; a `.gmt` file is read as UTF-8, and a malformed line is reported by line number. A data frame is not accepted: pass `split(df$gene, df$term)`. |
+| `ranked_genes` | character vector, or whole numbers | Gene IDs; this list is the background. Numeric IDs such as Entrez become text. Missing, empty or whitespace-only IDs (Unicode spaces included) are an error; a duplicated ID keeps the copy with the largest `\|rank_stat\|`, the first one given on a tie. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
+| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. IDs are text or whole numbers; logical values are an error. Blank members are dropped, a blank set name is an error; a `.gmt` file is read as UTF-8, and a malformed line is reported by line number. A data frame is not accepted: pass `split(df$gene, df$term)`. |
 | `rank_stat` | numeric, aligned to `ranked_genes` | Values OHG orders the genes by (sorted descending for you); its sign sets ties and the inferred direction. Optional. |
 | `weight` | numeric, aligned, finite | Per-gene effect magnitude for `NLES`; the absolute value is used. Optional. |
 
@@ -345,7 +357,7 @@ res <- ohg_enrichment(
 | `rank_stat` | `NULL` | Values you ordered by; sets ties and the default direction. |
 | `weight` | `NULL` | Effect magnitude behind `NLES`; `NULL` gives `NLES = NA`. |
 | `direction` | `NULL` | `"up"`, `"down"`, `"both"`; inferred from the sign of `rank_stat` when `NULL`. |
-| `max_cutoff_frac` | `0.25` | How deep the leading-edge cutoff may sit (the `L` restriction). |
+| `max_cutoff_frac` | `0.25` | How deep the leading-edge cutoff may sit (the `L` restriction). Fix it before looking at results. |
 | `min_hits` | `1` | Minimum pathway genes in the leading edge before a cutoff counts (the `X` restriction); `4` or `5` excludes calls on 3 genes. Pathways with fewer genes than this cannot be tested and are left out of the multiple-testing correction. |
 | `p_adjust_method` | `"BH"` | Multiple-testing correction; any method in `stats::p.adjust.methods`. |
 | `n_perm` | `2000` | Random sets drawn per set size for `NLES`. The p-value does not use them; without `weight` nothing is drawn. |
@@ -354,7 +366,7 @@ res <- ohg_enrichment(
 | `robust_nles` | `TRUE` | Median (`TRUE`) or mean (`FALSE`) for `E_obs` and `E_null`. |
 | `collapse_both` | `FALSE` | With `"both"`, keep the direction with the smaller p-value per pathway, then apply a factor-two penalty. |
 | `seed` | `NULL` | Reproducibility of `NLES`: a whole number. With a seed your RNG state is restored afterward; with `NULL` a seed is drawn from your RNG (advancing it by one draw), so repeated calls differ and `set.seed()` before the call reproduces it. Not used without `weight`. |
-| `n_cores` | `1` | Parallel workers; identical results across core counts for a fixed seed. |
+| `n_cores` | `1` | Number of parallel processes; identical results across core counts for a fixed seed. |
 
 ## Output columns
 

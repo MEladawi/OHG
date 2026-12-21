@@ -7,8 +7,8 @@
 # alone. This is a known property of every gene-permutation (competitive) test, see
 # Wu and Smyth (2012), Nucleic Acids Research 40:e133. It is reported, not checked,
 # apart from the row rho = 0.
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(reps = 20000L, lib = ""))
 N <- 500L; m <- 20L; L <- 125L; alpha <- 0.05
 nu <- exact_null(N, m, L)

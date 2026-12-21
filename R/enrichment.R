@@ -98,10 +98,10 @@
 #'   leading edge) near the top instead of placing it deep in the list on a
 #'   diffuse whole-list shift. Default `0.25` (top quarter); lower it (e.g. `0.10`)
 #'   to demand sharper signals, set `1` for the unrestricted scan. The p-value accounts
-#'   for it. The resolved `L` is attached to the result as `attr(x, "L_used")`.
+#'   for one value, not for a choice among several: fix it before looking at results. The resolved `L` is attached to the result as `attr(x, "L_used")`.
 #' @param min_hits Minimum leading-edge genes before a cutoff is eligible (XL-mHG
 #'   `X`). Default `1` (off). `4` or `5` leaves out calls that rest on three or fewer top
-#'   genes; choose it before the run. Attached as `attr(x, "X_used")`. A set with fewer than `min_hits`
+#'   genes; it too is to be fixed before looking at results. Attached as `attr(x, "X_used")`. A set with fewer than `min_hits`
 #'   genes in the list can never reach an eligible cutoff, so it is not tested and
 #'   is left out of the multiple-testing family, like a set below `min_set_size`.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.

@@ -1,10 +1,9 @@
 # Shared by the validation scripts: arguments, workers, honest status reporting and
-# the exact null distribution of the mHG statistic. Source it first.
+# the exact null distribution of the mHG statistic. Source it first; the scripts set
+# `script_dir`, the directory they are in.
 #
 # Every script ends with finish(), which prints each check and quits with status 1
 # if any check failed, so a failed validation cannot pass unnoticed.
-
-script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
 
 # --name=value arguments over defaults (all defaults are character, integer or
 # numeric; the value takes the type of its default).
@@ -73,13 +72,15 @@ finish <- function() {
 
 # Exact distribution of the mHG statistic for a random placement of m hits among N
 # ranks, by forward recursion over the ranks (no simulation). An independent check of the
-# package's .exact_p(): it applies the definition to every attainable score at every tie
-# block, without critical cutoffs, so it is far too slow for real lists. For every attainable
-# score s the probability P(log_stat <= s) is found by following the hit count down
-# the list and absorbing a path at the first tie-block end k <= L where it has at
-# least X hits and a tail at most s. Returns the scores, their exact p-values
-# q = P(statistic at least as extreme) and probabilities. Scores within the tie
-# tolerance of the package (1e-12) are one score.
+# package's .exact_p(): it applies the definition at every tie block, without critical
+# cutoffs, so it is far too slow for real lists. The thresholds are the tails of every hit
+# count at every tie-block end k <= L. For each threshold s, P(log_stat <= s) is found by
+# following the hit count down the list and absorbing a path at the first end where it has
+# at least X hits and a tail at most s. Returns the thresholds `score`, their exact p-values
+# `q`, the probability `mass` between neighboring thresholds, and `attained`: whether some
+# placement has this score (many thresholds are the best tail of no placement, and with
+# X > 1 the tails of fewer hits never count). Scores within the tie tolerance of the
+# package (1e-12) are one score.
 exact_null <- function(N, m, L, X = 1L, boundaries = seq_len(N)) {
   j <- seq_len(m)
   tail_at <- function(k) stats::phyper(j - 1, m, N - m, k, lower.tail = FALSE, log.p = TRUE)
@@ -93,18 +94,34 @@ exact_null <- function(N, m, L, X = 1L, boundaries = seq_len(N)) {
   alive <- matrix(0, m + 1L, length(score)) # rows: 0..m hits so far
   alive[1L, ] <- 1
   hit <- numeric(length(score))
+  # The same walk without probabilities. above: a path can be here with every tail so far
+  # beyond the threshold; at: with the threshold as its best tail.
+  above <- alive > 0
+  at <- alive < 0
+  step <- function(x, k) {
+    x[0:m < k - (N - m), ] <- FALSE # more misses than there are
+    x
+  }
   e <- 0L
   for (k in seq_len(L)) {
     move <- alive * ((m:0) / (N - k + 1))
     alive <- alive - move
     alive[-1L, ] <- alive[-1L, ] + move[-(m + 1L), ]
+    above <- step(above | rbind(FALSE, above[-(m + 1L), , drop = FALSE]), k)
+    at <- step(at | rbind(FALSE, at[-(m + 1L), , drop = FALSE]), k)
     if (k %in% ends) {
       e <- e + 1L
       stop_here <- outer(tails[[e]], limit, "<=") & j >= X
       hit <- hit + colSums(alive[-1L, , drop = FALSE] * stop_here)
       alive[-1L, ][stop_here] <- 0
+      beyond <- outer(tails[[e]], score, "<") & j >= X
+      at[-1L, ] <- (at[-1L, ] | (above[-1L, ] & stop_here)) & !beyond
+      above[-1L, ] <- above[-1L, ] & !stop_here
     }
   }
   hit[score == 0] <- 1 # no eligible cutoff: the statistic is 1
-  data.frame(score = score, q = pmin(1, hit), mass = diff(c(0, hit)))
+  data.frame(
+    score = score, q = pmin(1, hit), mass = diff(c(0, hit)),
+    attained = colSums(at) > 0 | (score == 0 & colSums(above) > 0)
+  )
 }

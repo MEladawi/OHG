@@ -1,13 +1,15 @@
 # README case study: OHG and preranked GSEA on one contrast, GO:BP.
 # Usage: Rscript case_study.R --de=de.csv --out=dir [--workers=8] [--commit=hash] [--lib=path]
-#        Rscript case_study.R --from=old.rds --out=dir ...   (the ranking, the sets and the
-#                                     GSEA result of an earlier saved object; new OHG run)
+#        Rscript case_study.R --from=old.rds --out=dir ...   (the ranking and the sets of an
+#                                     earlier saved object; new OHG and GSEA runs)
 #        Rscript case_study.R --out=dir      (rebuild the report from the saved object)
 #
-# One OHG run with the package defaults and one fgsea run on the same ranked list and
-# gene sets are saved in <out>/case_study.rds with the ranking, the sets, every
-# setting, input checksums, warnings, package versions and session information. Every
-# number, figure and table is then derived from that object only.
+# One OHG run (CASE_ARGS in case_inputs.R) and one fgsea run on the same ranked list and
+# gene sets are saved in <out>/case_study.rds with the ranking, the sets, the arguments of
+# the call, input checksums, warnings, package versions and session information. Two side
+# questions are saved with them: how many pathways fgsea calls with other seeds, and how
+# many OHG calls with other cutoff limits. Every number, figure and table is then derived
+# from that object only.
 #
 # Outputs besides the object:
 #   case_study_summary.txt         the numbers quoted in the README
@@ -15,8 +17,8 @@
 #   ohg_significant_lead_genes.csv leading-edge genes of the OHG calls
 #   ohg_vs_gsea_overlap.png, ohg_vs_gsea_scatter.png, ohg_vs_gsea_top10.png,
 #   ohg_leading_edge_top.png       README figures (copied to man/figures by hand)
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(de = "", from = "", out = "case_study", workers = 8L, commit = "", lib = ""))
 source(file.path(script_dir, "case_inputs.R"))
 suppressPackageStartupMessages({
@@ -25,43 +27,43 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(stringr)
 })
-SEED <- 1L
 dir.create(arg$out, showWarnings = FALSE, recursive = TRUE)
 rds <- file.path(arg$out, "case_study.rds")
 
 if (nzchar(arg$de) || nzchar(arg$from)) {
-  old <- if (nzchar(arg$from)) readRDS(arg$from)
-  inp <- if (is.null(old)) case_inputs(arg$de) else old$inputs
+  inp <- if (nzchar(arg$from)) readRDS(arg$from)$inputs else case_inputs(arg$de)
+  stopifnot(!anyNA(inp$ranked), inp$ranked$P.Value > 0, inp$ranked$P.Value <= 1)
   warned <- character(0)
   t_ohg <- system.time(ohg <- withCallingHandlers(
-    case_run(inp, SEED, arg$workers, collapse_both = TRUE),
+    case_run(inp, arg$workers),
     warning = function(w) {
       warned <<- c(warned, conditionMessage(w))
       invokeRestart("muffleWarning")
     }
   ))[["elapsed"]]
-  if (is.null(old)) {
-    set.seed(SEED)
-    t_gsea <- system.time(gsea <- fgsea::fgsea(
+  called <- function(pathway, fdr) pathway[which(fdr <= FDR_CUT)]
+  bare <- within(inp, ranked$weight <- NULL) # the calls do not need the weight
+  limits <- c(0.10, 0.25, 0.50)
+  by_limit <- lapply(stats::setNames(limits, format(limits)), function(f) {
+    r <- case_run(bare, arg$workers, utils::modifyList(CASE_ARGS, list(max_cutoff_frac = f)))
+    called(r$pathway, r$p_adjust)
+  })
+  t_gsea <- system.time(gsea_runs <- lapply(SEEDS, function(seed) {
+    set.seed(seed)
+    fgsea::fgsea(
       pathways = inp$sets, stats = stats::setNames(inp$ranked$rank_stat, inp$ranked$gene),
       minSize = MIN_SIZE, maxSize = MAX_SIZE, eps = 0, nproc = 1
-    ))[["elapsed"]]
-    versions <- vapply(c("fgsea", "msigdbr"), function(p) as.character(utils::packageVersion(p)), "")
-  } else {
-    gsea <- old$gsea
-    t_gsea <- old$time[["gsea"]]
-    versions <- old$versions[c("fgsea", "msigdbr")]
-  }
+    )
+  }))[["elapsed"]] / length(SEEDS)
   saveRDS(list(
-    ohg = ohg, gsea = tibble::as_tibble(gsea), inputs = inp, seed = SEED,
+    ohg = ohg, gsea = tibble::as_tibble(gsea_runs[[1]]), inputs = inp,
+    settings = c(list(min_size = MIN_SIZE, max_size = MAX_SIZE, fdr = FDR_CUT), CASE_ARGS),
+    gsea_calls = lapply(gsea_runs, function(r) called(r$pathway, r$padj)), gsea_seeds = SEEDS,
+    calls_by_limit = by_limit,
     workers = arg$workers, time = c(ohg = t_ohg, gsea = t_gsea), warnings = warned,
-    settings = c(list(min_size = MIN_SIZE, max_size = MAX_SIZE, fdr = FDR_CUT,
-      max_cutoff_frac = MAX_CUTOFF_FRAC, collapse_both = TRUE, direction = "both"),
-      lapply(formals(ohg_enrichment)[c("min_hits", "n_perm", "p_adjust_method")],
-        function(x) eval(x)[1])),
     commit = arg$commit, session = utils::sessionInfo(),
-    versions = c(vapply(c("OHG", "dplyr", "ggplot2", "stringr"),
-      function(p) as.character(utils::packageVersion(p)), ""), versions)
+    versions = vapply(c("OHG", "dplyr", "ggplot2", "stringr", "fgsea", "msigdbr"),
+      function(p) as.character(utils::packageVersion(p)), "")
   ), rds)
 }
 
@@ -80,7 +82,7 @@ merged <- full_join(
   ohg |> transmute(pathway, set_size, direction_ohg = direction, p_ohg = p_value, padj_ohg = p_adjust,
     E_obs, NLES, overlap, cutoff_rank, leading_edge_fraction),
   gsea |> transmute(pathway, direction_gsea = if_else(NES > 0, "up", "down"),
-    padj_gsea = padj, NES),
+    p_gsea = pval, padj_gsea = padj, NES),
   by = "pathway"
 ) |>
   mutate(
@@ -129,7 +131,7 @@ cat("versions:", paste(names(cs$versions), cs$versions, collapse = "; "), "| MSi
   "|", cs$session$R.version$version.string, "| commit", cs$commit, "\n")
 cat("checksums (MD5): table", cs$inputs$md5_de, "| ranking", cs$inputs$md5_ranked, "| sets", cs$inputs$md5_sets, "\n")
 cat("settings:", paste(names(cs$settings), vapply(cs$settings, function(x) paste(format(x), collapse = " "), ""),
-  sep = " = ", collapse = "; "), "; seed =", cs$seed, "; workers =", cs$workers, "\n")
+  sep = " = ", collapse = "; "), "; workers =", cs$workers, "\n")
 cat(sprintf("table rows %d; genes ranked %d; GO:BP sets %d, of which %d with %d-%d genes tested\n",
   cs$inputs$n_rows, nrow(ranked), cs$inputs$n_sets_all, length(sets), MIN_SIZE, MAX_SIZE))
 cat(sprintf("tested without an eligible leading edge (p = 1, not listed): %d\n", length(sets) - nrow(ohg)))
@@ -153,6 +155,17 @@ cat(sprintf("OHG-only terms with a GSEA FDR of at most 0.10: %d of %d\n",
   sum(group("OHG only")$padj_gsea <= 0.10, na.rm = TRUE), n_ohg_only))
 cat(sprintf("GSEA-only cell-cycle and chromosome terms, by name: %d of %d\n",
   sum(group("GSEA only")$cell_cycle_name), n_gsea_only))
+n_values <- function(x) length(unique(x))
+cat(sprintf("adjusted values shared by several calls (BH): OHG %d calls, %d p_value, %d p_adjust, largest group %d; GSEA %d calls, %d pval, %d padj\n",
+  nrow(sig), n_values(sig$p_value), n_values(sig$p_adjust), if (nrow(sig)) max(table(sig$p_adjust)) else 0L,
+  sum(merged$sig_gsea), n_values(merged$p_gsea[merged$sig_gsea]), n_values(merged$padj_gsea[merged$sig_gsea])))
+cat(sprintf("GSEA with seed %d: %d calls, %d shared with OHG\n", cs$gsea_seeds, lengths(cs$gsea_calls),
+  vapply(cs$gsea_calls, function(x) length(intersect(x, sig$pathway)), 1L)), sep = "")
+if (length(cs$gsea_calls)) cat(sprintf("GSEA over these seeds: %d called every time, %d at least once\n",
+  length(Reduce(intersect, cs$gsea_calls)), length(unique(unlist(cs$gsea_calls)))))
+cat(sprintf("OHG with max_cutoff_frac = %s: %d calls, %d of them among the reported ones\n",
+  names(cs$calls_by_limit), lengths(cs$calls_by_limit),
+  vapply(cs$calls_by_limit, function(x) length(intersect(x, sig$pathway)), 1L)), sep = "")
 cat("warnings:", if (length(cs$warnings)) paste("\n  -", cs$warnings) else "none", "\n\n")
 print(as.data.frame(terms |> transmute(agreement, pathway = sub("^GOBP_", "", pathway), direction_ohg,
   direction_gsea, padj_ohg = signif(padj_ohg, 2), padj_gsea = signif(padj_gsea, 2), overlap, cutoff_rank, NLES = signif(NLES, 2))),
@@ -162,18 +175,32 @@ sink()
 # ---- Figures ------------------------------------------------------------------
 agree_cols <- c("Both" = "#1b7837", "OHG only" = "#2166ac", "GSEA only" = "#b2182b",
   "Neither" = "grey75")
-scatter <- ggplot(co, aes(log_fdr(padj_gsea), log_fdr(padj_ohg), color = agreement)) +
+# Raw and adjusted p-values side by side. BH gives neighboring ranks one adjusted value where
+# the raw p-values rise more slowly than the ranks, which draws rows of points that the
+# left panel does not have.
+panels <- c("p-value", "BH-adjusted p-value (FDR)")
+both_scales <- bind_rows(
+  co |> transmute(agreement, x = log_fdr(p_gsea), y = log_fdr(p_ohg), panel = panels[1]),
+  co |> transmute(agreement, x = log_fdr(padj_gsea), y = log_fdr(padj_ohg), panel = panels[2])
+) |>
+  mutate(panel = factor(panel, levels = panels))
+cut_line <- tibble::tibble(panel = factor(panels[2], levels = panels), at = -log10(FDR_CUT))
+scatter <- ggplot(both_scales, aes(x, y, color = agreement)) +
   geom_abline(slope = 1, intercept = 0, linetype = 2, color = "grey50") +
-  geom_hline(yintercept = -log10(FDR_CUT), linetype = 3, color = "grey60") +
-  geom_vline(xintercept = -log10(FDR_CUT), linetype = 3, color = "grey60") +
+  geom_hline(aes(yintercept = at), cut_line, linetype = 3, color = "grey40") +
+  geom_vline(aes(xintercept = at), cut_line, linetype = 3, color = "grey40") +
   geom_point(alpha = 0.6, size = 1.3) +
+  facet_wrap(~panel, scales = "free") +
   scale_color_manual(values = agree_cols, name = NULL) +
   labs(title = "OHG vs GSEA on GO:BP",
-    subtitle = sprintf("Spearman rho = %.2f over %d co-tested terms (dotted = FDR %.2f)",
-      rho, nrow(co), FDR_CUT),
-    x = "-log10(FDR)  GSEA (fgsea)", y = "-log10(FDR)  OHG") +
-  theme_minimal(base_size = 12)
-ggsave(file.path(arg$out, "ohg_vs_gsea_scatter.png"), scatter, width = 7, height = 6, dpi = 150)
+    subtitle = sprintf("%d co-tested terms; Spearman rho of the adjusted values = %.2f; dotted: FDR %.2f",
+      nrow(co), rho, FDR_CUT),
+    caption = paste0("The rows of points on the right come from the BH adjustment, which gives neighboring ranks the same value.\n",
+      "Their p-values, on the left, differ."),
+    x = "-log10, GSEA (fgsea)", y = "-log10, OHG") +
+  theme_minimal(base_size = 12) +
+  theme(strip.text = element_text(face = "bold"), legend.position = "bottom")
+ggsave(file.path(arg$out, "ohg_vs_gsea_scatter.png"), scatter, width = 10, height = 6, dpi = 150)
 
 overlap_df <- tibble::tibble(
   category = factor(c("OHG only", "Both", "GSEA only"), levels = c("OHG only", "Both", "GSEA only")),
@@ -197,30 +224,37 @@ clean_go <- function(x) {
 }
 top10 <- bind_rows(
   merged |> filter(!is.na(padj_ohg)) |>
-    transmute(tool = "OHG", pathway, direction = str_to_title(direction_ohg), fdr = padj_ohg),
+    transmute(tool = "OHG", pathway, direction = str_to_title(direction_ohg), p = p_ohg, fdr = padj_ohg),
   merged |> filter(!is.na(padj_gsea)) |>
-    transmute(tool = "GSEA", pathway, direction = str_to_title(direction_gsea), fdr = padj_gsea)
+    transmute(tool = "GSEA", pathway, direction = str_to_title(direction_gsea), p = p_gsea, fdr = padj_gsea)
 ) |>
   mutate(score = log_fdr(fdr)) |>
-  slice_min(fdr, n = 10, by = c(tool, direction), with_ties = FALSE) |>
+  # many terms share an adjusted value: the p-value and then the name order them
+  arrange(fdr, p, pathway) |>
+  slice_head(n = 10, by = c(tool, direction)) |>
   mutate(term = clean_go(pathway),
     facet = factor(paste(tool, direction), levels = c("OHG Up", "GSEA Up", "OHG Down", "GSEA Down"))) |>
-  arrange(facet, score) |>
+  arrange(facet, desc(fdr), desc(p), desc(pathway)) |> # the axis runs from the bottom up
   mutate(ykey = factor(paste0(as.integer(facet), "||", term),
     levels = paste0(as.integer(facet), "||", term)))
 top10_plot <- ggplot(top10, aes(score, ykey, fill = direction)) +
   geom_col(width = 0.7) +
   geom_vline(xintercept = -log10(FDR_CUT), linetype = 2, color = "grey40") +
-  facet_wrap(~facet, scales = "free", ncol = 2) +
+  facet_wrap(~facet, scales = "free_y", ncol = 2) +
   scale_y_discrete(labels = function(x) sub("^[0-9]+\\|\\|", "", x)) +
   scale_fill_manual(values = c(Up = "#b2182b", Down = "#2166ac"), guide = "none") +
   labs(title = "Top 10 GO:BP per direction: OHG vs GSEA",
-    subtitle = sprintf("ranked by FDR within each panel; dashed line = FDR %.2f", FDR_CUT),
+    subtitle = sprintf("ranked by FDR, then p-value; dashed line = FDR %.2f", FDR_CUT),
     x = "-log10(FDR)", y = NULL) +
   theme_minimal(base_size = 11) +
   theme(strip.text = element_text(face = "bold"))
 ggsave(file.path(arg$out, "ohg_vs_gsea_top10.png"), top10_plot, width = 11, height = 8, dpi = 150)
 
+check("the top-10 panels follow the p-value", all(vapply(
+  split(top10$p, top10$facet, drop = TRUE), function(p) !is.unsorted(rev(p)), logical(1)
+)))
+le_file <- file.path(arg$out, "ohg_leading_edge_top.png")
+unlink(le_file) # a run without calls must not leave the figure of an earlier one
 if (nrow(sig)) {
   top <- sig[1, ]
   le_plot <- plot_ohg_leading_edge(ranked$gene, sets[[top$pathway]], rank_stat = ranked$rank_stat,
@@ -234,7 +268,7 @@ if (nrow(sig)) {
     subtitle = sprintf("%s end, FDR = %.2g: %d of %d genes within the top %d", top$direction,
       top$p_adjust, top$overlap, top$set_size, top$cutoff_rank)
   )
-  ggsave(file.path(arg$out, "ohg_leading_edge_top.png"), le_plot, width = 8, height = 5, dpi = 150)
+  ggsave(le_file, le_plot, width = 8, height = 5, dpi = 150)
 }
 cat(readLines(file.path(arg$out, "case_study_summary.txt")), sep = "\n")
 finish()

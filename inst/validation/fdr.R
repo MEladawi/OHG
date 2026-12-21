@@ -14,9 +14,12 @@
 # expression data, where co-regulated genes break exchangeability (see
 # correlation_stress.R).
 #
+# A planted set called at the wrong end is a true pathway with a false direction. It is
+# counted apart, and "directional" is the rate when such a call counts as false.
+#
 # Acceptance rule: FDR <= alpha + 3 SE in every cell, and no errors.
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(reps = 2000L, workers = 6L, out = "fdr.rds", cells = "all", lib = "",
   inject_error = 0L))
 library(parallel)
@@ -87,10 +90,11 @@ for (nm in names(cells)) {
   check_errors(df$status, seq_len(nrow(df)), df$msg, nm)
   df <- df[df$status != "error", ]
   fdp <- df$V / pmax(df$R, 1L)
+  directional <- mean((df$V + df$wrong_dir) / pmax(df$R, 1L))
   se <- stats::sd(fdp) / sqrt(length(fdp))
   check(sprintf(
-    "%s: FDR %.4f (SE %.4f); power %.2f; wrong-end calls %d; %.0f s",
-    nm, mean(fdp), se, mean(df$power), sum(df$wrong_dir),
+    "%s: FDR %.4f (SE %.4f), directional %.4f; power %.2f; wrong-end calls %d; %.0f s",
+    nm, mean(fdp), se, directional, mean(df$power), sum(df$wrong_dir),
     proc.time()[[3]] - t0
   ), mean(fdp) <= ALPHA + 3 * se)
 }

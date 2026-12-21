@@ -6,18 +6,31 @@
 
 MIN_SIZE <- 15L
 MAX_SIZE <- 500L
-MAX_CUTOFF_FRAC <- 0.25
 FDR_CUT <- 0.05
+
+# The arguments of the OHG run besides the data. The run and the record of its settings
+# both come from this list; everything not named here is a package default.
+CASE_ARGS <- list(
+  direction = "both", collapse_both = TRUE, max_cutoff_frac = 0.25, min_hits = 1L,
+  min_set_size = MIN_SIZE, p_adjust_method = "BH", n_perm = 2000L, seed = 1L
+)
+
+# The seeds of repeated runs. The first one is the reported run.
+SEEDS <- 1L + 1000000L * 0:4
 
 case_inputs <- function(de_csv) {
   de <- utils::read.csv(de_csv)
+  # A sentinel such as -1 would become an extreme score, and a value above 1 a reversed one.
+  p <- de$P.Value
+  if (!is.numeric(p) || anyNA(p) || any(p < 0 | p > 1)) {
+    stop("P.Value must be a number between 0 and 1 in every row; drop or repair the others first.")
+  }
   ranked <- de |>
-    dplyr::filter(!is.na(gene), gene != "", !is.na(logFC), !is.na(P.Value)) |>
+    dplyr::filter(!is.na(gene), gene != "", is.finite(logFC)) |>
     dplyr::mutate(
       P.Value = pmax(P.Value, .Machine$double.xmin),
-      clean_lfc = as.numeric(OHG::ohg_winsorize(logFC)),
-      rank_stat = sign(clean_lfc) * -log10(P.Value), # signed significance
-      weight = abs(clean_lfc) # magnitude, feeds NLES only
+      rank_stat = sign(logFC) * -log10(P.Value), # signed significance
+      weight = abs(as.numeric(OHG::ohg_winsorize(logFC))) # magnitude, feeds NLES only
     ) |>
     dplyr::slice_max(abs(rank_stat), n = 1L, by = gene, with_ties = FALSE) |>
     dplyr::arrange(dplyr::desc(rank_stat))
@@ -41,11 +54,10 @@ case_inputs <- function(de_csv) {
   )
 }
 
-# The case-study call. Extra arguments override the defaults it leaves alone.
-case_run <- function(inp, seed, n_cores, ...) {
-  OHG::ohg_enrichment(inp$ranked$gene, inp$sets,
-    rank_stat = inp$ranked$rank_stat, weight = inp$ranked$weight,
-    direction = "both", min_set_size = MIN_SIZE, max_cutoff_frac = MAX_CUTOFF_FRAC,
-    n_perm = 2000L, seed = seed, n_cores = n_cores, ...
-  )
+# The case-study call with the arguments `args`.
+case_run <- function(inp, n_cores, args = CASE_ARGS) {
+  do.call(OHG::ohg_enrichment, c(
+    list(inp$ranked$gene, inp$sets, rank_stat = inp$ranked$rank_stat, weight = inp$ranked$weight),
+    args, list(n_cores = n_cores)
+  ))
 }

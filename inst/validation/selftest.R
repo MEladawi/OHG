@@ -3,18 +3,22 @@
 #
 # Runs short versions of level_package.R and fdr.R with and without a deliberate error
 # in one replicate and checks the exit status. Then checks that the
-# report of case_study.R works for a run without any discovery (this one needs dplyr,
+# report of case_study.R works for a run without any discovery, also in the directory of
+# an earlier run that had some (this one needs dplyr,
 # ggplot2 and stringr and is left out without them).
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(lib = ""))
+run_script <- function(script, out, ..., output = FALSE) {
+  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c(
+    shQuote(file.path(script_dir, script)), paste0("--out=", shQuote(out)),
+    if (nzchar(arg$lib)) paste0("--lib=", shQuote(arg$lib)), ...
+  ), stdout = output, stderr = output))
+}
 status <- function(script, ...) {
   out <- tempfile()
   on.exit(unlink(out))
-  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c(
-    shQuote(file.path(script_dir, script)), "--workers=2", paste0("--out=", shQuote(out)),
-    if (nzchar(arg$lib)) paste0("--lib=", shQuote(arg$lib)), ...
-  ), stdout = FALSE, stderr = FALSE))
+  run_script(script, out, "--workers=2", ...)
 }
 check("level_package.R passes on a sound build", status("level_package.R", "--reps=300") == 0L)
 check("level_package.R fails on an injected error",
@@ -34,29 +38,34 @@ if (all(vapply(c("dplyr", "ggplot2", "stringr"), requireNamespace, logical(1), q
       direction = "both", collapse_both = TRUE, n_perm = 200L,
       min_perm_nles = 100L, seed = 1L))
   }
+  out <- tempfile()
+  dir.create(out)
+  figure <- file.path(out, "ohg_leading_edge_top.png")
   report <- function(ohg) {
-    out <- tempfile()
-    dir.create(out)
-    on.exit(unlink(out, recursive = TRUE))
+    set.seed(2)
+    p <- stats::runif(30)
     saveRDS(list(
-      ohg = ohg, gsea = tibble::tibble(pathway = names(sets), padj = 1, NES = rep_len(c(-1, 1), 30)),
+      ohg = ohg, gsea = tibble::tibble(pathway = names(sets), pval = p, padj = 1, NES = rep_len(c(-1, 1), 30)),
       inputs = list(ranked = ranked, sets = sets, msigdb = "none", md5_de = "", md5_ranked = "",
         md5_sets = "", n_rows = 200L, n_sets_all = 30L),
-      seed = 1L, workers = 1L, time = c(ohg = 0, gsea = 0), warnings = character(0),
-      settings = list(min_size = 15L, max_size = 500L, fdr = 0.05, max_cutoff_frac = 0.25, min_hits = 1L),
+      gsea_calls = list(character(0)), gsea_seeds = 1L, calls_by_limit = list("0.25" = character(0)),
+      workers = 1L, time = c(ohg = 0, gsea = 0), warnings = character(0),
+      settings = list(min_size = 15L, max_size = 500L, fdr = 0.05, max_cutoff_frac = 0.25, min_hits = 1L, seed = 1L),
       commit = "", session = utils::sessionInfo(), versions = c(OHG = "0")
     ), file.path(out, "case_study.rds"))
-    log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c(
-      shQuote(file.path(script_dir, "case_study.R")), paste0("--out=", shQuote(out)),
-      if (nzchar(arg$lib)) paste0("--lib=", shQuote(arg$lib))
-    ), stdout = TRUE, stderr = TRUE))
+    log <- run_script("case_study.R", out, output = TRUE)
     if (!is.null(attr(log, "status"))) cat(utils::tail(log, 5), sep = "\n")
     is.null(attr(log, "status")) && file.exists(file.path(out, "ohg_vs_gsea_top10.png"))
   }
-  none <- run(sets)
+  some <- run(sets)
+  some$p_adjust[1] <- 0.01
+  check("case_study.R reports a run with a discovery", report(some) && file.exists(figure))
+  none <- some
   none$p_adjust <- pmax(none$p_adjust, 0.5)
-  check("case_study.R reports a run with zero discoveries", report(none))
+  check("case_study.R reports a run with zero discoveries, without the earlier figure",
+    report(none) && !file.exists(figure))
   check("case_study.R reports a run with an empty result", report(none[0, ]))
+  unlink(out, recursive = TRUE)
 } else {
   cat("SKIP case_study.R with zero discoveries: dplyr, ggplot2 or stringr is missing\n")
 }

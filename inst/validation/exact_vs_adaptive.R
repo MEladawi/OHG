@@ -1,7 +1,6 @@
 # Why the p-values are exact: the exact calculation against the engine it replaced.
 # Usage: Rscript exact_vs_adaptive.R --case=case_study.rds --adaptive_lib=path
-#          [--lib=path] [--workers=8] [--seeds=1,1000001,2000001,3000001,4000001]
-#          [--draws=16000] [--out=exact_vs_adaptive]
+#          [--lib=path] [--workers=8] [--draws=16000] [--out=exact_vs_adaptive]
 #
 # The previous engine estimated each p-value by adaptive permutation (Besag and Clifford
 # 1991). Its code is kept under the git tag adaptive-engine; install it into a library of
@@ -11,28 +10,29 @@
 # On the ranking and gene sets of the case study this runs
 #   1. the exact engine, with and without a weight, on 1 and on --workers processes;
 #   2. the adaptive engine at its defaults, once per seed (one child process each, because
-#      both builds are called OHG); a finished run is kept in <out>/ and used again;
+#      both builds are called OHG); a finished run is kept in <out>/ and used again if the
+#      ranking, the gene sets, the arguments, the build and the number of workers are the same;
 #   3. direct sampling: --draws random placements per set size from a generator of its own
 #      (Mersenne-Twister, --stream sets the seeds), compared with the exact p-value of every
 #      tail. Tails of one set size share their draws and move together, up to 300 of them,
 #      so the share beyond 1.96 over all tails varies a lot between streams. One tail
 #      per set size gives independent values; that is what is tested.
-# The seeds are far apart because streams of neighboring seeds are related.
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+# The null draws of NLES come from other streams than in the adaptive build, so NLES agrees
+# up to sampling error. (In the last build before that change it was byte-identical.)
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(case = "", adaptive_lib = "", lib = "", workers = 8L,
-  seeds = "1,1000001,2000001,3000001,4000001", draws = 16000L, stream = 7919L, out = "exact_vs_adaptive",
-  child_seed = 0L))
+  draws = 16000L, stream = 7919L, out = "exact_vs_adaptive", child_seed = 0L, key = ""))
 source(file.path(script_dir, "case_inputs.R"))
 inp <- readRDS(arg$case)$inputs
-seeds <- as.integer(strsplit(arg$seeds, ",")[[1]])
+seeds <- SEEDS
 run_file <- function(seed) file.path(arg$out, sprintf("adaptive_seed%d.rds", seed))
 if (arg$child_seed > 0L) { # one adaptive run, with the adaptive build first in the library
   t <- system.time(r <- suppressWarnings(
-    case_run(inp, arg$child_seed, arg$workers, collapse_both = TRUE)
+    case_run(inp, arg$workers, utils::modifyList(CASE_ARGS, list(seed = arg$child_seed)))
   ))[["elapsed"]]
   stopifnot("p_ci_low" %in% names(r))
-  saveRDS(list(res = r, time = t), run_file(arg$child_seed))
+  saveRDS(list(res = r, time = t, key = arg$key), run_file(arg$child_seed))
   quit(status = 0L)
 }
 dir.create(arg$out, showWarnings = FALSE, recursive = TRUE)
@@ -41,7 +41,7 @@ dir.create(arg$out, showWarnings = FALSE, recursive = TRUE)
 timed <- function(workers, weight = TRUE) {
   x <- inp
   if (!weight) x$ranked$weight <- NULL
-  t <- system.time(r <- case_run(x, 1L, workers, collapse_both = TRUE))[["elapsed"]]
+  t <- system.time(r <- case_run(x, workers))[["elapsed"]]
   list(res = r, time = t)
 }
 exact <- timed(arg$workers)
@@ -58,17 +58,22 @@ cat(sprintf("exact: %d significant, smallest p_value %.3g, smallest p_adjust %.3
   length(called), min(ex$p_value), min(ex$p_adjust)))
 
 # --- 2. adaptive, per seed ---
+build <- file.path(arg$adaptive_lib, "OHG", "R", "OHG.rdb")
+key <- md5_of(list(inp$ranked, inp$sets, CASE_ARGS, arg$workers, tools::md5sum(build)[[1]]))
+old_libs <- Sys.getenv("R_LIBS")
+Sys.setenv(R_LIBS = arg$adaptive_lib) # for the workers of the child (system2(env = ) fails on Windows)
 runs <- lapply(seeds, function(sd) {
-  if (!file.exists(run_file(sd))) {
+  if (!file.exists(run_file(sd)) || !identical(readRDS(run_file(sd))$key, key)) {
     status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(c(
       file.path(script_dir, "exact_vs_adaptive.R"), paste0("--case=", arg$case),
       paste0("--lib=", arg$adaptive_lib), paste0("--out=", arg$out),
-      paste0("--workers=", arg$workers), paste0("--child_seed=", sd)
-    )), env = paste0("R_LIBS=", shQuote(arg$adaptive_lib)))
+      paste0("--workers=", arg$workers), paste0("--child_seed=", sd), paste0("--key=", key)
+    )))
     if (status != 0L) stop("adaptive run failed, seed ", sd)
   }
   readRDS(run_file(sd))
 })
+Sys.setenv(R_LIBS = old_libs)
 calls <- lapply(runs, function(r) r$res$pathway[r$res$p_adjust <= FDR_CUT])
 for (i in seq_along(runs)) {
   r <- runs[[i]]$res
@@ -87,11 +92,13 @@ for (i in seq_along(runs)) {
   ))
   check(sprintf("seed %d: the exact p-value is inside the 95%% interval in %.1f%% of rows (SE %.1f)",
     seeds[i], 100 * mean(inside), 100 * se), abs(mean(inside) - 0.95) <= 4 * se)
-  nles <- c("E_obs", "E_null", "NLES", "NLES_status")
-  if (seeds[i] == 1L) {
+  if (i == 1L) {
     k <- match(r$pathway, ex$pathway)
-    check("seed 1: NLES is byte-identical in both engines",
-      identical(as.data.frame(ex[k, nles]), as.data.frame(r[nles])))
+    ratio <- ex$E_null[k] / r$E_null
+    check(sprintf("seed %d: the same E_obs and NLES_status in both engines, E_null within %.1f%% (median ratio %.4f)",
+      seeds[i], 100 * max(abs(ratio - 1)), stats::median(ratio)),
+    identical(ex$E_obs[k], r$E_obs) && identical(ex$NLES_status[k], r$NLES_status) &&
+      abs(stats::median(ratio) - 1) < 0.01)
   }
 }
 ever <- unique(unlist(calls))
@@ -99,16 +106,18 @@ always <- Reduce(intersect, calls)
 cat(sprintf("adaptive over %d seeds: %d significant in every seed, %d in any, %d calls that flip\n",
   length(seeds), length(always), length(ever), length(ever) - length(always)))
 flip <- union(setdiff(ever, always), setdiff(union(ever, called), intersect(always, called)))
+by_run <- function(f) matrix(vapply(seq_along(runs), f, numeric(length(flip))), nrow = length(flip))
+fdr <- by_run(function(i) runs[[i]]$res$p_adjust[match(flip, runs[[i]]$res$pathway)])
 tab <- data.frame(
-  pathway = flip, seeds_called = rowSums(sapply(calls, function(x) flip %in% x)),
-  adaptive_fdr_min = apply(sapply(runs, function(r) r$res$p_adjust[match(flip, r$res$pathway)]), 1, min),
-  adaptive_fdr_max = apply(sapply(runs, function(r) r$res$p_adjust[match(flip, r$res$pathway)]), 1, max),
+  pathway = flip, seeds_called = rowSums(by_run(function(i) as.numeric(flip %in% calls[[i]]))),
+  adaptive_fdr_min = apply(fdr, 1, min), adaptive_fdr_max = apply(fdr, 1, max),
   exact_fdr = ex$p_adjust[match(flip, ex$pathway)]
 )
 print(tab[order(tab$exact_fdr), ], row.names = FALSE, digits = 3)
 
 # --- 3. direct sampling ---
-both <- case_run(within(inp, ranked$weight <- NULL), 1L, arg$workers)
+both <- case_run(within(inp, ranked$weight <- NULL), arg$workers,
+  utils::modifyList(CASE_ARGS, list(collapse_both = FALSE)))
 N <- nrow(inp$ranked)
 L <- attr(both, "L_used")
 if (anyDuplicated(inp$ranked$rank_stat)) stop("this comparison is written for a ranking without ties")
@@ -121,8 +130,12 @@ z <- parLapplyLB(cl, job[order(-as.integer(names(job)))], function(j, N, L, B, s
   RNGkind("Mersenne-Twister")
   set.seed(stream * j$m)
   hits <- numeric(length(j$s))
-  for (n in rep(B / 8L, 8L)) {
-    x <- OHG:::.mhg_draws(OHG:::.null_hits(N, j$m, n, L), j$m, N, L = L)$log_stat
+  for (b in split(seq_len(B), ceiling(seq_len(B) / 2000))) {
+    placed <- lapply(b, function(i) { # by definition: all m genes, then the cut at L
+      pos <- sample.int(N, j$m)
+      pos[pos <= L]
+    })
+    x <- OHG:::.mhg_draws(placed, j$m, N, L = L)$log_stat
     hits <- hits + vapply(j$s, function(v) sum(OHG:::.log_le(x, v)), numeric(1))
   }
   ok <- B * j$p > 5 & B * (1 - j$p) > 5 # normal approximation

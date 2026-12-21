@@ -54,11 +54,11 @@ list: \code{L = ceil(max_cutoff_frac * N)}. Keeps the optimal cutoff (and the
 leading edge) near the top instead of placing it deep in the list on a
 diffuse whole-list shift. Default \code{0.25} (top quarter); lower it (e.g. \code{0.10})
 to demand sharper signals, set \code{1} for the unrestricted scan. The p-value accounts
-for it. The resolved \code{L} is attached to the result as \code{attr(x, "L_used")}.}
+for one value, not for a choice among several: fix it before looking at results. The resolved \code{L} is attached to the result as \code{attr(x, "L_used")}.}
 
 \item{min_hits}{Minimum leading-edge genes before a cutoff is eligible (XL-mHG
 \code{X}). Default \code{1} (off). \code{4} or \code{5} leaves out calls that rest on three or fewer top
-genes; choose it before the run. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hits}
+genes; it too is to be fixed before looking at results. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hits}
 genes in the list can never reach an eligible cutoff, so it is not tested and
 is left out of the multiple-testing family, like a set below \code{min_set_size}.}
 

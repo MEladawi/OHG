@@ -13,7 +13,7 @@ leading edges can differ from 1.0.0 for some pathways.
   with tied genes as blocks, `max_cutoff_frac` and `min_hits`. The result does not depend
   on `seed` or `n_perm`, and nothing limits its resolution short of the smallest
   normal double (about 2.2e-308), which is the lowest value reported. On a contrast with
-  3,428 GO:BP sets the run took 19 seconds instead of 115 on 8 cores. The README has a
+  3,428 GO:BP sets the run takes 8 seconds instead of 110 on 8 cores. The README has a
   study of the two calculations; the previous engine is kept under the git tag
   `adaptive-engine`.
 * Removed with the shuffling engine: the arguments `method`, `target_hits`, `n_perm_max`
@@ -36,12 +36,15 @@ leading edges can differ from 1.0.0 for some pathways.
   `compute_effect()`, `infer_direction()`, `tie_boundaries()`, `validate_inputs()` and
   `coerce_gene_sets()` are internal now; `build_nulls()` and `prune_gene_sets()` are
   gone.
+* `ohg_shrink_lfc()` loses its `method` argument, which had one possible value.
 * New columns: `E_null` (median of the null leading-edge magnitudes) and `NLES_status`
-  (`"ok"`, `"no_weight"`, `"insufficient_perm"`, `"zero_null_median"`,
-  `"nonfinite"`).
+  (`"ok"`, `"no_weight"`, `"insufficient_perm"`, `"zero_null"`, `"nonfinite"`).
 * The `direction` column is now always present, also for single-direction runs.
 * The null behind `E_null` and `NLES` is exactly `n_perm` draws per set size, so it does not
-  depend on how many other pathways share the set size.
+  depend on how many other pathways share the set size. Each set size reads an independent
+  random stream (`parallel::nextRNGStream()`), and only the genes of a random set that fall
+  within the cutoff limit are drawn, which gives the same distribution. For a given `seed`
+  the values of `E_null` and `NLES` differ from every earlier version.
 * `hits` is a list column (one character vector of leading-edge ids per row, in
   rank order from the tested end), so ids containing spaces survive. For a flat
   file, join it first: `res$hits <- vapply(res$hits, paste, "", collapse = ";")`.
@@ -49,7 +52,8 @@ leading edges can differ from 1.0.0 for some pathways.
   `ohg_enrichment()`; it used to scan the whole list. The arguments of 1.0.0
   that remain keep their order in every function; new ones come last.
 * Inputs that used to be accepted silently are now errors: logical values for numeric
-  arguments (`max_cutoff_frac = TRUE`), a matrix with more than one column where a vector
+  arguments (`max_cutoff_frac = TRUE`) or as gene ids, a blank name of a gene set in any
+  kind of collection, a matrix with more than one column where a vector
   is expected, `rank_stat` or `weight` whose names do not match `ranked_genes`, and a
   `.gmt` file that is not UTF-8.
 * New columns `tied_tails` (after `direction`) and `hits_pos`, `hits_neg`,
@@ -78,6 +82,8 @@ leading edges can differ from 1.0.0 for some pathways.
 * `tied_tails`: with `collapse_both`, `TRUE` when the two ends were equally enriched
   (equal p-value and an equal statistic up to rounding), so the kept direction
   (`"up"`) is arbitrary.
+* Gene ids can be whole numbers, such as Entrez ids, in the ranked list and in the gene
+  sets. They are written out in full: `100000` is `"100000"`, not `"1e+05"`.
 * `min_hits` larger than the deepest allowed cutoff gives an explicit warning: no
   pathway can have a leading edge.
 * The NLES warnings come once per run, naming how many pathways each gate affected,
@@ -92,7 +98,7 @@ leading edges can differ from 1.0.0 for some pathways.
   0. The z-score is not available any more; drop `min_nles_support` from calls.
 * Code that used `mHG_stat`: use `10^-neg_log10_mHG`.
 * Code that called one of the functions that are no longer exported: `ohg_enrichment()`
-  does the same work. `OHG:::` still reaches them, without any promise to keep them.
+  does the same work.
 * Code that read the direction from the sign of `NLES_signed`: it now works as
   intended, but prefer the `direction` column, which is present even when `NLES`
   is `NA` or `0`.
@@ -120,7 +126,8 @@ leading edges can differ from 1.0.0 for some pathways.
   on them decided which cutoff won and whether a permutation counted as an
   exceedance, which could change a p-value across the 0.05 line (0.044 against an
   exact 0.050 in a 48-gene example). Log-probability comparisons now use a small
-  relative tolerance (1e-12); ties go to the deepest tied cutoff and count as exceedances.
+  relative tolerance (1e-12); ties go to the deepest tied cutoff and count as equally
+  extreme.
 * Missing, empty and whitespace-only gene ids in `ranked_genes` are now an error.
   They used to match the same values in a gene set, so a set of blank ids could be
   called significant. A gene-set list with a missing name is rejected too.
@@ -147,9 +154,9 @@ leading edges can differ from 1.0.0 for some pathways.
 * A tie in `|rank_stat|` between two copies of a duplicated gene (for example -5
   and +5) keeps the copy given first; it used to prefer the positive one. The
   duplicate warning says "the first copy" when `rank_stat` is `NULL`.
-* `collapse_both` compares the two tails with the package's rounding tolerance, so
-  mathematically equal tails are a tie (kept as `"up"`, flagged by `tied_tails`)
-  instead of being decided by floating-point noise.
+* `collapse_both` compares the p-values and the statistics of the two tails with the
+  package's rounding tolerance, so mathematically equal tails are a tie (kept as `"up"`,
+  flagged by `tied_tails`) instead of being decided by floating-point noise.
 * Ids made only of Unicode white space (no-break, figure or thin space) are blank:
   an error in `ranked_genes`, dropped from gene sets, rejected as set names.
 * `p_adjust_method` must be a single method name; `min_hits` is bounded by the
@@ -163,25 +170,27 @@ leading edges can differ from 1.0.0 for some pathways.
   `NA`.
 * `ohg_winsorize()` warns when `x` has no finite value or when the cap erases every
   nonzero value; `ohg_shrink_lfc()` rejects `se <= 0`.
-* Parallel runs no longer warn on every call: the fork check uses
-  `parallelly::supportsMulticore()` (future 1.83.0 deprecated its own).
+* Parallel runs no longer warn on every call, and they leave the `future` plan of the
+  session alone.
 
 ## Performance
 
 * Rankings with ties are scored in time proportional to the set size, not the list
   length. A 20,000-gene run with ties is about 7 times faster, close to an untied one.
-* The up and down ends of one set size draw the same permutations whenever their tie
-  blocks match (always on a continuous ranking), so each block is drawn once and scored
-  for both.
+* The up and down ends of one set size share one exact pass and the same draws whenever
+  their tie blocks match (always on a continuous ranking).
 * Parallel runs send workers only what they need and spread the work evenly; large and
   small set sizes used to go to different workers.
-* Null draws are scored in bulk. All gene sets are matched to the ranking in one call.
+* Null draws are scored in bulk, and a tail probability that several of them need is
+  computed once. All gene sets are matched to the ranking in one call, and `read_gmt()`
+  cleans each distinct gene id once (about ten times faster).
 * All of these leave the results identical.
 
 ## Dependencies
 
 * `dplyr` and `purrr` are no longer imported; the package imports only `methods`,
-  `stats` and `tibble`. `parallelly` is suggested.
+  `parallel`, `stats` and `tibble`. Parallel runs use `parallel`, which comes with R;
+  `future` and `furrr` are no longer needed.
 
 ## Documentation
 
@@ -196,10 +205,12 @@ leading edges can differ from 1.0.0 for some pathways.
 * The comparison with GOrilla, `xlmhg` and ActivePathways in the README is corrected.
 * The README comparison with GSEA was rerun with this version and rewritten. The earlier
   text said that OHG calls have more compact leading edges and that OHG reports a broad
-  program with fewer redundant terms; the rerun does not support either statement.
+  program with fewer redundant terms; the rerun does not support either statement. It now
+  shows raw p-values next to the adjusted ones, the range of GSEA calls over five seeds
+  and the number of OHG calls at three cutoff limits.
 * `inst/validation/` in the repository holds the scripts and results behind the
   statistical claims: the exact p-value against an independent calculation, its level at
-  every attainable threshold, the comparison with the shuffling engine, and
+  every threshold, the comparison with the shuffling engine, and
   false-discovery rates for both tails, tied and overlapping sets. It is not part
   of the package build.
 * The repository runs `R CMD check` on Linux, macOS and Windows through GitHub

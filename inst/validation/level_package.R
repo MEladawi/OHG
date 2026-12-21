@@ -11,8 +11,8 @@
 # p-values are expected, is at most 4.
 # --inject_error=k makes replicate k fail on purpose; the script must then exit with
 # status 1 (see selftest.R).
-a <- commandArgs(FALSE)
-source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(reps = 60000L, workers = 6L, out = "level_package.rds", lib = "",
   inject_error = 0L))
 library(parallel)

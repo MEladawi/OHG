@@ -7,23 +7,26 @@ not evidence about real, correlated expression data.
 
 ## Exact p-values and their level (`level_exact.R`)
 
-No simulation. 16 of 16 checks pass.
+No simulation. 20 of 20 checks pass.
 
 - The independent calculation used as the reference equals the enumeration of all 1,001 or
   2,002 placements in four small designs (untied and tied, `min_hits` 1 and 2, `L < N` and
   `L = N`).
-- The package's p-value equals that reference at every attainable score of 500-gene lists; the
-  largest relative difference is 2e-15.
-- P(p <= t) <= t at every attainable p-value, which covers every t.
+- The package's p-value equals that reference at every threshold of 500-gene lists; the largest
+  relative difference is 2e-15. The thresholds are the hypergeometric tails of every hit count at
+  every possible cutoff. Not all of them are the score of some placement: another cutoff may
+  always score better, or the tail belongs to fewer hits than `min_hits`. The attained scores are
+  counted apart, and in the small designs they are exactly those of the enumeration.
+- P(p <= t) <= t at every threshold, which covers every t.
 
-| design (500 genes) | attainable scores | largest attainable p-value up to 0.05 |
-|---|---:|---:|
-| untied, 20-gene set, top 125 | 2,311 | 0.0497 |
-| tied, 20-gene set, top 125 | 298 | 0.0486 |
-| untied, 5-gene set, top 125, `min_hits = 3` | 616 | 0.0497 |
-| tied, 5-gene set, top 125, `min_hits = 3` | 92 | 0.0435 |
-| untied, 20-gene set, whole list | 8,927 | 0.0500 |
-| tied, 400-gene set, top 60 | 233 | 0.0485 |
+| design (500 genes) | thresholds checked | attained by a placement | largest attainable p-value up to 0.05 |
+|---|---:|---:|---:|
+| untied, 20-gene set, top 125 | 2,311 | 2,311 | 0.0497 |
+| tied, 20-gene set, top 125 | 298 | 298 | 0.0486 |
+| untied, 5-gene set, top 125, `min_hits = 3` | 616 | 367 | 0.0497 |
+| tied, 5-gene set, top 125, `min_hits = 3` | 92 | 53 | 0.0435 |
+| untied, 20-gene set, whole list | 8,927 | 8,927 | 0.0500 |
+| tied, 400-gene set, top 60 | 233 | 233 | 0.0485 |
 
 The last column is also the exact probability of a p-value of at most 0.05. It stays a little
 below 0.05 because the statistic is discrete, more so with ties.
@@ -58,7 +61,9 @@ checks pass, no run failed.
 | 1 set in 4 | 20 sets, collapsed | 0.0400 | 0.0018 | 0.96 |
 | 1 set in 4 | 20 sets, tied, collapsed | 0.0351 | 0.0017 | 0.95 |
 
-With one set in four carrying signal, the expected rate is 0.75 x 0.05 = 0.0375.
+With one set in four carrying signal, the expected rate is 0.75 x 0.05 = 0.0375. A planted set
+called at the wrong end is a true pathway with a false direction. That happened 6, 1 and 1 times in
+the three rows, and counting those calls as false gives 0.0405, 0.0401 and 0.0352.
 
 ## Exact against permutation (`exact_vs_adaptive.R`)
 
@@ -66,20 +71,20 @@ The contrast of the README: 19,484 ranked genes without ties, 3,428 GO:BP sets (
 2026.2.Hs), both ends, collapsed, Benjamini-Hochberg at 0.05, 8 workers. The permutation
 engine is the last development build of 2.0.0 that had it (tag `adaptive-engine`), at its
 defaults: `target_hits = 50`, at most 137,120 shuffles per set size and end. Its seed-1 run ran
-alone, the others two at a time, so the time of seed 1 is the one to compare.
+alone, so its time is the one to compare; the others ran two at a time.
 
 | | time (s) | significant | shared with exact | of these capped | open to shuffling error | smallest `p_adjust` | exact p inside the 95% interval |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| exact | 19 | 45 | | none | none | 0.0037 | |
-| permutation, seed 1 | 115 | 47 | 45 | 47 | 15 | 0.0167 | 93.9% (SE 1.8) |
-| seed 1000001 | 168 | 47 | 45 | 47 | 11 | 0.0167 | 96.8% (SE 0.7) |
-| seed 2000001 | 168 | 45 | 44 | 45 | 14 | 0.0125 | 96.5% (SE 0.5) |
-| seed 3000001 | 174 | 44 | 44 | 44 | 14 | 0.0125 | 96.8% (SE 0.6) |
-| seed 4000001 | 171 | 45 | 45 | 45 | 11 | 0.0125 | 96.8% (SE 0.6) |
+| exact | 8 | 45 | | none | none | 0.0037 | |
+| permutation, seed 1 | 110 | 47 | 45 | 47 | 15 | 0.0167 | 93.9% (SE 1.8) |
+| seed 1000001 | | 47 | 45 | 47 | 11 | 0.0167 | 96.8% (SE 0.7) |
+| seed 2000001 | | 45 | 44 | 45 | 14 | 0.0125 | 96.5% (SE 0.5) |
+| seed 3000001 | | 44 | 44 | 44 | 14 | 0.0125 | 96.8% (SE 0.6) |
+| seed 4000001 | | 45 | 45 | 45 | 11 | 0.0125 | 96.8% (SE 0.6) |
 
 "Capped" and "open to shuffling error" count significant pathways. Standard errors are taken
-over set sizes, because pathways of one size share their shuffles. The exact run takes 6 s
-without a weight; on one worker it takes 66 s, and 16 s without a weight.
+over set sizes, because pathways of one size share their shuffles. The exact run takes 3 s
+without a weight; on one worker it takes 35 s, and 9 s without a weight.
 
 Over the five seeds 43 pathways are significant every time and 48 at least once:
 
@@ -91,7 +96,9 @@ Over the five seeds 43 pathways are significant every time and 48 at least once:
 | DNA recombination | 1 | 0.0488-0.0631 | 0.0546 |
 | lymphocyte migration | 1 | 0.0489-0.0609 | 0.0546 |
 
-`NLES` is byte-identical in both engines (seed 1).
+`E_obs` and `NLES_status` are the same in both engines. They draw the random sets of `NLES` from
+different streams, so `E_null` agrees up to sampling error: within 6.2% for every pathway, with a
+median ratio of 1.001 (seed 1).
 
 **Direct sampling.** 16,000 random placements per set size from another random generator,
 compared with the exact p-value of 6,793 tails; z is the difference in binomial standard
@@ -125,6 +132,6 @@ correlation only within the pathway, no shift in means, exact rejection region a
 
 ## Injected errors (`selftest.R`)
 
-6 of 6 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
-status 1 when one replicate is made to fail; `case_study.R` reports a run without discoveries
-and an empty one.
+7 of 7 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
+status 1 when one replicate is made to fail; `case_study.R` reports a run with a discovery, one
+without any and an empty one, and does not leave the figure of an earlier run behind.
