@@ -74,6 +74,14 @@
 #' models the correlation, such as CAMERA (Wu and Smyth 2012,
 #' <https://doi.org/10.1093/nar/gks461>), or with sample permutation.
 #'
+#' Genes measured by several features break the same assumption when each keeps its
+#' strongest feature: such a gene gets more chances at an extreme rank. With no signal,
+#' and 1, 2 or 3 features per pathway gene, 5.0%, 42.5% and 80.8% of the p-values fell at
+#' or below 0.05. Keeping the first row of a table sorted by p-value is the same rule, so
+#' a duplicated id is an error. Collapse to one prespecified result per gene before
+#' ranking: a gene-level test, or a rule that does not look at the statistic, such as the
+#' feature with the highest average expression.
+#'
 #' @param ranked_genes Character vector of unique gene ids (whole-number ids become
 #'   text); the universe is this list (no separate universe-size argument). When `rank_stat` is supplied OHG
 #'   sorts the genes by it, so the order you pass does not matter; with

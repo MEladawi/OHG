@@ -8,6 +8,8 @@ It is built to sit alongside GSEA and over-representation analysis, not to repla
 
 **Read this before you trust a p-value.** OHG is a *competitive* test: it asks whether a pathway's genes sit higher in your ranking than random gene sets of the same size, with genes as the sampling unit, not samples. That treats genes as exchangeable. The p-value is computed exactly under that assumption, but exact arithmetic does not repair the assumption: genes in one pathway are usually co-regulated, and then the p-values are too small. In a simulation with one 20-gene pathway and no true signal, a test at the 5% level rejected 5.1% of the time with uncorrelated genes, 8.2% with a within-pathway correlation of 0.05, and 10.8% with 0.10. This limitation is shared by all methods that treat genes as exchangeable, including preranked GSEA (Wu and Smyth, 2012). Use OHG to order and explore pathways; when you have the sample-level data and need error control under correlation, confirm the key ones with a method that models it, such as CAMERA.
 
+The same assumption breaks when a gene measured by several features (probes, transcripts) keeps its strongest one: it gets more chances at an extreme rank. In a simulation with no true signal, where only the pathway's genes had extra features, the test rejected 5.0% of the time with one feature per gene, 42.5% with two and 80.8% with three. Keeping the first row of a table sorted by p-value is the same rule. OHG therefore refuses duplicated gene IDs: collapse your table to one prespecified result per gene before ranking, with a gene-level test or a rule that does not look at the statistic, such as the feature with the highest average expression.
+
 ---
 
 # Quick start
@@ -32,10 +34,11 @@ library(dplyr)
 # 1. Build the ranking metric: signed significance. OHG sorts by it for you.
 #    Check the p-values first: OHG never sees them, and a placeholder such as -1 or a
 #    percentage would become a wrong rank without an error.
+#    One row per gene: collapse genes with several features before this step (see above).
 #    pmax() keeps p-values that underflowed to 0 finite.
 de <- de |>
   filter(!is.na(log2FC), !is.na(pvalue))
-stopifnot(all(between(de$pvalue, 0, 1)))
+stopifnot(all(between(de$pvalue, 0, 1)), !anyDuplicated(de$gene))
 
 de <- de |>
   mutate(rank_stat = sign(log2FC) * -log10(pmax(pvalue, .Machine$double.xmin)))
@@ -89,6 +92,7 @@ A pathway can be highly significant on a modest effect or modestly significant o
 - **Pathways** can be a named list, a `.gmt` file (MSigDB, Enrichr, g:Profiler), or a `GSEABase::GeneSetCollection`.
 - **No calls on a handful of genes:** set `min_hits` to `4` or `5` before the run if a call resting on 3 genes is of no use to you (default `1`).
 - **Sharper or broader leading edges:** lower or raise `max_cutoff_frac` (default `0.25`). Fix this value and `min_hits` before you look at any result; trying several and keeping the best one is not covered by the p-value.
+- **One row per gene**, chosen without looking at the statistic (see the top of this page); a duplicated ID is an error.
 - **Run in parallel:** just set `n_cores > 1` — OHG starts the processes and stops them itself.
 
 The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and `plot_ohg_leading_edge()`. See the help pages (e.g. `?ohg_enrichment`) for the full reference.
@@ -344,8 +348,8 @@ res <- ohg_enrichment(
 
 | Input | Type | Notes |
 |---|---|---|
-| `ranked_genes` | character vector, or whole numbers | Gene IDs; this list is the background. Numeric IDs such as Entrez become text. Missing, empty or whitespace-only IDs (Unicode spaces included) are an error; a duplicated ID keeps the copy with the largest `\|rank_stat\|`, the first one given on a tie. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
-| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. IDs are text or whole numbers; logical values are an error. Blank members are dropped, a blank set name is an error; a `.gmt` file is read as UTF-8, and a malformed line is reported by line number. A data frame is not accepted: pass `split(df$gene, df$term)`. |
+| `ranked_genes` | character vector, or whole numbers | Gene IDs; this list is the background. Numeric IDs such as Entrez become text; numbers with a class such as `integer64` are an error (pass them as text). Missing, empty or whitespace-only IDs (Unicode spaces included) are an error, and so is a duplicated ID: collapse to one row per gene first. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
+| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. IDs are text or whole numbers; logical values are an error. Blank members are dropped, a blank set name is an error; a `.gmt` file is read as UTF-8, a line without genes is dropped with a warning that gives its number, and a damaged file (an embedded NUL byte) is an error. A data frame is not accepted: pass `split(df$gene, df$term)`. |
 | `rank_stat` | numeric, aligned to `ranked_genes` | Values OHG orders the genes by (sorted descending for you); its sign sets ties and the inferred direction. Optional. |
 | `weight` | numeric, aligned, finite | Per-gene effect magnitude for `NLES`; the absolute value is used. Optional. |
 

@@ -7,6 +7,13 @@ leading edges can differ from 1.0.0 for some pathways.
 
 ## Breaking changes
 
+* A duplicated gene id in `ranked_genes` is an error. 1.0.0 kept the top-most copy with a
+  warning, and development versions kept the copy with the largest `|rank_stat|`. Both
+  choices favour genes measured by several features: with no signal and two or three
+  features per pathway gene, the test rejected 42.5% and 80.8% of the time at the 5% level
+  (`inst/validation/duplicate_stress.R`). Collapse the table to one result per gene before
+  ranking, by a gene-level test or a rule that does not look at the statistic, such as the
+  feature with the highest average expression.
 * `p_value` is the exact p-value of the cutoff search. It was estimated by shuffling, by
   default with an adaptive number of shuffles (Besag and Clifford 1991). The null
   hypothesis is the same: a random gene set of the same size, scanned in the same way,
@@ -117,8 +124,6 @@ leading edges can differ from 1.0.0 for some pathways.
   altered silently.
 * A large, dense gene set (45,000 of 50,000 genes) no longer fails with an integer
   overflow, and its draws are made in small chunks, which bounds the memory.
-* A non-finite `weight` on the weaker copy of a duplicated gene is an error; it was
-  dropped before the check.
 * A tiny positive `max_cutoff_frac` allows at least one rank; it could round to none.
 * `read_gmt()` trims Unicode white space, as `ohg_enrichment()` does.
 * Mathematically equal tail probabilities computed from different cutoffs differ by
@@ -131,8 +136,6 @@ leading edges can differ from 1.0.0 for some pathways.
 * Missing, empty and whitespace-only gene ids in `ranked_genes` are now an error.
   They used to match the same values in a gene set, so a set of blank ids could be
   called significant. A gene-set list with a missing name is rejected too.
-* A duplicated gene now keeps the copy with the largest `|rank_stat|`. It kept the
-  top-most copy, which on a down run was the weakest one.
 * A named `rank_stat` no longer disables the tie-free fast path (about ten times
   slower, same result).
 * `collapse_both = TRUE` now picks the tail with the smaller raw p-value before the
@@ -143,7 +146,7 @@ leading edges can differ from 1.0.0 for some pathways.
   same permutations. The session RNG advances by one draw, and `set.seed()` before
   the call reproduces it.
 * `plot_ohg_leading_edge()` gains a `direction` argument (last position) and prepares
-  the list like `ohg_enrichment()` (de-duplication, id checks), so its marked cutoff
+  the list like `ohg_enrichment()` (sort, id checks), so its marked cutoff
   matches `cutoff_rank`. It used to plot the up end only.
 * `seed`, `robust_nles` and `collapse_both` are validated up front. `seed` must be
   a whole number within the integer range: `1.1` and `1.9` gave the same
@@ -151,9 +154,6 @@ leading edges can differ from 1.0.0 for some pathways.
 * `max_cutoff_frac * N` is snapped to the nearest integer when it is within a few
   units in the last place of one before rounding up: `0.07 * 100` gave `L = 8`
   instead of 7. `plot_ohg_leading_edge()` uses the same rule.
-* A tie in `|rank_stat|` between two copies of a duplicated gene (for example -5
-  and +5) keeps the copy given first; it used to prefer the positive one. The
-  duplicate warning says "the first copy" when `rank_stat` is `NULL`.
 * `collapse_both` compares the p-values and the statistics of the two tails with the
   package's rounding tolerance, so mathematically equal tails are a tie (kept as `"up"`,
   flagged by `tied_tails`) instead of being decided by floating-point noise.
