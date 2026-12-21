@@ -212,26 +212,27 @@ Development versions of OHG 2.0.0, and version 1.0.0, estimated this same probab
 
 | | Shuffling (adaptive) | Exact |
 |---|---:|---:|
-| Time | 110 s | 8 s |
-| Significant pathways (FDR ≤ 0.05) | 44 to 47, depending on the seed | 45 |
-| Called with every seed / with any seed | 43 / 48 | 45 / 45 |
+| Time | 116 to 126 s | 8 s |
+| Significant pathways (FDR ≤ 0.05) | 44 to 48, depending on the seed | 46 |
+| Called with every seed / with any seed | 43 / 49 | 46 / 46 |
 | Smallest `p_adjust` | 0.0125 to 0.017, set by the cap on shuffles | 0.0037 |
 | Significant pathways whose p-value was limited by the cap | all | none |
 | Significant calls flagged as open to shuffling error | 11 to 15 | none |
 
 **Both give the same answer.** The exact p-value lies inside the 95% interval of the shuffling engine for 94% to 97% of the pathways, whichever the seed. The shuffling engine was valid; it was imprecise where it mattered most.
 
-**The calls that changed were all near the line.** Five pathways were called with some seeds and not with others:
+**The calls that changed were all near the line.** Six pathways were called with some seeds and not with others:
 
 | Pathway | Seeds that called it (of 5) | FDR by shuffling | Exact FDR |
 |---|---:|---:|---:|
-| cellular response to oxidative stress | 4 | 0.044 to 0.053 | 0.0447 |
-| negative regulation of cell cycle process | 4 | 0.039 to 0.053 | 0.0447 |
-| DNA-templated DNA replication | 3 | 0.048 to 0.055 | 0.0510 |
-| DNA recombination | 1 | 0.049 to 0.063 | 0.0546 |
-| lymphocyte migration | 1 | 0.049 to 0.061 | 0.0546 |
+| cellular response to oxidative stress | 4 | 0.044 to 0.052 | 0.0439 |
+| negative regulation of cell cycle process | 4 | 0.039 to 0.053 | 0.0439 |
+| DNA-templated DNA replication | 3 | 0.048 to 0.054 | 0.0499 |
+| DNA recombination | 1 | 0.048 to 0.063 | 0.0536 |
+| lymphocyte migration | 1 | 0.049 to 0.058 | 0.0536 |
+| regulation of glial cell proliferation | 1 | 0.050 to 0.059 | 0.0536 |
 
-Against the run with seed 1, the exact calculation drops two of 47 calls (DNA-templated DNA replication and DNA recombination) and adds none.
+Against the run with seed 1, the exact calculation drops one of 47 calls (DNA recombination) and adds none.
 
 **What decided it.** The exact calculation is faster, has no seed, no cap and no precision settings to explain, and agrees with complete enumeration of small lists to about 15 digits. The one argument for shuffling had been tied genes, and the block rule above settles it. What it does not change is the assumption of exchangeable genes: an exact p-value is as optimistic for co-regulated pathways as a shuffled one.
 

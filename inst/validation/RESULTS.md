@@ -68,37 +68,39 @@ the three rows, and counting those calls as false gives 0.0405, 0.0401 and 0.035
 
 ## Exact against permutation (`exact_vs_adaptive.R`)
 
-The contrast of the README: 19,484 ranked genes without ties, 3,428 GO:BP sets (MSigDB
-2026.2.Hs), both ends, collapsed, Benjamini-Hochberg at 0.05, 8 workers. The permutation
+The contrast of the README: 19,484 ranked genes without ties (one feature per gene, the one
+with the highest average expression), 3,428 GO:BP sets (MSigDB 2026.2.Hs), both ends,
+collapsed, Benjamini-Hochberg at 0.05, 8 workers. The permutation
 engine is the last development build of 2.0.0 that had it (tag `adaptive-engine`), at its
-defaults: `target_hits = 50`, at most 137,120 shuffles per set size and end. Its seed-1 run ran
-alone, so its time is the one to compare; the others ran two at a time.
+defaults: `target_hits = 50`, at most 137,120 shuffles per set size and end. The runs ran one
+after another.
 
 | | time (s) | significant | shared with exact | of these capped | open to shuffling error | smallest `p_adjust` | exact p inside the 95% interval |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| exact | 8 | 45 | | none | none | 0.0037 | |
-| permutation, seed 1 | 110 | 47 | 45 | 47 | 15 | 0.0167 | 93.9% (SE 1.8) |
-| seed 1000001 | | 47 | 45 | 47 | 11 | 0.0167 | 96.8% (SE 0.7) |
-| seed 2000001 | | 45 | 44 | 45 | 14 | 0.0125 | 96.5% (SE 0.5) |
-| seed 3000001 | | 44 | 44 | 44 | 14 | 0.0125 | 96.8% (SE 0.6) |
-| seed 4000001 | | 45 | 45 | 45 | 11 | 0.0125 | 96.8% (SE 0.6) |
+| exact | 8 | 46 | | none | none | 0.0037 | |
+| permutation, seed 1 | 116 | 47 | 46 | 47 | 15 | 0.0167 | 93.9% (SE 1.8) |
+| seed 1000001 | 123 | 48 | 46 | 48 | 12 | 0.0167 | 96.8% (SE 0.7) |
+| seed 2000001 | 125 | 45 | 45 | 45 | 14 | 0.0125 | 96.4% (SE 0.5) |
+| seed 3000001 | 124 | 44 | 44 | 44 | 14 | 0.0125 | 96.7% (SE 0.6) |
+| seed 4000001 | 126 | 45 | 45 | 45 | 11 | 0.0125 | 96.8% (SE 0.6) |
 
 "Capped" and "open to shuffling error" count significant pathways. Standard errors are taken
 over set sizes, because pathways of one size share their shuffles. The exact run takes 3 s
-without a weight; on one worker it takes 35 s, and 9 s without a weight.
+without a weight; on one worker it takes 34 s, and 9 s without a weight.
 
-Over the five seeds 43 pathways are significant every time and 48 at least once:
+Over the five seeds 43 pathways are significant every time and 49 at least once:
 
 | pathway | seeds that call it | `p_adjust`, permutation | exact `p_adjust` |
 |---|---:|---:|---:|
-| cellular response to oxidative stress | 4 | 0.0442-0.0533 | 0.0447 |
-| negative regulation of cell cycle process | 4 | 0.0387-0.0532 | 0.0447 |
-| DNA-templated DNA replication | 3 | 0.0478-0.0547 | 0.0510 |
-| DNA recombination | 1 | 0.0488-0.0631 | 0.0546 |
-| lymphocyte migration | 1 | 0.0489-0.0609 | 0.0546 |
+| cellular response to oxidative stress | 4 | 0.0442-0.0522 | 0.0439 |
+| negative regulation of cell cycle process | 4 | 0.0385-0.0532 | 0.0439 |
+| DNA-templated DNA replication | 3 | 0.0478-0.0536 | 0.0499 |
+| DNA recombination | 1 | 0.0476-0.0631 | 0.0536 |
+| lymphocyte migration | 1 | 0.0489-0.0584 | 0.0536 |
+| regulation of glial cell proliferation | 1 | 0.0500-0.0585 | 0.0536 |
 
 `E_obs` and `NLES_status` are the same in both engines. They draw the random sets of `NLES` from
-different streams, so `E_null` agrees up to sampling error: within 6.2% for every pathway, with a
+different streams, so `E_null` agrees up to sampling error: within 5.6% for every pathway, with a
 median ratio of 1.001 (seed 1).
 
 **Direct sampling.** 16,000 random placements per set size from another random generator,
@@ -109,9 +111,9 @@ z should have SD 1 and 5% beyond 1.96.
 
 | stream | all tails: mean z (SE) | beyond 1.96 | one per size: mean z | SD | beyond 1.96 | KS p |
 |---:|---:|---:|---:|---:|---:|---:|
-| 7919 | 0.119 (0.101) | 9.4% | 0.079 | 1.085 | 7.7% | 0.22 |
-| 104729 | 0.035 (0.076) | 4.9% | -0.026 | 1.020 | 5.4% | 0.33 |
-| 15485 | -0.073 (0.083) | 5.3% | -0.030 | 1.032 | 6.2% | 0.43 |
+| 7919 | 0.118 (0.100) | 9.3% | 0.069 | 1.086 | 8.0% | 0.38 |
+| 104729 | 0.037 (0.076) | 4.8% | -0.019 | 1.026 | 6.0% | 0.52 |
+| 15485 | -0.071 (0.083) | 5.3% | -0.021 | 1.034 | 6.8% | 0.95 |
 
 **Extreme and dense cases.** With all m genes at the top of 20,000, p must be 1 / choose(20000, m);
 for m = 115 that is 9.8e-307 and the result agrees to 13 digits. A 30,000-gene set in 60,000
