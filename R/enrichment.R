@@ -196,7 +196,7 @@
 #'       never negative. A very small positive `E_null` can make it very large, so
 #'       read it next to `E_obs` and `E_null`. Reported separately from significance, but
 #'       not independent of localization: it falls with `cutoff_rank` (rank correlation
-#'       -0.61 among the 45 significant pathways of the README example).}
+#'       -0.63 among the 46 significant pathways of the README example).}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES. A value of 0 has no direction.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,

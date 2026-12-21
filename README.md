@@ -92,12 +92,12 @@ A pathway can be highly significant on a modest effect or modestly significant o
 
 ## Sensible defaults
 
+- **One row per gene**, chosen without looking at the statistic (see the top of this page); a duplicated ID is an error.
 - **Rank genes** by `sign(log2FC) × −log10(p)`, or by any signed gene-level statistic you already have (a moderated-*t* or Wald *z* from limma/DESeq2 works directly).
 - **Use the absolute log fold change** as the effect weight, regularized first — `ohg_shrink_lfc(log2FC, se)` when you have a standard error, otherwise `ohg_winsorize(log2FC)` — so noisy low-count genes don't dominate.
 - **Pathways** can be a named list, a `.gmt` file (MSigDB, Enrichr, g:Profiler), or a `GSEABase::GeneSetCollection`.
 - **No calls on a handful of genes:** set `min_hits` to `4` or `5` before the run if a call resting on 3 genes is of no use to you (default `1`).
 - **Sharper or broader leading edges:** lower or raise `max_cutoff_frac` (default `0.25`). Fix this value and `min_hits` before you look at any result; trying several and keeping the best one is not covered by the p-value.
-- **One row per gene**, chosen without looking at the statistic (see the top of this page); a duplicated ID is an error.
 - **Run in parallel:** just set `n_cores > 1` — OHG starts the processes and stops them itself.
 
 The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and `plot_ohg_leading_edge()`. See the help pages (e.g. `?ohg_enrichment`) for the full reference.
@@ -106,45 +106,45 @@ The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and 
 
 # A real comparison: what OHG adds alongside GSEA
 
-This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default settings and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 8 seconds on 8 cores.
+This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default cutoff limits (`max_cutoff_frac = 0.25`, `min_hits = 1`), `min_set_size = 15`, `n_perm = 2000` and `seed = 1`, and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes (18 genes measured by several features kept the one with the highest average expression) and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 8 seconds on 8 cores.
 
 | At FDR ≤ 0.05 | Pathways |
 |---|---:|
-| Significant by OHG | 45 |
-| Significant by GSEA | 47 |
-| Both, always in the same direction | 24 |
-| OHG only | 21 |
-| GSEA only | 23 |
+| Significant by OHG | 46 |
+| Significant by GSEA | 40 |
+| Both, always in the same direction | 22 |
+| OHG only | 24 |
+| GSEA only | 18 |
 
-<p align="center"><img src="man/figures/ohg_vs_gsea_overlap.png" alt="Significant GO:BP terms (FDR of at most 0.05) by method: 21 OHG only, 24 both, 23 GSEA only" width="480"></p>
+<p align="center"><img src="man/figures/ohg_vs_gsea_overlap.png" alt="Significant GO:BP terms (FDR of at most 0.05) by method: 24 OHG only, 22 both, 18 GSEA only" width="480"></p>
 
-The counts are specific to these settings. fgsea estimates its p-values by sampling: with five seeds it called 34 to 49 pathways, 32 of them every time, and shared 22 to 25 with OHG. The table and the figures show the first seed. The OHG calls do not depend on a seed, but they do depend on how deep the cutoff may go (see the last point below).
+The counts are specific to these settings. fgsea estimates its p-values by sampling: with five seeds it called 35 to 50 pathways, 30 of them every time, and shared 22 to 24 with OHG. The table and the figures show the first seed. The OHG calls do not depend on a seed, but they do depend on how deep the cutoff may go (see the last point below).
 
-**What both methods find.** Most of the 24 shared pathways belong to three programs: cell division and genome maintenance, lower in cases (mitotic nuclear division, chromosome segregation, DNA replication, double-strand break repair); immune response, lower in cases (antimicrobial humoral response, lymphocyte and cell chemotaxis); and synaptic function, higher in cases (regulation of membrane potential, regulation of trans-synaptic signaling). Both methods read the same ranking, so this agreement shows that the result does not hinge on one statistic. It is not independent replication. In postmortem cortex such programs can also track cell-type composition, which is worth checking before interpretation.
+**What both methods find.** Most of the 22 shared pathways belong to three programs: cell division and genome maintenance, lower in cases (mitotic nuclear division, chromosome segregation, DNA replication, double-strand break repair); immune response, lower in cases (antimicrobial humoral response, lymphocyte and cell chemotaxis); and synaptic function, higher in cases (regulation of membrane potential, regulation of trans-synaptic signaling). Both methods read the same ranking, so this agreement shows that the result does not hinge on one statistic. It is not independent replication. In postmortem cortex such programs can also track cell-type composition, which is worth checking before interpretation.
 
-**Where they differ, most differences are near the line.** Of the 21 OHG-only pathways, 12 have a GSEA FDR of at most 0.10; of the 23 GSEA-only pathways, 9 have an OHG FDR of at most 0.10, and 19 of at most 0.20. A pathway called by one method is usually a near miss for the other. Some examples:
+**Where they differ, most differences are near the line.** Of the 24 OHG-only pathways, 15 have a GSEA FDR of at most 0.10; of the 18 GSEA-only pathways, 7 have an OHG FDR of at most 0.10, and 15 of at most 0.20. A pathway called by one method is usually a near miss for the other. Some examples:
 
 | Pathway | Direction | OHG `p_adjust` | GSEA `padj` | Called by |
 |---|---|---:|---:|---|
-| response to tumor necrosis factor | down | 0.025 | 0.19 | OHG |
-| GABA transport | up | 0.014 | 0.083 | OHG |
-| regulation of synaptic plasticity | up | 0.025 | 0.12 | OHG |
-| response to chemokine | down | 0.025 | 0.094 | OHG |
-| amine transport | up | 0.076 | 0.012 | GSEA |
-| neurotransmitter transport | up | 0.11 | 0.028 | GSEA |
-| regulation of nuclear division | down | 0.21 | 0.029 | GSEA |
-| cell killing | down | 0.51 | 0.028 | GSEA |
+| response to tumor necrosis factor | down | 0.024 | 0.19 | OHG |
+| GABA transport | up | 0.014 | 0.068 | OHG |
+| regulation of synaptic plasticity | up | 0.024 | 0.14 | OHG |
+| response to chemokine | down | 0.024 | 0.11 | OHG |
+| amine transport | up | 0.076 | 0.0084 | GSEA |
+| neurotransmitter transport | up | 0.11 | 0.031 | GSEA |
+| regulation of nuclear division | down | 0.21 | 0.035 | GSEA |
+| cell killing | down | 0.52 | 0.025 | GSEA |
 
 <p align="center"><img src="man/figures/ohg_vs_gsea_scatter.png" alt="Two panels comparing OHG and GSEA across 3,428 co-tested GO:BP terms, colored by agreement: −log10 of the p-values, and −log10 of the adjusted p-values, Spearman rho 0.75" width="760"></p>
 
-The rows of points in the right panel are not a loss of resolution in either test. The Benjamini-Hochberg correction gives neighboring ranks the same adjusted value wherever the p-values grow more slowly than their ranks: the 45 OHG calls have 45 different p-values and 15 different adjusted ones, the 47 GSEA calls 47 and 25. The left panel shows the p-values themselves. To order pathways with the same `p_adjust`, use `p_value`.
+The rows of points in the right panel are not a loss of resolution in either test. The Benjamini-Hochberg correction gives neighboring ranks the same adjusted value wherever the p-values grow more slowly than their ranks: the 46 OHG calls have 46 different p-values and 18 different adjusted ones, the 40 GSEA calls 40 and 24. The left panel shows the p-values themselves. To order pathways with the same `p_adjust`, use `p_value`.
 
 **What the OHG columns add.**
 
-- *Which genes, and how deep.* Double-strand break repair is called because 66 of its 298 genes lie in the top 2,175. `hits` lists them.
-- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.0037) and `NLES = 3.4`: fewer genes, large changes. The p-value alone does not separate the two. `NLES` is descriptive and goes with depth: 26 of the 45 calls have `NLES < 1`, and its rank correlation with `cutoff_rank` among them is −0.61.
+- *Which genes, and how deep.* Double-strand break repair is called because 66 of its 298 genes lie in the top 2,173. `hits` lists them.
+- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.0037) and `NLES = 3.5`: fewer genes, large changes. The p-value alone does not separate the two. `NLES` is descriptive and goes with depth: 27 of the 46 calls have `NLES < 1`, and its rank correlation with `cutoff_rank` among them is −0.63.
 - *Calls that rest on very few genes.* The two OHG-only pathways that GSEA does not support at all (FDR 0.67 and 0.74: retrograde transport from endosome to Golgi, and cytosolic transport) are called on the same 3 genes within the top 7. `overlap` and `cutoff_rank` show it at once. If you do not want such calls, set `min_hits` before the run: `4` or `5` excludes a 3-gene cutoff, `3` does not. The pathway can still be called on a deeper cutoff.
-- *A limit you have to choose in advance.* The default lets the cutoff go down to the top quarter of the list. With `max_cutoff_frac = 0.10` this contrast gives 12 calls, with `0.25` it gives 45, and with `0.50` it gives 54; each longer list contains the shorter one. Every one of these runs is valid by itself, and none of them is the right one: the limit says how deep a signal may reach and still interest you. Decide it before you see results, and report it.
+- *A limit you have to choose in advance.* The default lets the cutoff go down to the top quarter of the list. With `max_cutoff_frac = 0.10` this contrast gives 12 calls, with `0.25` it gives 46, and with `0.50` it gives 54; each longer list contains the shorter one. Every one of these runs is valid by itself, and none of them is the right one: the limit says how deep a signal may reach and still interest you. Decide it before you see results, and report it.
 
 <p align="center"><img src="man/figures/ohg_vs_gsea_top10.png" alt="Top 10 GO:BP terms per direction for OHG and GSEA, ranked by FDR, then p-value" width="720"></p>
 
@@ -255,7 +255,7 @@ NLES_signed = +NLES for the up end, −NLES for the down end
 
 The normalization follows GSEA's NES: divide by the center of a size-matched random background. NES normalizes the enrichment statistic itself; `NLES` normalizes a separate magnitude that never enters the p-value.
 
-**Magnitude and depth are associated.** The background comes from random leading edges, and a random gene set usually reaches its best cutoff fairly near the top. With the recommended ranking, the top of the list is also where `|log2FC|` tends to be largest. A real pathway whose leading edge reaches deep into the list collects many genes with moderate effects, so it tends to have `NLES < 1` even when it is highly significant. Its leading-edge genes did move less than a typical random leading edge, but `NLES` and `cutoff_rank` are not independent: in the contrast above their rank correlation is −0.61 among the 45 significant pathways. `NLES` does not correct for depth, so do not read a low value as weak evidence or a high one as strong. Report it together with `E_obs`, `E_null`, `overlap`, `cutoff_rank`, `leading_edge_fraction`, the direction and the sign counts, and `n_perm_nles`, the number of random leading edges behind `E_null`. Two edge cases: a very small `E_null` can give a huge ratio, and a magnitude of exactly 0 has no sign to read, so take the direction from the `direction` column.
+**Magnitude and depth are associated.** The background comes from random leading edges, and a random gene set usually reaches its best cutoff fairly near the top. With the recommended ranking, the top of the list is also where `|log2FC|` tends to be largest. A real pathway whose leading edge reaches deep into the list collects many genes with moderate effects, so it tends to have `NLES < 1` even when it is highly significant. Its leading-edge genes did move less than a typical random leading edge, but `NLES` and `cutoff_rank` are not independent: in the contrast above their rank correlation is −0.63 among the 46 significant pathways. `NLES` does not correct for depth, so do not read a low value as weak evidence or a high one as strong. Report it together with `E_obs`, `E_null`, `overlap`, `cutoff_rank`, `leading_edge_fraction`, the direction and the sign counts, and `n_perm_nles`, the number of random leading edges behind `E_null`. Two edge cases: a very small `E_null` can give a huge ratio, and a magnitude of exactly 0 has no sign to read, so take the direction from the `direction` column.
 
 **Why the median.** Fold changes are dominated by a few genes with very large values, so an average gets hijacked by outliers. The median reflects the *typical* leading-edge gene rather than the loudest one, and since the observed number is a median, the background is a median too. (Set `robust_nles = FALSE` for the mean instead.)
 
