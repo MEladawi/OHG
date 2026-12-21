@@ -99,3 +99,19 @@ test_that("jobs are dealt into equal chunks of similar cost", {
   expect_identical(.balance_jobs(c(3, 1, 2), 8L), 1:3)
   expect_identical(.balance_jobs(c(3, 1, 2), 1L), 1:3)
 })
+
+test_that("a dense gene set in a long list does not overflow and keeps chunks small", {
+  # set size times cutoff limit is 2.25e9 here, beyond the integer range
+  N <- 50000L
+  g <- as.character(seq_len(N))
+  r <- ohg_enrichment_quiet(g, list(S = g[seq_len(45000L)]),
+    max_cutoff_frac = 1, method = "permutation", n_perm = 2L, seed = 1
+  )
+  expect_identical(r$overlap, 45000L)
+  expect_equal(r$p_value, 1 / 3)
+  expect_identical(.null_chunk(N, 45000L, N), 44L) # about 2 million positions
+  expect_identical(.null_chunk(N, 20L, N), 50000L)
+  expect_identical(.null_chunk(4e6, 3e6, 4e6), 1L)
+  expect_false(.is_count(.Machine$integer.max + 1))
+  expect_true(.is_count(.Machine$integer.max))
+})

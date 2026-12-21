@@ -53,9 +53,10 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   .mhg_core(is_hit, m, N, boundaries, L = L, X = X)
 }
 
-# TRUE for one finite whole number >= `min`. Internal.
+# TRUE for one whole number from `min` up to the integer range. Internal.
 .is_count <- function(x, min = 1) {
-  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x)
+  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
+    x <= .Machine$integer.max
 }
 
 # Contract of the exported kernel entry points. Out-of-range values did not fail:

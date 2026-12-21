@@ -180,7 +180,7 @@
       )
     })
     # a draw costs about 20 us for the permutation and 0.3 us per hit in the top L
-    cost <- vapply(jobs, function(j) j$n_new * (60 + j$m * min(L, N) / N), numeric(1))
+    cost <- vapply(jobs, function(j) j$n_new * (60 + .top_hits(N, j$m, L)), numeric(1))
     o <- .balance_jobs(cost, workers)
     first <- any(vapply(groups[active], function(g) g$b_used == 0L, logical(1)))
     drawn <- vector("list", length(jobs))

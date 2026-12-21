@@ -58,11 +58,15 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
   .mhg_log_stats(hits, m, N, block_end, L = L, X = X)
 }
 
+# Expected hits of one draw in the top L. The ratio comes first: m * L can exceed the
+# integer range. Internal.
+.top_hits <- function(N, m, L) m * (min(L, N) / N)
+
 # Draws handled at a time: at most 50000, fewer when each draw places many hits in
 # the top L (about two million hit positions per chunk). Bounds memory only; the
 # results do not depend on it. Internal.
 .null_chunk <- function(N, m, L) {
-  as.integer(min(50000, max(1000, floor(2e6 / max(1, m * min(L, N) / N)))))
+  as.integer(min(50000, max(1, floor(2e6 / max(1, .top_hits(N, m, L))))))
 }
 
 # A seed must be NULL or a whole number within the integer range: a fraction
