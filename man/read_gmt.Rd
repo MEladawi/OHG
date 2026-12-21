@@ -14,12 +14,13 @@ A named list of unique character vectors (genes per set), with a named
 character vector of descriptions on \code{attr(x, "descriptions")}.
 }
 \description{
-Parses an MSigDB / Enrichr / g:Profiler \code{.gmt} file in which each line is
+Parses an MSigDB / Enrichr / g:Profiler \code{.gmt} file (UTF-8, which includes plain
+ASCII, whatever the locale of the session) in which each line is
 \verb{set_name <tab> description <tab> gene1 <tab> gene2 ...}. The description
 field is read and dropped from the values, but retained on the
 \code{"descriptions"} attribute of the returned list. White space around names and genes
 is trimmed, Unicode spaces included. Repeated set names are kept as they are;
-\code{\link[=coerce_gene_sets]{coerce_gene_sets()}} and \code{\link[=ohg_enrichment]{ohg_enrichment()}} make them unique with a warning.
+\code{\link[=ohg_enrichment]{ohg_enrichment()}} makes them unique with a warning.
 Base R only.
 }
 \examples{

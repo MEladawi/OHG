@@ -19,7 +19,6 @@ ohg_enrichment(
   alpha = 0.05,
   min_set_size = 3L,
   min_perm_nles = 1000L,
-  min_nles_support = 10L,
   robust_nles = TRUE,
   collapse_both = FALSE,
   method = "adaptive",
@@ -51,9 +50,9 @@ recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]
 
 \item{p_adjust_method}{Any \code{stats::p.adjust.methods}; default \code{"BH"} (FDR).}
 
-\item{n_perm}{Baseline permutations per distinct set size (\code{B0}), raised where the
-\code{NLES} null needs more (see \code{min_perm_nles}). Also the fixed permutation count
-when \code{method = "permutation"}.}
+\item{n_perm}{Baseline permutations per distinct set size; the first round draws
+\code{B0 = max(n_perm, min_perm_nles)}. Also the fixed permutation count when
+\code{method = "permutation"}.}
 
 \item{target_hits}{Exceedances (\code{h}) a pathway must accumulate before its
 sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}), \code{L} being
@@ -92,19 +91,12 @@ refer to. Apart from that default cap it never changes a p-value.}
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
 \item{min_perm_nles}{Minimum permutations with a non-empty leading edge before
-\code{NLES} and \code{NLES_z} are reported (a stability gate). A small set, a high
-\code{min_hits} or a low \code{max_cutoff_frac} leaves many null draws without one. Under
-\code{method = "adaptive"} a run with \code{weight} therefore sizes the baseline of each
-set size so that enough draws are usable, as long as that fits under
-\code{n_perm_max}; if it does not, \code{NLES_status} is \code{"insufficient_perm"} and raising
-\code{n_perm_max} is the remedy. Under \code{method = "permutation"} the draws are fixed,
-so raise \code{n_perm}.}
+\code{NLES} is reported (a stability gate). A small set, a high
+\code{min_hits} or a low \code{max_cutoff_frac} leaves many null draws without one
+(\code{n_perm_nles} counts the usable ones). \code{NLES_status} is then
+\code{"insufficient_perm"}; raise \code{n_perm}.}
 
-\item{min_nles_support}{Minimum distinct null magnitudes before \code{NLES_z} is
-reported. Does not gate \code{NLES}.}
-
-\item{robust_nles}{Median/MAD (default) versus mean/SD for \code{E_obs}, \code{E_null}
-and \code{NLES_z}.}
+\item{robust_nles}{Median (default) versus mean for \code{E_obs} and \code{E_null}.}
 
 \item{collapse_both}{If \code{TRUE} with \code{direction = "both"}, keep the more
 significant direction per pathway (smaller raw \code{p_value}; on equal \code{p_value}
@@ -162,9 +154,8 @@ set captured in the leading edge (localization).}
 \item{\code{hits_pos}, \code{hits_neg}, \code{hits_zero}}{Leading-edge genes with positive,
 negative and zero \code{rank_stat} (they sum to \code{overlap}). \code{NA} when
 \code{rank_stat} is \code{NULL}.}
-\item{\code{neg_log10_mHG}}{\code{-log10} of the mHG statistic (larger = sharper).}
-\item{\code{mHG_stat}}{The raw mHG statistic (a minimum tail probability, not a
-p-value).}
+\item{\code{neg_log10_mHG}}{\code{-log10} of the mHG statistic, a minimum tail
+probability and not a p-value (larger = sharper).}
 \item{\code{p_value}}{Permutation-calibrated p-value (significance):
 \code{target_hits / L_hit} when resolved, \code{(n_exceed + 1) / (n_perm_used + 1)}
 when \code{resolution_limited} or under \code{method = "permutation"}. With
@@ -226,11 +217,6 @@ independent of localization: deep, broad leading edges tend to have
 \code{NLES < 1}.}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES. A value of 0 has no direction.}
-\item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)}, with \code{mad()}'s
-default consistency constant 1.4826 (\code{sd(E_b)} when \code{robust_nles = FALSE};
-the meaning of \code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
-when the null spread is ~0 relative to the null magnitudes or the null has
-fewer than \code{min_nles_support} distinct values.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
 \code{"insufficient_perm"}, \code{"zero_null_median"} or \code{"nonfinite"}.}
 \item{\code{hits}}{List column: the leading-edge gene ids of each row, in rank

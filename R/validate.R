@@ -79,10 +79,7 @@
 #' @return A list with the de-duplicated `ranked_genes`, aligned `rank_stat` and
 #'   `weight`, `N`, `tie_fraction`, and the validated `p_adjust_method`.
 #'
-#' @examples
-#' validate_inputs(c("g1", "g2", "g3"), rank_stat = c(3, 2, 1), weight = NULL)
-#'
-#' @export
+#' @noRd
 validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "BH") {
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
@@ -246,8 +243,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
 #' @return A list with `kept` (named list of `list(genes, m)`) and `dropped`
 #'   (a tibble of `pathway` and `reason`).
 #'
-#' @keywords internal
-#' @export
+#' @noRd
 prune_gene_sets <- function(gene_sets, universe, min_set_size, N, min_hits = 1L) {
   kept <- list()
   drop_name <- character(0)

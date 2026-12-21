@@ -116,7 +116,6 @@ test_that("seed must be a whole number within the integer range", {
   expect_error(run("1"), "whole number")
   expect_s3_class(run(-5), "tbl_df")
   expect_identical(run(7), run(7L))
-  expect_error(build_nulls(5L, 60L, 10L, seq_len(60L), seed = 1.5), "whole number")
 })
 
 test_that("p_adjust_method must be a single known method", {

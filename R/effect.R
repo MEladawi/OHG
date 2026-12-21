@@ -34,7 +34,7 @@
 #'   leading edge, the number `E_null` rests on), `NLES`, `NLES_signed` and
 #'   `NLES_status`.
 #'
-#' @export
+#' @noRd
 compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust, min_perm_nles) {
   summary <- if (!is.null(weight)) {
     .nles_null_summary(.eb_from_leidx(le_idx_b, weight, robust), robust, min_perm_nles)

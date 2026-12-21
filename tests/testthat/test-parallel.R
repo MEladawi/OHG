@@ -38,13 +38,6 @@ test_that("NLES columns are identical for n_cores = 1 vs 2 (both methods)", {
   }
 })
 
-test_that("build_nulls is reproducible and keyed by m, not order", {
-  b1 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L), seed = 7)
-  b2 <- build_nulls(c(8L, 5L), N = 100L, B = 200L, boundaries = seq_len(100L), seed = 7)
-  expect_equal(b1[["5"]]$log_stat_b, b2[["5"]]$log_stat_b)
-  expect_equal(b1[["8"]]$log_stat_b, b2[["8"]]$log_stat_b)
-})
-
 test_that("ohg_enrichment sets up and restores the caller's future plan", {
   skip_if_not_installed("furrr")
   skip_if_not_installed("future")
@@ -58,22 +51,6 @@ test_that("ohg_enrichment sets up and restores the caller's future plan", {
   # the package owns plan setup internally and leaves the caller's plan untouched
   expect_identical(class(before), class(after))
   expect_true(all(res$p_value > 0))
-})
-
-test_that("build_nulls gives the same draws for n_cores = 1 and 2", {
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
-  kind <- RNGkind()
-  b1 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
-                    seed = 7, n_cores = 1L)
-  # build_nulls() uses the caller's plan; set a real one so the draws do run on
-  # workers (without a plan furrr runs sequentially).
-  oplan <- future::plan(future::multisession, workers = 2L)
-  on.exit(future::plan(oplan), add = TRUE)
-  b2 <- build_nulls(c(5L, 8L), N = 100L, B = 200L, boundaries = seq_len(100L),
-                    seed = 7, n_cores = 2L)
-  expect_identical(b2, b1)
-  expect_identical(RNGkind(), kind) # caller's RNG kind restored
 })
 
 test_that("a parallel run emits no warning of its own", {

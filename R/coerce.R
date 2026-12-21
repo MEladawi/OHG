@@ -14,10 +14,7 @@
 #'
 #' @return A named list of unique character vectors.
 #'
-#' @examples
-#' coerce_gene_sets(list(SET_A = c("g1", "g2"), SET_B = c("g2", "g3")))
-#'
-#' @export
+#' @noRd
 coerce_gene_sets <- function(gene_sets) {
   if (is.character(gene_sets) && length(gene_sets) == 1L) {
     if (dir.exists(gene_sets)) {

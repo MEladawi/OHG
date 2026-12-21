@@ -17,7 +17,7 @@ for (cs in list(
   list(N = 14L, m = 4L, L = 10L, X = 1L, b = heavy), list(N = 14L, m = 5L, L = 7L, X = 2L, b = heavy)
 )) {
   g <- paste0("g", seq_len(cs$N))
-  s <- utils::combn(cs$N, cs$m, function(p) ohg_statistic(g, g[p], cs$N, cs$b, cs$L, cs$X)$log_stat)
+  s <- utils::combn(cs$N, cs$m, function(p) OHG:::ohg_statistic(g, g[p], cs$N, cs$b, cs$L, cs$X)$log_stat)
   ex <- exact_null(cs$N, cs$m, cs$L, cs$X, cs$b)
   emp <- vapply(ex$score, function(x) mean(s <= x + 1e-12 * max(1, abs(x))), numeric(1))
   check(sprintf("exact null = enumeration of %d placements (N=%d m=%d L=%d X=%d, %d blocks)",

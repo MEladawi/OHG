@@ -24,10 +24,7 @@
 #'   `cutoff` (optimal prefix size, or `NA`), `overlap` (hits inside the leading
 #'   edge), and `le_idx` (integer positions of the leading-edge hits).
 #'
-#' @examples
-#' ohg_statistic(paste0("g", 1:10), c("g1", "g2", "g5"), N = 10L)
-#'
-#' @export
+#' @noRd
 ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   if (!is.numeric(N) || length(N) != 1L || !identical(as.numeric(N), as.numeric(length(ranked_genes)))) {
@@ -59,7 +56,7 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     x <= .Machine$integer.max
 }
 
-# Contract of the exported kernel entry points. Out-of-range values did not fail:
+# Contract of ohg_statistic() and ohg_permutation_null(). Out-of-range values did not fail:
 # L = 0 or empty boundaries hid every hit and returned "no enrichment". Internal.
 .check_kernel_args <- function(N, boundaries, L, X) {
   for (nm in c("L", "X")) {

@@ -22,10 +22,7 @@
 #' @return A list with `log_stat_b` (length-`B` numeric), `overlap_b` (length-`B`
 #'   integer), and `le_idx_b` (length-`B` list of leading-edge position vectors).
 #'
-#' @examples
-#' ohg_permutation_null(N = 100L, m = 8L, B = 200L)
-#'
-#' @export
+#' @noRd
 ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L) {
   if (!.is_count(N) || !.is_count(B) || !.is_count(m) || m > N) {
     stop("`N`, `m` and `B` must be whole numbers >= 1, with `m` <= `N`.", call. = FALSE)
@@ -92,63 +89,4 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 # is deterministic, so the per-m streams stay reproducible. Internal helper.
 .keyed_seed <- function(seed, m) {
   as.integer((as.double(seed) + as.double(m)) %% .Machine$integer.max)
-}
-
-#' Build one permutation null per distinct set size, reproducibly
-#'
-#' Constructs `ohg_permutation_null()` once per distinct `m` (descending, for load
-#' balance). When `n_cores > 1` and both `furrr` and `future` are installed, the
-#' builds run in parallel under the caller's `future` plan (unlike
-#' [ohg_enrichment()], this helper does not set one up); each `m` seeds an
-#' independent L'Ecuyer-CMRG stream keyed to `m` (not execution order), so results
-#' are identical to the sequential path for the same `seed`. The caller's RNG kind
-#' and state are restored on exit.
-#'
-#' @param ms Integer set sizes (duplicates collapsed internally).
-#' @param N Universe size.
-#' @param B Permutations per `m`.
-#' @param boundaries Integer tie-block boundaries.
-#' @param n_cores Any value `> 1` maps the sizes with `furrr` (when furrr and future
-#'   are installed); the number of workers is set by the caller's `future` plan,
-#'   not by this value.
-#' @param seed Integer base seed or `NULL`.
-#' @param L,X XL-mHG restriction forwarded to [ohg_permutation_null()].
-#'
-#' @return A named list of nulls, keyed by `as.character(m)`.
-#'
-#' @keywords internal
-#' @export
-build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
-                        L = N, X = 1L) {
-  .check_seed(seed)
-  ms <- sort(unique(ms), decreasing = TRUE)
-  if (!is.null(seed)) {
-    # Parallel workers (furrr, seed = TRUE) run L'Ecuyer-CMRG, so set.seed() there
-    # opens an L'Ecuyer stream; use the same kind sequentially or n_cores would
-    # change the draws. Restore the caller's kind and state on exit.
-    had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    old_seed <- if (had_seed) get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    old_kind <- RNGkind("L'Ecuyer-CMRG")
-    on.exit({
-      do.call(RNGkind, as.list(old_kind))
-      if (had_seed) {
-        assign(".Random.seed", old_seed, envir = .GlobalEnv)
-      } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-        rm(".Random.seed", envir = .GlobalEnv)
-      }
-    })
-  }
-  one <- function(mm) {
-    if (!is.null(seed)) set.seed(.keyed_seed(seed, mm)) # stream keyed to m, not order
-    ohg_permutation_null(N, mm, B, boundaries, L = L, X = X)
-  }
-  use_par <- n_cores > 1L &&
-    requireNamespace("furrr", quietly = TRUE) &&
-    requireNamespace("future", quietly = TRUE)
-  res <- if (use_par) {
-    furrr::future_map(ms, one, .options = furrr::furrr_options(seed = TRUE))
-  } else {
-    lapply(ms, one)
-  }
-  stats::setNames(res, as.character(ms))
 }

@@ -6,7 +6,7 @@
 #' field is read and dropped from the values, but retained on the
 #' `"descriptions"` attribute of the returned list. White space around names and genes
 #' is trimmed, Unicode spaces included. Repeated set names are kept as they are;
-#' [coerce_gene_sets()] and [ohg_enrichment()] make them unique with a warning.
+#' [ohg_enrichment()] makes them unique with a warning.
 #' Base R only.
 #'
 #' @param path Path to a `.gmt` file.

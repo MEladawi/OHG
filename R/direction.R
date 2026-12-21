@@ -12,10 +12,7 @@
 #'
 #' @return Integer vector of boundary positions, strictly increasing, ending at `n`.
 #'
-#' @examples
-#' tie_boundaries(c(5, 5, 4, 3, 3, 3, 1))
-#'
-#' @export
+#' @noRd
 tie_boundaries <- function(rank_stat, n = length(rank_stat)) {
   if (is.null(rank_stat)) {
     # length(NULL) == 0, so the default n would silently yield integer(0). Require
@@ -57,11 +54,7 @@ tie_boundaries <- function(rank_stat, n = length(rank_stat)) {
 #'
 #' @return One of `"up"`, `"down"`, `"both"`.
 #'
-#' @examples
-#' infer_direction(c(3, 1, -1, -4))
-#' infer_direction(c(5, 4, 3, 1))
-#'
-#' @export
+#' @noRd
 infer_direction <- function(rank_stat, supplied = NULL) {
   if (!is.null(supplied)) {
     return(match.arg(supplied, c("up", "down", "both")))
