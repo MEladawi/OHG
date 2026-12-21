@@ -39,3 +39,10 @@ test_that("two hits in one tie block => one boundary, q jumps by 2, evals < m", 
   expect_lt(sum(keep), length(T_eff)) # strictly fewer evaluations than m = 3
   expect_identical(q_all[keep][1L], 2L) # first kept boundary already carries 2 hits
 })
+
+test_that("boundaries = NULL means distinct ranks in the permutation null too", {
+  set.seed(1)
+  a <- ohg_permutation_null(30L, 4L, 20L, NULL, L = 10L)
+  set.seed(1)
+  expect_identical(a, ohg_permutation_null(30L, 4L, 20L, seq_len(30L), L = 10L))
+})

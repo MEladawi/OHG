@@ -14,7 +14,8 @@
 #' @param N Universe size.
 #' @param m Number of hits (the set size).
 #' @param B Number of permutations.
-#' @param boundaries Integer tie-block boundaries; use `seq_len(N)` for distinct ranks.
+#' @param boundaries Integer tie-block boundaries; `NULL` or `seq_len(N)` for distinct
+#'   ranks.
 #' @param L,X XL-mHG restriction passed to the shared kernel (largest cutoff `L`,
 #'   minimum prefix hits `X`); must match the observed path for a valid p-value.
 #'

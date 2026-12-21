@@ -153,9 +153,9 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 }
 
 # Last position of the tie block of every rank, or NULL when all ranks are distinct
-# (each position is its own block). Internal.
+# (each position is its own block; also what boundaries = NULL means). Internal.
 .block_ends <- function(boundaries, N) {
-  if (length(boundaries) == N) {
+  if (is.null(boundaries) || length(boundaries) == N) {
     return(NULL)
   }
   rep(as.integer(boundaries), diff(c(0L, boundaries)))
