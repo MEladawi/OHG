@@ -17,8 +17,8 @@
 #' * `"no_weight"`: `weight` is `NULL`.
 #' * `"insufficient_perm"`: fewer than `min_perm_nles` null draws with a non-empty
 #'   leading edge.
-#' * `"zero_null_median"`: `E_null` is not a positive finite number.
-#' * `"nonfinite"`: `E_obs` or the ratio `E_obs / E_null` is not finite.
+#' * `"zero_null_median"`: `E_null` is 0.
+#' * `"nonfinite"`: `E_obs`, `E_null` or the ratio `E_obs / E_null` is not finite.
 #'
 #' [ohg_enrichment()] computes the null summary once per set size and direction; this
 #' function does both steps for one pathway.
@@ -42,6 +42,20 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust, min_perm_
   .nles_from_summary(le_obs, weight, dir_sign, summary)
 }
 
+# The center of a set of magnitudes: median or mean. Both add values before they divide,
+# which can overflow for finite values near the end of the double range; the sum is then
+# taken over the values divided by their number. Internal.
+.center <- function(robust) {
+  f <- if (robust) stats::median else mean
+  function(x) {
+    out <- f(x)
+    if (length(x) > 0L && !is.finite(out) && all(is.finite(x))) {
+      out <- f(x / length(x)) * length(x)
+    }
+    out
+  }
+}
+
 # Leading-edge magnitudes of the null draws from their leading-edge indices. `weight`
 # (= ctx$w) is SIGNED, so this helper owns the abs; the magnitude axis is always
 # abs(weight). A null draw whose hits all fall below the cutoff cap L has no leading
@@ -50,25 +64,30 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust, min_perm_
 # event the observed statistic conditions on. Internal.
 .eb_from_leidx <- function(le_idx_b, weight, robust) {
   w <- abs(weight)
-  center <- if (robust) stats::median else mean
+  center <- .center(robust)
   le_idx_b <- le_idx_b[lengths(le_idx_b) > 0L]
-  vapply(le_idx_b, function(idx) center(w[idx]), numeric(1))
+  vapply(le_idx_b, function(idx) as.double(center(w[idx])), numeric(1))
 }
 
 # .eb_from_leidx() for the leading edges of one .mhg_draws() call, without a loop over the
 # draws for the median. The mean keeps one mean() per draw: a sum by group rounds
 # differently. Internal.
 .eb_from_draws <- function(edges, weight, robust) {
-  x <- abs(weight)[edges$pos]
+  x <- as.double(abs(weight))[edges$pos] # an integer sum could overflow
   if (!robust) {
-    return(vapply(split(x, edges$draw), mean, numeric(1), USE.NAMES = FALSE))
+    return(vapply(split(x, edges$draw), .center(FALSE), numeric(1), USE.NAMES = FALSE))
   }
   x <- x[order(edges$draw, x, method = "radix")]
   n <- edges$overlap[edges$overlap > 0L]
   before <- cumsum(n) - n
   mid <- x[before + (n + 1L) %/% 2L]
   even <- n %% 2L == 0L
-  mid[even] <- (mid[even] + x[(before + n %/% 2L + 1L)[even]]) / 2
+  lower <- mid[even]
+  upper <- x[(before + n %/% 2L + 1L)[even]]
+  half <- (lower + upper) / 2
+  over <- !is.finite(half)
+  half[over] <- lower[over] / 2 + upper[over] / 2
+  mid[even] <- half
   mid
 }
 
@@ -79,13 +98,15 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust, min_perm_
 # the ratio needs only a positive finite E_null: no threshold, no pseudocount, so it
 # stays scale-invariant in the weights. Internal.
 .nles_null_summary <- function(E_b, robust, min_perm_nles) {
-  center <- if (robust) stats::median else mean
+  center <- .center(robust)
   B <- length(E_b)
   # NA, not the NaN that mean(numeric(0)) gives, when no draw had a leading edge
   E_null <- if (B == 0L) NA_real_ else center(E_b)
   status <- if (B < min_perm_nles) {
     "insufficient_perm"
-  } else if (!is.finite(E_null) || E_null <= 0) {
+  } else if (!is.finite(E_null)) {
+    "nonfinite"
+  } else if (E_null <= 0) {
     "zero_null_median"
   } else {
     "ok"

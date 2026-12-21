@@ -7,14 +7,16 @@
 ohg_shrink_lfc(lfc, se, method = "ashr")
 }
 \arguments{
-\item{lfc}{Numeric log-fold-changes.}
+\item{lfc}{Numeric log-fold-changes, at least one. Names (gene ids) are kept.}
 
-\item{se}{Numeric standard errors, the same length as \code{lfc}; all positive.}
+\item{se}{Numeric standard errors, the same length as \code{lfc}; all positive. Matched to
+\code{lfc} by position: if both are named and the names contradict each other, the call
+is an error.}
 
 \item{method}{Currently only \code{"ashr"}.}
 }
 \value{
-Numeric vector of posterior-mean shrunken LFCs.
+Numeric vector of posterior-mean shrunken LFCs, with the names of \code{lfc}.
 }
 \description{
 Shrinks log-fold-changes from \verb{(LFC, SE)} under a unimodal prior via \code{ashr}.

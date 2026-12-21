@@ -234,3 +234,27 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   for (x in list(g, r)) expect_identical(x[c("p_value", "L_hit")], nw[c("p_value", "L_hit")])
   expect_identical(nw$n_perm_nles, NA_integer_)
 })
+
+test_that("large finite weights do not overflow the magnitudes", {
+  # two hits per leading edge: the midpoint of 1.5e9 and 1.5e9 as integers, and of
+  # 1e308 and 1e308, is beyond the range of their sum
+  edges <- list(overlap = c(2L, 2L), pos = c(1L, 2L, 1L, 3L), draw = c(1L, 1L, 2L, 2L))
+  for (robust in c(TRUE, FALSE)) {
+    for (big in list(1500000000L, 1.5e9, 1e308)) {
+      w <- rep(big, 4)
+      e <- expect_no_warning(.eb_from_draws(edges, w, robust))
+      expect_equal(e, rep(as.double(big), 2))
+      expect_identical(.eb_from_leidx(list(1:2, c(1L, 3L)), w, robust), e)
+      res <- .nles_from_summary(1:2, w, 1, .nles_null_summary(e, robust, 1L))
+      expect_equal(res$NLES, 1)
+      expect_identical(res$NLES_status, "ok")
+    }
+  }
+})
+
+test_that("a non-finite null center is nonfinite, not zero", {
+  summ <- .nles_null_summary(c(1, Inf, Inf), TRUE, 1L)
+  expect_identical(summ$status, "nonfinite")
+  expect_identical(.nles_from_summary(1:2, c(1, 2), 1, summ)$NLES_status, "nonfinite")
+  expect_identical(.nles_null_summary(c(0, 0, 1), TRUE, 1L)$status, "zero_null_median")
+})

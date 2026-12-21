@@ -27,3 +27,30 @@ test_that("non-finite and negative se are rejected", {
   expect_error(ohg_shrink_lfc(c(1, 2), c(1, -0.5)), "positive")
   expect_error(ohg_shrink_lfc(c(1, 2), c(1, 0)), "positive")
 })
+
+test_that("contradictory names are an error, never a silent misalignment", {
+  y <- c(A = 3, B = 0.1, C = -2)
+  se <- c(A = 0.2, B = 2, C = 0.3)
+  # checked before ashr is needed
+  expect_error(ohg_shrink_lfc(y, se[c(2, 1, 3)]), "`se` is named, and 2 name")
+  one_col <- function(x) matrix(x, dimnames = list(names(x), NULL))
+  expect_error(ohg_shrink_lfc(one_col(y), one_col(rev(se))), "`se` is named")
+})
+
+test_that("an empty input is an error", {
+  expect_error(ohg_shrink_lfc(numeric(0), numeric(0)), "empty")
+})
+
+test_that("the names of lfc are kept", {
+  skip_if_not_installed("ashr")
+  y <- c(A = 3, B = 0.1, C = -2)
+  se <- c(A = 0.2, B = 2, C = 0.3)
+  ref <- ohg_shrink_lfc(unname(y), unname(se))
+  expect_null(names(ref))
+  expect_identical(ohg_shrink_lfc(y, se), stats::setNames(ref, names(y)))
+  expect_identical(ohg_shrink_lfc(y, unname(se)), stats::setNames(ref, names(y)))
+  # names of se that are not names of lfc carry no information
+  expect_identical(
+    ohg_shrink_lfc(y, stats::setNames(se, paste0("p", 1:3))), stats::setNames(ref, names(y))
+  )
+})

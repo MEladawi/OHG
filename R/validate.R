@@ -33,21 +33,22 @@
 # gene names in another order would be misaligned without notice, so where a name is
 # itself one of the ranked genes it must be the gene at that position. Names that are
 # not gene ids of this list (probe ids, row numbers) say nothing and are ignored.
-# Internal.
-.check_names_align <- function(x, ranked_genes, arg) {
+# `against` names the vector that `ids` comes from in the message. Internal.
+.check_names_align <- function(x, ids, arg, against = "ranked_genes",
+                               how = "ranked_genes") {
   nm <- names(x)
-  if (is.null(nm) || length(x) != length(ranked_genes)) {
+  if (is.null(nm) || length(x) != length(ids)) {
     return(invisible(NULL))
   }
-  off <- nm != ranked_genes & nm %in% ranked_genes
+  off <- nm != ids & nm %in% ids
   if (any(off, na.rm = TRUE)) {
     stop(sprintf(
       paste0(
         "`%s` is named, and %d name(s) differ from the gene at the same position of ",
-        "`ranked_genes`. Values are matched by position: reorder with ",
-        "%s[ranked_genes], or drop the names with unname()."
+        "`%s`. Values are matched by position: reorder with ",
+        "%s[%s], or drop the names with unname()."
       ),
-      arg, sum(off, na.rm = TRUE), arg
+      arg, sum(off, na.rm = TRUE), against, arg, how
     ), call. = FALSE)
   }
   invisible(NULL)

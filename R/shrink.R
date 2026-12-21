@@ -6,11 +6,13 @@
 #' never reverse-engineers an SE from a p-value; this is a user-facing convenience
 #' only, agnostic to the DE tool that produced the estimates.
 #'
-#' @param lfc Numeric log-fold-changes.
-#' @param se Numeric standard errors, the same length as `lfc`; all positive.
+#' @param lfc Numeric log-fold-changes, at least one. Names (gene ids) are kept.
+#' @param se Numeric standard errors, the same length as `lfc`; all positive. Matched to
+#'   `lfc` by position: if both are named and the names contradict each other, the call
+#'   is an error.
 #' @param method Currently only `"ashr"`.
 #'
-#' @return Numeric vector of posterior-mean shrunken LFCs.
+#' @return Numeric vector of posterior-mean shrunken LFCs, with the names of `lfc`.
 #'
 #' @examples
 #' if (requireNamespace("ashr", quietly = TRUE)) {
@@ -27,6 +29,12 @@ ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
   }
   if (length(lfc) != length(se)) {
     stop("`lfc` and `se` must be the same length.", call. = FALSE)
+  }
+  if (length(lfc) == 0L) {
+    stop("`lfc` and `se` are empty.", call. = FALSE)
+  }
+  if (!is.null(names(lfc))) {
+    .check_names_align(se, names(lfc), "se", against = "lfc", how = "names(lfc)")
   }
   if (any(!is.finite(lfc)) || any(!is.finite(se))) {
     stop("`lfc` and `se` must be finite (no NA/NaN/Inf).", call. = FALSE)
@@ -45,6 +53,6 @@ ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
       call. = FALSE
     )
   }
-  fit <- ashr::ash(betahat = lfc, sebetahat = se, mixcompdist = "normal")
-  ashr::get_pm(fit)
+  fit <- ashr::ash(betahat = unname(lfc), sebetahat = unname(se), mixcompdist = "normal")
+  stats::setNames(ashr::get_pm(fit), names(lfc))
 }
