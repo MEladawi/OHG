@@ -71,3 +71,17 @@ test_that("build_nulls gives the same draws for n_cores = 1 and 2", {
   expect_identical(b2, b1)
   expect_identical(RNGkind(), kind) # caller's RNG kind restored
 })
+
+test_that("a parallel run emits no warning of its own", {
+  # future::supportsMulticore() is deprecated and warned on every n_cores > 1
+  # call; the backend check goes through parallelly instead.
+  skip_if_not_installed("furrr")
+  skip_if_not_installed("future")
+  skip_if_not_installed("parallelly")
+  set.seed(3)
+  ranked <- paste0("g", 1:200)
+  sets <- list(R1 = sample(ranked, 10), R2 = sample(ranked, 14))
+  expect_no_warning(
+    ohg_enrichment(ranked, sets, n_perm = 300L, min_perm_nles = 100L, seed = 1, n_cores = 2L)
+  )
+})

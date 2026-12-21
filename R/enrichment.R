@@ -445,7 +445,10 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     )
   }
   if (use_par) {
-    backend <- if (future::supportsMulticore()) {
+    # parallelly (a dependency of future) answers the fork question; the
+    # future::supportsMulticore() wrapper is deprecated and warned on every call.
+    backend <- if (requireNamespace("parallelly", quietly = TRUE) &&
+      parallelly::supportsMulticore()) {
       future::multicore
     } else {
       future::multisession
