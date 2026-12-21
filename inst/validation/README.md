@@ -11,17 +11,16 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 
 | Script | What it checks | Time |
 |---|---|---|
-| `level_exact.R` | P(p <= t) <= t on a dense grid of 2,900 thresholds, and the coverage of the 95% intervals, by exact calculation: no simulation. Untied and tied lists, `min_hits` 1 and 3, `target_hits` 10-100, binding and wide caps. | 1 min |
-| `level_package.R` | `ohg_enrichment()` reproduces that exact level: untied, tied and with a binding cap, at the default `target_hits`. | 7 min |
-| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, binding caps, null and mixed, at the default `target_hits`. | 30 min |
-| `precision_small_case.R` | Error and interval coverage for a known exact p-value (55/1140), for `target_hits` 10-100. | 1 min |
-| `correlation_stress.R` | What within-pathway correlation does to a gene-label null. A known limitation, reported rather than tested. | 1 min |
-| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected; the run cache notices changed inputs; `case_study.R` reports a run without discoveries and an empty one. | 1 min |
-| `target_hits_cost.R` | Cost and seed stability of `target_hits` on the case-study contrast. Finished runs are cached under a hash of their inputs, settings and code; `--settings=h10,h50 --seeds=1` limits the work. | about 1 h |
-| `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object. | 5 min |
-| `make_goldens.R` | Regenerates the byte-identity test fixtures; its header records where each one comes from. | 1 min |
+| `level_exact.R` | The p-values of the package equal an independent exact calculation at every attainable score, and P(p <= t) <= t at every t. No simulation. Untied and tied lists, `min_hits` 1 and 3, small and dense sets, with and without a cutoff limit. | 1 min |
+| `level_package.R` | `ohg_enrichment()`, from gene list to p-value, reproduces that exact level: untied, tied, and tied with `min_hits = 3`. | 2 min |
+| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, null and mixed. | 5 min |
+| `exact_vs_adaptive.R` | The study in the README: the exact calculation against the permutation engine it replaced, over five seeds, and against direct sampling. Needs the earlier engine in a library of its own (tag `adaptive-engine`; the header has the commands). | 15 min |
+| `correlation_stress.R` | What within-pathway correlation does to a null of exchangeable genes. A known limitation, reported rather than tested. | 1 min |
+| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected; `case_study.R` reports a run without discoveries and an empty one. | 1 min |
+| `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object. | 1 min |
+| `make_goldens.R` | Regenerates the regression fixture of `test-exact.R`. | 1 min |
 
-`common.R` (workers, error reporting, the run cache, the exact null distribution) and `case_inputs.R`
+`common.R` (workers, error reporting, the exact null distribution) and `case_inputs.R`
 (inputs of the case study) are sourced by the others.
 
 ## What these checks do and do not show
@@ -34,15 +33,17 @@ are controlled on real expression data, where co-regulated genes are correlated;
 
 ## Acceptance rules
 
-- `level_exact.R`: no threshold may exceed its nominal level; no interval may cover less
-  than 95%.
+- `level_exact.R`: relative difference from the independent calculation below 1e-11; no
+  threshold may exceed its nominal level.
 - `level_package.R`: at most 4 standard errors from the exact level, over all thresholds
   where at least 25 p-values are expected.
 - `fdr.R`: false-discovery rate at most 0.05 plus 3 standard errors in every cell.
+- `exact_vs_adaptive.R`: `NLES` identical in both engines; interval coverage and the mean of
+  the sampling comparison within 4 standard errors, clustered by set size.
 
 ## Dependencies and data
 
-The simulation scripts need only the package. `target_hits_cost.R` and `case_study.R`
+The simulation scripts need only the package. `exact_vs_adaptive.R` and `case_study.R`
 also need `dplyr` (1.2.1 used), `msigdbr` (26.2.0) and `future`/`furrr`; `case_study.R`
 needs `fgsea` (1.36.2, Bioconductor), `ggplot2` (4.0.5) and `stringr` (1.6.0). They read a
 differential-expression table with columns `gene`, `logFC` and `P.Value`. The contrast

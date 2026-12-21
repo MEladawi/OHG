@@ -4,10 +4,11 @@
 #
 # Benjamini-Hochberg at alpha = 0.05 on 500 genes, for the way the package is used:
 # direction = "both", with and without collapse_both, untied and tied rankings,
-# disjoint-size random sets and nested, overlapping families, 20 and 200 pathways. Global null: FDR = P(any rejection). Mixed: one set in four
-# has 40% of its genes among the 60 top or bottom ranks; a rejection counts as false for the
-# remaining sets, drawn at random. In the nested design a null set can share genes
-# with an alternative and is then not strictly null, so nested cells are null only.
+# disjoint-size random sets and nested, overlapping families, 20 and 200 pathways.
+# Global null: FDR = P(any rejection). Mixed: one set in four has 40% of its genes among
+# the 60 top or bottom ranks; a rejection counts as false for the remaining sets, drawn at
+# random. In the nested design a null set can share genes with an alternative and is then
+# not strictly null, so nested cells are null only.
 #
 # These rankings are exchangeable by construction. The results say nothing about real
 # expression data, where co-regulated genes break exchangeability (see

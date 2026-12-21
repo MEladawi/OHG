@@ -5,111 +5,112 @@ Windows 11. Genes are exchangeable in all of them except the correlation section
 show that the computation is right under the null hypothesis the test assumes. They are
 not evidence about real, correlated expression data.
 
-The 60,000-run level table, the false-discovery table and the cost table come from
-earlier 2.0.0 development builds. The later changes to the sampling code leave every
-p-value byte-identical and shorten the run times.
+## Exact p-values and their level (`level_exact.R`)
 
-## Exact level and interval coverage (`level_exact.R`)
+No simulation. 16 of 16 checks pass.
 
-No simulation: for a pathway with exact tail probability q, P(p <= t | q) follows from the
-binomial distribution of the stopping rule, and q is summed over the exact null
-distribution of the statistic. 24 of 24 checks pass.
+- The independent calculation used as the reference equals the enumeration of all 1,001 or
+  2,002 placements in four small designs (untied and tied, `min_hits` 1 and 2, `L < N` and
+  `L = N`).
+- The package's p-value equals that reference at every attainable score of 500-gene lists; the
+  largest relative difference is 2e-15.
+- P(p <= t) <= t at every attainable p-value, which covers every t.
 
-- P(p <= t) <= t at all 2,900 thresholds, for `target_hits` 10, 25, 50 and 100, caps of
-  500, 20,000 and 100,000, a uniform q and three exact null distributions (untied, tied,
-  `min_hits = 3`).
-- The 95% intervals cover the exact p-value with probability at least 0.95 everywhere on
-  the grid, for resolved and capped p-values.
+| design (500 genes) | attainable scores | largest attainable p-value up to 0.05 |
+|---|---:|---:|
+| untied, 20-gene set, top 125 | 2,311 | 0.0497 |
+| tied, 20-gene set, top 125 | 298 | 0.0486 |
+| untied, 5-gene set, top 125, `min_hits = 3` | 616 | 0.0497 |
+| tied, 5-gene set, top 125, `min_hits = 3` | 92 | 0.0435 |
+| untied, 20-gene set, whole list | 8,927 | 0.0500 |
+| tied, 400-gene set, top 60 | 233 | 0.0485 |
 
-One 20-gene set in 500 distinct ranks, `target_hits = 10`:
-
-| t | 0.025 | 0.0295 | 0.03 | 0.035 | 0.05 | 0.1 |
-|---|---:|---:|---:|---:|---:|---:|
-| P(p <= t) | 0.024685 | 0.029151 | 0.029589 | 0.034577 | 0.049509 | 0.098399 |
+The last column is also the exact probability of a p-value of at most 0.05. It stays a little
+below 0.05 because the statistic is discrete, more so with ties.
 
 ## Level through the package (`level_package.R`)
 
-60,000 runs of `ohg_enrichment()` per configuration at `target_hits = 10`, compared with the exact level above at
-every threshold where at least 25 p-values are expected. No run failed. Runs without an
-eligible leading edge count as p = 1.
+60,000 runs of `ohg_enrichment()` per configuration, one 20-gene set in 500 genes, compared with
+the exact level at every threshold where at least 25 p-values are expected. 6 of 6 checks
+pass, no run failed. Runs without an eligible leading edge count as p = 1.
 
 | configuration | largest deviation, in standard errors | P(p <= 0.0505), run | exact | no leading edge |
 |---|---:|---:|---:|---:|
-| untied | 1.87 | 0.04892 | 0.05001 | 167 |
-| tied | 1.85 | 0.04752 | 0.04836 | 309 |
-| binding cap | 1.81 | 0.04892 | 0.05001 | 167 |
-
-(The largest deviations are at t = 0.00168, 0.00141 and 0.06223; the two rate columns are at
-t = 0.0505.)
-
-A later run at `target_hits = 50`, 20,000 runs per configuration, passes 6 of 6
-checks; the largest deviations are 2.14 (untied), 2.33 (tied) and 2.14 (binding cap) standard
-errors.
+| untied | 2.31 | 0.04922 | 0.05002 | 167 |
+| tied | 1.72 | 0.04795 | 0.04859 | 309 |
+| tied, `min_hits = 3` | 1.40 | 0.04552 | 0.04608 | 7,923 |
 
 ## False-discovery rate of the deployed rule (`fdr.R`)
 
-2,000 families per cell, Benjamini-Hochberg at 0.05, `direction = "both"`, 500 genes, the default
-`target_hits = 50`, and `n_perm_max = 10000` unless a lower cap is named. At that cap the
-calls near the threshold include both resolved and capped p-values. 24 of 24 checks pass, no
-run failed. "Unstable" (`decision_stable = FALSE`) and "capped" are mean rows per family.
+2,000 families per cell, Benjamini-Hochberg at 0.05, `direction = "both"`, 500 genes. 20 of 20
+checks pass, no run failed.
 
-| signal | design | FDR | SE | power | unstable | capped |
-|---|---|---:|---:|---:|---:|---:|
-| none | 20 sets, both ends pooled | 0.0475 | 0.0048 | | 0.07 | 0.21 |
-| none | 20 sets, collapsed | 0.0475 | 0.0048 | | 0.07 | 0.21 |
-| none | 20 sets, tied, pooled | 0.0465 | 0.0047 | | 0.06 | 0.18 |
-| none | 20 sets, tied, collapsed | 0.0465 | 0.0047 | | 0.06 | 0.18 |
-| none | 20 nested sets, pooled | 0.0385 | 0.0043 | | 0.08 | 0.19 |
-| none | 20 nested sets, tied, collapsed | 0.0355 | 0.0041 | | 0.06 | 0.17 |
-| none | 200 nested sets, collapsed | 0.0405 | 0.0044 | | 0.28 | 2.06 |
-| none | 20 sets, collapsed, cap 400 | 0.0075 | 0.0019 | | 0.35 | 4.80 |
-| 1 set in 4 | 20 sets, pooled | 0.0398 | 0.0018 | 0.96 | 0.26 | 4.92 |
-| 1 set in 4 | 20 sets, collapsed | 0.0398 | 0.0018 | 0.96 | 0.26 | 4.91 |
-| 1 set in 4 | 20 sets, tied, collapsed | 0.0353 | 0.0017 | 0.95 | 0.29 | 4.85 |
-| 1 set in 4 | 20 sets, collapsed, cap 1000 | 0.0364 | 0.0017 | 0.95 | 1.17 | 6.49 |
+| signal | design | FDR | SE | power |
+|---|---|---:|---:|---:|
+| none | 20 sets, both ends pooled | 0.0485 | 0.0048 | |
+| none | 20 sets, collapsed | 0.0485 | 0.0048 | |
+| none | 20 sets, tied, pooled | 0.0475 | 0.0048 | |
+| none | 20 sets, tied, collapsed | 0.0475 | 0.0048 | |
+| none | 20 nested sets, pooled | 0.0380 | 0.0043 | |
+| none | 20 nested sets, tied, collapsed | 0.0345 | 0.0041 | |
+| none | 200 nested sets, collapsed | 0.0395 | 0.0044 | |
+| 1 set in 4 | 20 sets, pooled | 0.0400 | 0.0018 | 0.96 |
+| 1 set in 4 | 20 sets, collapsed | 0.0400 | 0.0018 | 0.96 |
+| 1 set in 4 | 20 sets, tied, collapsed | 0.0351 | 0.0017 | 0.95 |
 
-With one set in four carrying signal, the expected rate is 0.75 x 0.05 = 0.0375. The lowest
-rate comes from a cap of 400, too low for the smallest Benjamini-Hochberg threshold: a capped
-p-value is then too coarse to be called. That costs power, not validity.
+With one set in four carrying signal, the expected rate is 0.75 x 0.05 = 0.0375.
 
-## Precision on a known p-value (`precision_small_case.R`)
+## Exact against permutation (`exact_vs_adaptive.R`)
 
-Three genes at ranks 1, 3 and 6 of 20: exact p = 55/1140 = 0.0482, 400 seeds.
+The contrast of the README: 19,484 ranked genes without ties, 3,428 GO:BP sets (MSigDB
+2026.2.Hs), both ends, collapsed, Benjamini-Hochberg at 0.05, 8 workers. The permutation
+engine is the last development build of 2.0.0 that had it (tag `adaptive-engine`), at its
+defaults: `target_hits = 50`, at most 137,120 shuffles per set size and end. Its seed-1 run ran
+alone, the others two at a time, so the time of seed 1 is the one to compare.
 
-| `target_hits` | relative SD of the p-value | interval coverage |
-|---:|---:|---:|
-| 10 | 0.335 | 0.970 |
-| 25 | 0.210 | 0.970 |
-| 50 | 0.143 | 0.938 |
-| 100 | 0.096 | 0.950 |
+| | time (s) | significant | shared with exact | of these capped | open to shuffling error | smallest `p_adjust` | exact p inside the 95% interval |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| exact | 19 | 45 | | none | none | 0.0037 | |
+| permutation, seed 1 | 115 | 47 | 45 | 47 | 15 | 0.0167 | 93.9% (SE 1.8) |
+| seed 1000001 | 168 | 47 | 45 | 47 | 11 | 0.0167 | 96.8% (SE 0.7) |
+| seed 2000001 | 168 | 45 | 44 | 45 | 14 | 0.0125 | 96.5% (SE 0.5) |
+| seed 3000001 | 174 | 44 | 44 | 44 | 14 | 0.0125 | 96.8% (SE 0.6) |
+| seed 4000001 | 171 | 45 | 45 | 45 | 11 | 0.0125 | 96.8% (SE 0.6) |
 
-## Cost and seed stability of `target_hits` (`target_hits_cost.R`)
+"Capped" and "open to shuffling error" count significant pathways. Standard errors are taken
+over set sizes, because pathways of one size share their shuffles. The exact run takes 6 s
+without a weight; on one worker it takes 66 s, and 16 s without a weight.
 
-One real contrast: 19,484 ranked genes, 3,428 GO:BP sets (MSigDB 2026.2.Hs), both ends,
-collapsed, Benjamini-Hochberg at 0.05, five seeds. 6 of 6 checks pass: for seed 1, every
-setting gives the same table as a plain `ohg_enrichment()` run. The times come from these
-seed-1 runs alone, on 12 workers. Draws are summed over set sizes and tails. Draws, "capped" and "unstable" (`decision_stable =
-FALSE`) are means over the seeds, for all rows and for the significant ones. A call flips
-when the set is significant in some seeds but not all.
+Over the five seeds 43 pathways are significant every time and 48 at least once:
 
-| `target_hits` | `n_perm_max` | draws (millions) | time, seed 1 (s) | significant sets, min-max | in every seed | in any seed | calls that flip | Jaccard, mean (min) | capped, all | capped, significant | unstable, all | unstable, significant |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 10 | default (137,120) | 7.1 | 104 | 36-48 | 33 | 51 | 18 | 0.80 (0.74) | 15.8 | 15.8 | 68.0 | 15.6 |
-| 25 | default | 10.2 | 125 | 41-46 | 36 | 49 | 13 | 0.87 (0.79) | 33.2 | 33.2 | 30.0 | 12.0 |
-| 50 | default | 13.5 | 141 | 45-47 | 45 | 49 | 4 | 0.96 (0.94) | 46.8 | 46.2 | 21.8 | 15.2 |
-| 100 | default | 17.8 | 172 | 45-47 | 45 | 49 | 4 | 0.96 (0.94) | 63.0 | 46.2 | 20.2 | 15.2 |
-| 100 | 500,000 | 36.6 | 409 | 44-47 | 44 | 47 | 3 | 0.97 (0.94) | 34.6 | 34.6 | 13.0 | 7.8 |
-| 100 | 1,000,000 | 53.2 | 667 | 44-47 | 44 | 47 | 3 | 0.97 (0.94) | 26.8 | 26.8 | 13.0 | 7.8 |
+| pathway | seeds that call it | `p_adjust`, permutation | exact `p_adjust` |
+|---|---:|---:|---:|
+| cellular response to oxidative stress | 4 | 0.0442-0.0533 | 0.0447 |
+| negative regulation of cell cycle process | 4 | 0.0387-0.0532 | 0.0447 |
+| DNA-templated DNA replication | 3 | 0.0478-0.0547 | 0.0510 |
+| DNA recombination | 1 | 0.0488-0.0631 | 0.0546 |
+| lymphocyte migration | 1 | 0.0489-0.0609 | 0.0546 |
 
-Raising `target_hits` from 10 to 50 costs 1.4 times the time and cuts the calls that flip
-from 18 to 4. At the default cap, 100 gives the same calls as 50 in every count: all
-significant sets are capped in both, so the cap sets their precision. The number of
-unstable significant sets shows it too: about 15 at the default cap for 10, 50 and 100,
-and 8 with a cap of 500,000. A cap of 1,000,000 changes nothing further. Raising the cap
-without `target_hits` helps less: one run at 50 with a cap of 500,000 (seed 1) had 12
-unstable significant sets, against 15 at the default cap and 8 at 100 with 500,000. This
-is one dataset, and seed stability measures shuffling error only; it does not say which
-calls are right.
+`NLES` is byte-identical in both engines (seed 1).
+
+**Direct sampling.** 16,000 random placements per set size from another random generator,
+compared with the exact p-value of 6,793 tails; z is the difference in binomial standard
+errors. Tails of one set size share their placements (up to 306 of them), so the columns over
+all tails vary between streams. One tail per set size gives 352 independent values, whose
+z should have SD 1 and 5% beyond 1.96.
+
+| stream | all tails: mean z (SE) | beyond 1.96 | one per size: mean z | SD | beyond 1.96 | KS p |
+|---:|---:|---:|---:|---:|---:|---:|
+| 7919 | 0.119 (0.101) | 9.4% | 0.079 | 1.085 | 7.7% | 0.22 |
+| 104729 | 0.035 (0.076) | 4.9% | -0.026 | 1.020 | 5.4% | 0.33 |
+| 15485 | -0.073 (0.083) | 5.3% | -0.030 | 1.032 | 6.2% | 0.43 |
+
+**Extreme and dense cases.** With all m genes at the top of 20,000, p must be 1 / choose(20000, m);
+for m = 115 that is 9.8e-307 and the result agrees to 13 digits. A 30,000-gene set in 60,000
+genes with a limit of 15,000 ranks takes 6.6 s for four scores and 58 MB.
+
+This is one dataset. The agreement shows that both engines compute the same probability; it
+does not show that the calls are biologically right.
 
 ## Correlation within a pathway (`correlation_stress.R`)
 
@@ -124,6 +125,6 @@ correlation only within the pathway, no shift in means, exact rejection region a
 
 ## Injected errors (`selftest.R`)
 
-8 of 8 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
-status 1 when one replicate is made to fail; the run cache recomputes when an input changes;
-`case_study.R` reports a run without discoveries and an empty one.
+6 of 6 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
+status 1 when one replicate is made to fail; `case_study.R` reports a run without discoveries
+and an empty one.

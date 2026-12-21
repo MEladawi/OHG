@@ -13,12 +13,15 @@
 #   2. the adaptive engine at its defaults, once per seed (one child process each, because
 #      both builds are called OHG); a finished run is kept in <out>/ and used again;
 #   3. direct sampling: --draws random placements per set size from a generator of its own
-#      (Mersenne-Twister), compared with the exact p-value of every tail.
+#      (Mersenne-Twister, --stream sets the seeds), compared with the exact p-value of every
+#      tail. Tails of one set size share their draws and move together, up to 300 of them,
+#      so the share beyond 1.96 over all tails varies a lot between streams. One tail
+#      per set size gives independent values; that is what is tested.
 # The seeds are far apart because streams of neighboring seeds are related.
 a <- commandArgs(FALSE)
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
 arg <- parse_args(list(case = "", adaptive_lib = "", lib = "", workers = 8L,
-  seeds = "1,1000001,2000001,3000001,4000001", draws = 16000L, out = "exact_vs_adaptive",
+  seeds = "1,1000001,2000001,3000001,4000001", draws = 16000L, stream = 7919L, out = "exact_vs_adaptive",
   child_seed = 0L))
 source(file.path(script_dir, "case_inputs.R"))
 inp <- readRDS(arg$case)$inputs
@@ -114,9 +117,9 @@ job <- lapply(split(both, both$set_size), function(d) {
 })
 library(parallel)
 cl <- start_workers(arg$workers, arg$lib)
-z <- parLapplyLB(cl, job[order(-as.integer(names(job)))], function(j, N, L, B) {
+z <- parLapplyLB(cl, job[order(-as.integer(names(job)))], function(j, N, L, B, stream) {
   RNGkind("Mersenne-Twister")
-  set.seed(7919L * j$m)
+  set.seed(stream * j$m)
   hits <- numeric(length(j$s))
   for (n in rep(B / 8L, 8L)) {
     x <- OHG:::.mhg_draws(OHG:::.null_hits(N, j$m, n, L), j$m, N, L = L)$log_stat
@@ -124,7 +127,7 @@ z <- parLapplyLB(cl, job[order(-as.integer(names(job)))], function(j, N, L, B) {
   }
   ok <- B * j$p > 5 & B * (1 - j$p) > 5 # normal approximation
   ((hits - B * j$p) / sqrt(B * j$p * (1 - j$p)))[ok]
-}, N = N, L = L, B = arg$draws, chunk.size = 1L)
+}, N = N, L = L, B = arg$draws, stream = arg$stream, chunk.size = 1L)
 stopCluster(cl)
 n <- lengths(z)
 all_z <- unlist(z)
@@ -133,6 +136,11 @@ check(sprintf(
   "direct sampling, %d draws, %d tails: mean z %.3f (SE %.3f), %.1f%% beyond 1.96, largest %.2f",
   arg$draws, length(all_z), mean(all_z), se, 100 * mean(abs(all_z) > 1.96), max(abs(all_z))
 ), abs(mean(all_z)) <= 4 * se && max(abs(all_z)) < 6)
+set.seed(1)
+one_z <- vapply(z[n > 0], function(v) v[sample.int(length(v), 1L)], numeric(1))
+ks <- stats::ks.test(one_z, "pnorm")$p.value
+check(sprintf("direct sampling, one tail per set size (%d): mean z %.3f, SD %.3f, %.1f%% beyond 1.96, KS p = %.2f",
+  length(one_z), mean(one_z), stats::sd(one_z), 100 * mean(abs(one_z) > 1.96), ks), ks > 0.001)
 saveRDS(list(exact = exact, times = c(exact = exact$time, exact_no_weight = bare$time,
   exact_1 = one$time, exact_1_no_weight = one_bare$time), runs = runs, seeds = seeds, table = tab),
   file.path(arg$out, "exact_vs_adaptive.rds"))
