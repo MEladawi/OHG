@@ -66,7 +66,7 @@ coverage <- function(q, h, b) {
     sum(stats::dbinom(0:(h - 1), b, q)[cp[, 1] <= q & q <= cp[, 2]])
 }
 q_grid <- c(55 / 1140, 0.05, 10^seq(-4.5, -0.05, length.out = 150), seq(0.02, 0.08, 0.001))
-for (h in c(10, 25, 100)) {
+for (h in c(10, 25, 50, 100)) {
   for (b in c(2000, 20000)) {
     cv <- vapply(q_grid, coverage, numeric(1), h = h, b = b)
     check(sprintf("95%% interval coverage, h = %d, cap %d: min %.4f, at p = 0.05 %.4f", h, b,

@@ -140,11 +140,12 @@ tab <- do.call(rbind, lapply(settings$name, function(nm) {
     capped = m(function(r) sum(r$fam$capped)), calls_min = min(lengths(calls)),
     calls_max = max(lengths(calls)), in_all = length(all_call), in_any = length(any_call),
     flip = length(any_call) - length(all_call), jac_mean = mean(jac), jac_min = min(jac),
+    capped_called = m(function(r) sum(r$fam$capped & r$fam$padj <= FDR_CUT)),
     unstable = m(function(r) sum(!r$fam$stable)),
     unstable_called = m(function(r) sum(!r$fam$stable & r$fam$padj <= FDR_CUT))
   )
 }))
-cat(sprintf("\n%d genes, %d sets, %d seeds, default cap %.0f; draws are millions per run, summed over set sizes and tails\n",
+cat(sprintf("\n%d genes, %d sets, %d seeds, default cap %.0f; draws are millions per run, summed over set sizes and tails; time_s is seed 1 alone\n",
   N, n_fam, length(x$pass), cap0))
 print(tab, digits = 3, row.names = FALSE)
 x$table <- tab

@@ -85,6 +85,6 @@ jobs:
       - name: Level through the package
         run: Rscript inst/validation/level_package.R --reps=5000 --workers=2
       - name: False-discovery rate of the deployed rule
-        run: Rscript inst/validation/fdr.R --reps=200 --workers=2
+        run: Rscript inst/validation/fdr.R --reps=200 --cap=5000 --workers=2
       - name: The scripts fail on an injected error
         run: Rscript inst/validation/selftest.R

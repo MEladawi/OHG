@@ -1,5 +1,6 @@
 # False-discovery rate of the deployed decision rule.
 # Usage: Rscript fdr.R [--reps=2000] [--workers=6] [--out=fdr.rds] [--cells=all]
+#          [--target_hits=50] [--cap=10000]
 #          [--lib=path] [--inject_error=0]
 #
 # Benjamini-Hochberg at alpha = 0.05 on 500 genes, for the way the package is used:
@@ -18,7 +19,7 @@
 a <- commandArgs(FALSE)
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", a, value = TRUE)[1])), "common.R"))
 arg <- parse_args(list(reps = 2000L, workers = 6L, out = "fdr.rds", cells = "all", lib = "",
-  inject_error = 0L))
+  target_hits = 50L, cap = 10000L, inject_error = 0L))
 library(parallel)
 ALPHA <- 0.05
 cells <- list(
@@ -35,7 +36,7 @@ cells <- list(
 )
 if (arg$cells != "all") cells <- cells[strsplit(arg$cells, ",")[[1]]]
 
-one <- function(r, cell, alpha, inject) {
+one <- function(r, cell, alpha, inject, h, cap) {
   N <- 500L
   genes <- paste0("g", seq_len(N))
   set.seed(r)
@@ -63,7 +64,7 @@ one <- function(r, cell, alpha, inject) {
     if (r == inject) stop("deliberate error")
     OHG::ohg_enrichment(genes, sets, rank_stat = rs, direction = "both",
       collapse_both = isTRUE(cell$collapse), n_perm = 100L, min_perm_nles = 100L,
-      n_perm_max = if (is.null(cell$b)) 5000L else cell$b, target_hits = 10L,
+      n_perm_max = if (is.null(cell$b)) cap else cell$b, target_hits = h,
       alpha = alpha, seed = r)
   })
   out <- list(status = x$status, msg = x$msg, V = 0L, R = 0L, wrong_dir = 0L, power = 0,
@@ -88,6 +89,7 @@ saved <- list()
 for (nm in names(cells)) {
   t0 <- proc.time()[[3]]
   x <- parLapplyLB(cl, seq_len(arg$reps), one, cell = cells[[nm]], alpha = ALPHA, inject = arg$inject_error,
+    h = arg$target_hits, cap = arg$cap,
     chunk.size = 25L)
   df <- do.call(rbind, lapply(x, as.data.frame))
   saved[[nm]] <- df

@@ -13,7 +13,7 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 |---|---|---|
 | `level_exact.R` | P(p <= t) <= t on a dense grid of 2,900 thresholds, and the coverage of the 95% intervals, by exact calculation: no simulation. Untied and tied lists, `min_hits` 1 and 3, `target_hits` 10-100, binding and wide caps. | 1 min |
 | `level_package.R` | `ohg_enrichment()` reproduces that exact level: untied, tied and with a binding cap. | 7 min |
-| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, binding caps, null and mixed. | 20-30 min |
+| `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, binding caps, null and mixed, at the default `target_hits`. | 30 min |
 | `precision_small_case.R` | Error and interval coverage for a known exact p-value (55/1140), for `target_hits` 10-100. | 1 min |
 | `correlation_stress.R` | What within-pathway correlation does to a gene-label null. A known limitation, reported rather than tested. | 1 min |
 | `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected. | 1 min |
