@@ -61,8 +61,9 @@ leading edges can differ from 1.0.0 for some pathways.
 * Inputs that used to be accepted silently are now errors: logical values for numeric
   arguments (`max_cutoff_frac = TRUE`) or as gene ids, a blank name of a gene set in any
   kind of collection, a matrix with more than one column where a vector
-  is expected, `rank_stat` or `weight` whose names do not match `ranked_genes`, and a
-  `.gmt` file that is not UTF-8.
+  is expected, `rank_stat` or `weight` whose names do not match `ranked_genes`, a
+  `.gmt` file that is not UTF-8 or that holds a NUL byte, numbers with a class such as
+  `integer64` (as ids or values, in every function), and `NaN` as a gene id.
 * New columns `tied_tails` (after `direction`) and `hits_pos`, `hits_neg`,
   `hits_zero` (after `leading_edge_fraction`); see *New features*.
 * Pathways with fewer genes than `min_hits` are no longer counted in the
@@ -162,7 +163,15 @@ leading edges can differ from 1.0.0 for some pathways.
 * `p_adjust_method` must be a single method name; `min_hits` is bounded by the
   integer range (`3e9` crashed).
 * `gene_sets` given as a directory, a missing file or a data frame is an error that says
-  so; `read_gmt()` reports malformed lines by line number.
+  so; `read_gmt()` reports malformed lines by line number. A line whose gene fields are
+  only blank is dropped with the same warning as one without gene fields, and a file in
+  which no line has a gene is an error.
+* An integer64 vector (bit64) was read as the bits of a double: ranks, ids and magnitudes
+  changed without an error, and two significant pathways became one with an adjusted
+  p of 0.93. Numbers with a class are now rejected.
+* The NLES warning counts the rows that are returned: with `collapse_both` it could name a
+  discarded tail. The constant-weight warning says `NLES` is 1 where it is estimable.
+* `neg_log10_mHG`, `NLES_signed` and whole-number ids never show a negative zero.
 * `plot_ohg_leading_edge()` validates `gene_set`, `max_cutoff_frac` and `min_hits`.
 * `NLES_status` is `"nonfinite"` when the ratio overflows (it reported `Inf` as
   `"ok"`); `E_null` is `NA`, not `NaN`, when no shuffle had a leading edge.
@@ -172,6 +181,8 @@ leading edges can differ from 1.0.0 for some pathways.
   nonzero value; `ohg_shrink_lfc()` rejects `se <= 0`.
 * Parallel runs no longer warn on every call, and they leave the `future` plan of the
   session alone.
+* A score at the reporting floor, or one much stronger than the others of its set size, no
+  longer slows the exact pass for the whole size; the values are unchanged.
 
 ## Performance
 
