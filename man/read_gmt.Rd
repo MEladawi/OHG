@@ -19,8 +19,11 @@ ASCII, whatever the locale of the session) in which each line is
 \verb{set_name <tab> description <tab> gene1 <tab> gene2 ...}. The description
 field is read and dropped from the values, but retained on the
 \code{"descriptions"} attribute of the returned list. White space around names and genes
-is trimmed, Unicode spaces included. Repeated set names are kept as they are;
-\code{\link[=ohg_enrichment]{ohg_enrichment()}} makes them unique with a warning.
+is trimmed, Unicode spaces included. A line without any gene is dropped with a
+warning, and a file without any gene set is an error, as is a file with an embedded
+NUL byte (a damaged file, which would otherwise cut lines short without notice).
+Repeated set names are kept as they are; \code{\link[=ohg_enrichment]{ohg_enrichment()}} makes them unique with a
+warning.
 Base R only.
 }
 \examples{

@@ -5,8 +5,11 @@
 #' `set_name <tab> description <tab> gene1 <tab> gene2 ...`. The description
 #' field is read and dropped from the values, but retained on the
 #' `"descriptions"` attribute of the returned list. White space around names and genes
-#' is trimmed, Unicode spaces included. Repeated set names are kept as they are;
-#' [ohg_enrichment()] makes them unique with a warning.
+#' is trimmed, Unicode spaces included. A line without any gene is dropped with a
+#' warning, and a file without any gene set is an error, as is a file with an embedded
+#' NUL byte (a damaged file, which would otherwise cut lines short without notice).
+#' Repeated set names are kept as they are; [ohg_enrichment()] makes them unique with a
+#' warning.
 #' Base R only.
 #'
 #' @param path Path to a `.gmt` file.
@@ -26,6 +29,18 @@ read_gmt <- function(path) {
   }
   if (dir.exists(path)) {
     stop("`path` is a directory, not a .gmt file: ", path, call. = FALSE)
+  }
+  # readLines() cuts a line at a NUL byte and goes on, so a damaged line would come back
+  # as a shorter gene set. Find them in the bytes first.
+  bytes <- readBin(path, "raw", file.size(path))
+  nul <- which(bytes == as.raw(0L))
+  if (length(nul) > 0L) {
+    at <- unique(findInterval(nul, which(bytes == as.raw(10L))) + 1L)
+    stop(
+      "GMT line(s) with an embedded NUL byte: ", paste(at, collapse = ", "),
+      ". The file is damaged; repair or download it again.",
+      call. = FALSE
+    )
   }
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
   # An invalid byte would make the pattern matching below misread the whole line.
@@ -54,18 +69,26 @@ read_gmt <- function(path) {
       call. = FALSE
     )
   }
-  short <- lengths(fields) < 3L
-  if (any(short)) {
-    warning(
-      "GMT line(s) with fewer than three tab-separated fields (name, description, ",
-      "genes) dropped: ", paste(line_no[short], collapse = ", "), ".",
+  # A line without a gene, whether its gene fields are missing or only blank, is
+  # dropped the same way.
+  descriptions <- .trim_ws(vapply(fields, function(f) c(f, "")[2L], character(1)))
+  genes <- .clean_sets(lapply(fields, `[`, -(1:2)), trim = TRUE)
+  empty <- lengths(genes) == 0L
+  if (all(empty)) {
+    stop("GMT file has no line with a gene (name, description, genes): ", path,
       call. = FALSE
     )
-    fields <- fields[!short]
-    set_names <- set_names[!short]
   }
-  descriptions <- .trim_ws(vapply(fields, `[[`, character(1), 2L))
-  genes <- .clean_sets(lapply(fields, `[`, -(1:2)), trim = TRUE)
+  if (any(empty)) {
+    warning(
+      "GMT line(s) without a gene (a line needs a name, a description and at least ",
+      "one gene) dropped: ", paste(line_no[empty], collapse = ", "), ".",
+      call. = FALSE
+    )
+    genes <- genes[!empty]
+    set_names <- set_names[!empty]
+    descriptions <- descriptions[!empty]
+  }
 
   names(genes) <- set_names
   names(descriptions) <- set_names

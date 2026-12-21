@@ -78,3 +78,31 @@ test_that("a GMT file in another encoding is an error that names the line", {
   writeBin(c(charToRaw("A\td\tg1\nB\td\tg"), as.raw(c(0xe9, 0x0a))), f) # Latin-1 e-acute
   expect_error(read_gmt(f), "not valid UTF-8: 2")
 })
+
+test_that("a GMT line with an embedded NUL byte is an error that names the line", {
+  # readLines() would cut the line at the NUL and return a plausible, shorter set
+  f <- tempfile(fileext = ".gmt")
+  bytes <- c(
+    charToRaw("OK\td\tg1\tg2\n"), charToRaw("CUT\td\tg1\tg2\tg3"), as.raw(0L),
+    charToRaw("\tg4\tg5\tg6\n")
+  )
+  writeBin(bytes, f)
+  expect_error(read_gmt(f), "embedded NUL byte: 2\\.")
+  expect_error(coerce_gene_sets(f), "embedded NUL")
+})
+
+test_that("a GMT line whose gene fields are blank is dropped like one without them", {
+  f <- tempfile(fileext = ".gmt")
+  writeLines(c("A\tdesc\tg1", "B\tdesc\t", "C\tdesc\t \t\u00a0", "D\tdesc"), f)
+  expect_warning(x <- read_gmt(f), "without a gene .* dropped: 2, 3, 4\\.")
+  expect_named(x, "A")
+  expect_identical(attr(x, "descriptions"), c(A = "desc"))
+})
+
+test_that("a GMT file without any gene is an error, and a missing final newline is fine", {
+  f <- tempfile(fileext = ".gmt")
+  writeLines(c("A\tdesc", "B\tdesc\t "), f)
+  expect_error(read_gmt(f), "no line with a gene")
+  writeBin(charToRaw("A\tdesc\tg1\tg2"), f)
+  expect_identical(read_gmt(f)$A, c("g1", "g2"))
+})
