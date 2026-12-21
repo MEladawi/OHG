@@ -191,3 +191,18 @@ test_that(".eb_from_leidx is the single E_b definition and abs's signed weights"
   eb_manual <- vapply(null$le_idx_b, function(idx) center(abs(w_signed)[idx]), numeric(1))
   expect_identical(eb_helper, eb_manual)
 })
+
+test_that("NLES and NLES_z do not depend on the scale of weight", {
+  N <- 100L
+  m <- 8L
+  le_idx_b <- make_null_le(N, m, 1500L)
+  set.seed(11)
+  w <- rexp(N)
+  ref <- compute_effect(1:6, w, le_idx_b, 1, TRUE, 1000L, 10L)
+  for (k in c(1e-9, 1e-300 * 1e290, 1e12)) {
+    res <- compute_effect(1:6, w * k, le_idx_b, 1, TRUE, 1000L, 10L)
+    expect_equal(res$NLES, ref$NLES, tolerance = 1e-12)
+    expect_equal(res$NLES_z, ref$NLES_z, tolerance = 1e-12)
+    expect_false(is.na(res$NLES_z))
+  }
+})

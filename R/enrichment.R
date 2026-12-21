@@ -183,8 +183,8 @@
 #'       with GSEA's NES.}
 #'     \item{`NLES_z`}{Robust z-score `(E_obs - E_null) / mad(E_b)` (the meaning of
 #'       `NLES` before version 2.0.0). `NLES < 1` exactly when `NLES_z < 0`. Also `NA`
-#'       when the null spread is ~0 or has fewer than `min_nles_support` distinct
-#'       values.}
+#'       when the null spread is ~0 relative to the null magnitudes or the null has
+#'       fewer than `min_nles_support` distinct values.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,
 #'       `"insufficient_perm"`, `"zero_null_median"` or `"nonfinite"`.}
 #'     \item{`hits`}{Space-separated leading-edge gene names.}

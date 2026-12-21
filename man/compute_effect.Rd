@@ -65,8 +65,10 @@ leading edge (\code{NLES} and \code{NLES_z} are both \code{NA}).
 }
 
 \code{NLES_z} keeps its own validity rules on top of these: it is also \code{NA} when the
-null spread is ~0 or the null has fewer than \code{min_nles_support} distinct
-magnitudes. A zero spread does not affect \code{NLES}.
+null spread is ~0 (at most \code{sqrt(.Machine$double.eps)} times the largest null
+magnitude, a relative test, so \code{NLES_z} does not depend on the scale of
+\code{weight}) or the null has fewer than \code{min_nles_support} distinct magnitudes. A
+zero spread does not affect \code{NLES}.
 }
 \examples{
 null <- ohg_permutation_null(N = 100L, m = 8L, B = 1500L)

@@ -205,8 +205,8 @@ independent of localization: deep, broad leading edges tend to have
 with GSEA's NES.}
 \item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)} (the meaning of
 \code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
-when the null spread is ~0 or has fewer than \code{min_nles_support} distinct
-values.}
+when the null spread is ~0 relative to the null magnitudes or the null has
+fewer than \code{min_nles_support} distinct values.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
 \code{"insufficient_perm"}, \code{"zero_null_median"} or \code{"nonfinite"}.}
 \item{\code{hits}}{Space-separated leading-edge gene names.}

@@ -27,8 +27,10 @@
 #' * `"nonfinite"`: `E_obs` is not finite.
 #'
 #' `NLES_z` keeps its own validity rules on top of these: it is also `NA` when the
-#' null spread is ~0 or the null has fewer than `min_nles_support` distinct
-#' magnitudes. A zero spread does not affect `NLES`.
+#' null spread is ~0 (at most `sqrt(.Machine$double.eps)` times the largest null
+#' magnitude, a relative test, so `NLES_z` does not depend on the scale of
+#' `weight`) or the null has fewer than `min_nles_support` distinct magnitudes. A
+#' zero spread does not affect `NLES`.
 #'
 #' @param le_obs Integer positions of the observed leading-edge hits.
 #' @param weight Numeric per-gene magnitude aligned to the ranked list, or `NULL`.
@@ -105,7 +107,10 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   } else {
     "ok"
   }
-  degenerate_spread <- !is.finite(spread) || spread < eps
+  # Relative to the null's own scale: an absolute threshold gated NLES_z off for
+  # every pathway when weight sat on a small scale (1e-9), although the z-score is
+  # scale-invariant. All-zero E_b gives 0 <= 0, still degenerate.
+  degenerate_spread <- !is.finite(spread) || spread <= eps * max(abs(E_b))
   z_gated <- B < min_perm_nles || degenerate_spread ||
     n_distinct < min_nles_support
 
