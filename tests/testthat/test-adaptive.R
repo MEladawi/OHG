@@ -261,3 +261,22 @@ test_that("orientations sharing their null draws give byte-identical rows", {
   skip_if_not_installed("future")
   expect_identical(run("both", n_cores = 2L), both)
 })
+
+test_that("cap advice uses double arithmetic and never points below the cap used", {
+  g <- paste0("g", 1:100)
+  sets <- list(one = g[1:3], two = g[1:4])
+  w <- capture_warnings(ohg_enrichment(g, sets,
+    target_hits = .Machine$integer.max, h_max = .Machine$integer.max,
+    n_perm_max = 1000L, n_perm = 1000L, min_perm_nles = 100L, seed = 1
+  ))
+  cap <- grep("hit the permutation cap", w, value = TRUE)
+  expect_length(cap, 1L)
+  expect_false(grepl("NA", cap))
+  expect_match(cap, "toward ceil")
+  w2 <- capture_warnings(ohg_enrichment(g, sets,
+    target_hits = 10L, h_max = 10L, n_perm_max = 8000L, n_perm = 1000L,
+    min_perm_nles = 100L, seed = 1, alpha = 0.5
+  ))
+  cap2 <- grep("hit the permutation cap", w2, value = TRUE)
+  if (length(cap2)) expect_false(grepl("toward", cap2)) # 10 * 4 / 0.5 = 80 < 8000
+})

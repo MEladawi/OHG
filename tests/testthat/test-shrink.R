@@ -24,5 +24,6 @@ test_that("length-mismatch errors", {
 test_that("non-finite and negative se are rejected", {
   expect_error(ohg_shrink_lfc(c(1, NA), c(1, 1)), "finite")
   expect_error(ohg_shrink_lfc(c(1, 2), c(1, Inf)), "finite")
-  expect_error(ohg_shrink_lfc(c(1, 2), c(1, -0.5)), "non-negative")
+  expect_error(ohg_shrink_lfc(c(1, 2), c(1, -0.5)), "positive")
+  expect_error(ohg_shrink_lfc(c(1, 2), c(1, 0)), "positive")
 })

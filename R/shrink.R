@@ -7,14 +7,14 @@
 #' only, agnostic to the DE tool that produced the estimates.
 #'
 #' @param lfc Numeric log-fold-changes.
-#' @param se Numeric standard errors, the same length as `lfc`.
+#' @param se Numeric standard errors, the same length as `lfc`; all positive.
 #' @param method Currently only `"ashr"`.
 #'
 #' @return Numeric vector of posterior-mean shrunken LFCs.
 #'
 #' @examples
-#' \dontrun{
-#' ohg_shrink_lfc(c(3, 0.1, -2), c(0.2, 2.0, 0.3))
+#' if (requireNamespace("ashr", quietly = TRUE)) {
+#'   ohg_shrink_lfc(c(3, 0.1, -2), c(0.2, 2.0, 0.3))
 #' }
 #'
 #' @export
@@ -26,8 +26,12 @@ ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
   if (any(!is.finite(lfc)) || any(!is.finite(se))) {
     stop("`lfc` and `se` must be finite (no NA/NaN/Inf).", call. = FALSE)
   }
-  if (any(se < 0)) {
-    stop("`se` must be non-negative (it is a standard error).", call. = FALSE)
+  if (any(se <= 0)) {
+    stop(
+      "`se` must be positive (it is a standard error; zero means no uncertainty ",
+      "and gives a degenerate fit).",
+      call. = FALSE
+    )
   }
   if (!requireNamespace("ashr", quietly = TRUE)) {
     stop(

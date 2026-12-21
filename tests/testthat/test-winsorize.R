@@ -26,3 +26,12 @@ test_that("ohg_winsorize tames Inf and validates its arguments", {
   expect_error(ohg_winsorize(c(1, 2), p = 1.5), "in \\(0, 1\\]")
   expect_error(ohg_winsorize("a"), "numeric")
 })
+
+test_that("winsorize warns when nothing is finite or the cap erases the signal", {
+  expect_warning(z <- ohg_winsorize(c(Inf, -Inf, NA_real_)), "no finite values")
+  expect_identical(as.vector(z), c(Inf, -Inf, NA_real_))
+  expect_identical(attr(z, "cap"), NA_real_)
+  expect_warning(z <- ohg_winsorize(c(rep(0, 199), 100)), "every nonzero value became 0")
+  expect_identical(attr(z, "cap"), 0)
+  expect_silent(ohg_winsorize(c(0, 0, 1, 2, 3)))
+})

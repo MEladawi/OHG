@@ -247,3 +247,10 @@ test_that("E_null is NA, not NaN, when no draw has a leading edge", {
     expect_identical(summ$status, "insufficient_perm")
   }
 })
+
+test_that("an overflowing ratio is nonfinite, not ok", {
+  summ <- .nles_summary_from_Eb(c(1e-200, 2e-200, 3e-200, 4e-200), TRUE, 1L, 1L)
+  res <- .nles_from_summary(1:3, rep(1e200, 3), 1, summ)
+  expect_identical(res$NLES_status, "nonfinite")
+  expect_true(is.na(res$NLES) && is.na(res$NLES_signed) && is.na(res$NLES_z))
+})

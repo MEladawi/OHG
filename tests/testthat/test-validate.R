@@ -165,3 +165,11 @@ test_that("ohg_statistic counts only list genes, once each", {
   expect_identical(ohg_statistic(g, c(g[1:3], "absent"), 100L), ref)
   expect_error(ohg_statistic(g, g[1:3], 120L), "length\\(ranked_genes\\)")
 })
+
+test_that("the duplicate warning names the copy actually kept", {
+  expect_warning(validate_inputs(c("a", "b", "a"), NULL, NULL), "keeping the first copy")
+  expect_warning(
+    validate_inputs(c("a", "b", "a"), c(1, 2, 3), NULL),
+    "largest \\|rank_stat\\|"
+  )
+})

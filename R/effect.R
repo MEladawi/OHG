@@ -24,7 +24,7 @@
 #' * `"insufficient_perm"`: fewer than `min_perm_nles` null draws with a non-empty
 #'   leading edge (`NLES` and `NLES_z` are both `NA`).
 #' * `"zero_null_median"`: `E_null` is not a positive finite number.
-#' * `"nonfinite"`: `E_obs` is not finite.
+#' * `"nonfinite"`: `E_obs` or the ratio `E_obs / E_null` is not finite.
 #'
 #' `NLES_z` keeps its own validity rules on top of these: it is also `NA` when the
 #' null spread is ~0 (at most `sqrt(.Machine$double.eps)` times the largest null
@@ -234,11 +234,17 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
     "ok"
   }
   nles <- if (status == "ok") E_obs / summary$E_null else NA_real_
+  # The ratio itself can overflow (1e200 / 1e-200): not a finite magnitude.
+  if (status == "ok" && !is.finite(nles)) {
+    status <- "nonfinite"
+    nles <- NA_real_
+  }
   nles_z <- if (summary$z_gated || !is.finite(E_obs)) {
     NA_real_
   } else {
     (E_obs - summary$E_null) / summary$spread
   }
+  if (!is.finite(nles_z)) nles_z <- NA_real_
   list(
     E_obs = E_obs, E_null = summary$E_null, NLES = nles,
     NLES_signed = dir_sign * nles, NLES_z = nles_z, NLES_status = status

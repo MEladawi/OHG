@@ -78,8 +78,12 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   dup <- duplicated(ranked_genes)
   if (any(dup)) {
     warning(
-      sum(dup), " duplicate gene(s) dropped, keeping the copy with the largest ",
-      "|rank_stat|.",
+      sum(dup), " duplicate gene(s) dropped, keeping ",
+      if (is.null(rank_stat)) {
+        "the first copy."
+      } else {
+        "the copy with the largest |rank_stat| (the first given on a tie)."
+      },
       call. = FALSE
     )
     o <- if (is.null(rank_stat)) {

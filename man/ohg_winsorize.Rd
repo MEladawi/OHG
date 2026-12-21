@@ -16,6 +16,8 @@ genuinely large-effect rather than low-count noise. Default \code{0.99}.}
 \value{
 \code{x} with both tails capped, carrying attributes \code{cap} (the cap value)
 and \code{n_capped} (how many values were clipped) so the transform is inspectable.
+With no finite value \code{x} is returned unchanged (\code{cap = NA}) with a warning; a
+warning also flags a zero cap that turns every nonzero value into 0.
 }
 \description{
 Caps the tails of a SIGNED vector so a few wild values cannot dominate -- a

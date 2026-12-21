@@ -17,6 +17,8 @@
 #'
 #' @return `x` with both tails capped, carrying attributes `cap` (the cap value)
 #'   and `n_capped` (how many values were clipped) so the transform is inspectable.
+#'   With no finite value `x` is returned unchanged (`cap = NA`) with a warning; a
+#'   warning also flags a zero cap that turns every nonzero value into 0.
 #'
 #' @examples
 #' ohg_winsorize(c(0.1, -0.3, 8, -9, 0.2), p = 0.8)
@@ -30,12 +32,27 @@ ohg_winsorize <- function(x, p = 0.99) {
     stop("`p` must be a single number in (0, 1].", call. = FALSE)
   }
   ax <- abs(x)
+  out <- x
+  if (!any(is.finite(ax))) {
+    warning("`x` has no finite values; returned unchanged.", call. = FALSE)
+    attr(out, "cap") <- NA_real_
+    attr(out, "n_capped") <- 0L
+    return(out)
+  }
   cap <- stats::quantile(ax[is.finite(ax)], probs = p, names = FALSE)
   hi <- !is.na(x) & x > cap
   lo <- !is.na(x) & x < -cap
-  out <- x
   out[hi] <- cap
   out[lo] <- -cap
+  # A mostly-zero vector has a zero quantile, and the cap then erases every
+  # nonzero value: say so rather than return an all-zero effect silently.
+  if (cap == 0 && any(x != 0 & !is.na(x))) {
+    warning(
+      "The cap is 0 (most of `x` is zero), so every nonzero value became 0; ",
+      "raise `p`.",
+      call. = FALSE
+    )
+  }
   attr(out, "cap") <- cap
   attr(out, "n_capped") <- sum(hi) + sum(lo)
   out

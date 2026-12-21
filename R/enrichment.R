@@ -438,14 +438,12 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     },
     add = TRUE
   )
-  if (!is.null(seed)) {
-    old_kind <- RNGkind("L'Ecuyer-CMRG")
-    # Restore the kind AFTER the seed restore above. on.exit runs in reverse of
-    # registration when after = FALSE; registering this last (add = TRUE keeps
-    # the seed handler) and with after = FALSE makes the kind reset run first,
-    # then the seed assignment, so the caller sees both as they were.
-    on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE, after = FALSE)
-  }
+  old_kind <- RNGkind("L'Ecuyer-CMRG")
+  # Restore the kind AFTER the seed restore above. on.exit runs in reverse of
+  # registration when after = FALSE; registering this last (add = TRUE keeps the
+  # seed handler) and with after = FALSE makes the kind reset run first, then the
+  # seed assignment, so the caller sees both as they were.
+  on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE, after = FALSE)
 
   # Parallel backend: the package owns plan setup so callers only pass n_cores.
   # Prefer multicore (fork) where supported -- it shares memory copy-on-write, so
@@ -520,7 +518,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         }
       }
       if (is.null(nb)) {
-        if (!is.null(seed)) set.seed(.keyed_seed(seed, m)) # stream keyed to m, not order
+        set.seed(.keyed_seed(seed, m)) # stream keyed to m, not order
         nb <- ohg_permutation_null(v$N, m, n_perm, ctx$boundaries, L = L, X = X)
         fixed_cache <- c(
           fixed_cache, list(list(boundaries = ctx$boundaries, nb = nb))
@@ -986,14 +984,27 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       sum(near_sig), target_hits, n_perm
     ), call. = FALSE)
   } else if (any(near_sig, na.rm = TRUE)) {
+    # Advice in double arithmetic (an integer product overflowed to NA), and a
+    # target only when it lies above the draws these rows already used.
+    advice <- ceiling(as.double(target_hits) * n_tests / alpha)
+    used <- max(out$n_perm_used[which(near_sig)])
     warning(sprintf(
       paste0(
         "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
         "their p-values rest on fewer than target_hits exceedances and carry ",
-        "Monte-Carlo uncertainty. Raise n_perm_max (toward ",
-        "ceil(target_hits * n_tests / alpha) = %.0f) if you need them resolved."
+        "Monte-Carlo uncertainty. Raise n_perm_max%s%s if you need them resolved."
       ),
-      sum(near_sig), b_max, ceiling(target_hits * n_tests / alpha)
+      sum(near_sig), b_max,
+      if (advice > used) {
+        sprintf(" (toward ceil(target_hits * n_tests / alpha) = %.0f)", advice)
+      } else {
+        ""
+      },
+      if (h_max > target_hits) {
+        " and n_perm_refine_max (refinement extends capped pathways up to it)"
+      } else {
+        ""
+      }
     ), call. = FALSE)
   }
 

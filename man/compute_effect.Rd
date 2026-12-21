@@ -61,7 +61,7 @@ reason for \code{NLES}:
 \item \code{"insufficient_perm"}: fewer than \code{min_perm_nles} null draws with a non-empty
 leading edge (\code{NLES} and \code{NLES_z} are both \code{NA}).
 \item \code{"zero_null_median"}: \code{E_null} is not a positive finite number.
-\item \code{"nonfinite"}: \code{E_obs} is not finite.
+\item \code{"nonfinite"}: \code{E_obs} or the ratio \code{E_obs / E_null} is not finite.
 }
 
 \code{NLES_z} keeps its own validity rules on top of these: it is also \code{NA} when the

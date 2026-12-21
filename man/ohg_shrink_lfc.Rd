@@ -9,7 +9,7 @@ ohg_shrink_lfc(lfc, se, method = "ashr")
 \arguments{
 \item{lfc}{Numeric log-fold-changes.}
 
-\item{se}{Numeric standard errors, the same length as \code{lfc}.}
+\item{se}{Numeric standard errors, the same length as \code{lfc}; all positive.}
 
 \item{method}{Currently only \code{"ashr"}.}
 }
@@ -24,8 +24,8 @@ never reverse-engineers an SE from a p-value; this is a user-facing convenience
 only, agnostic to the DE tool that produced the estimates.
 }
 \examples{
-\dontrun{
-ohg_shrink_lfc(c(3, 0.1, -2), c(0.2, 2.0, 0.3))
+if (requireNamespace("ashr", quietly = TRUE)) {
+  ohg_shrink_lfc(c(3, 0.1, -2), c(0.2, 2.0, 0.3))
 }
 
 }
