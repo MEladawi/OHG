@@ -2,7 +2,7 @@
 # Usage: Rscript selftest.R [--lib=path]
 #
 # Runs short versions of level_package.R and fdr.R with and without a deliberate error
-# in one replicate and checks the exit status. Then checks that the
+# in one replicate, and fdr.R with every call dropped, and checks the exit status. Then checks that the
 # report of case_study.R works for a run without any discovery, also in the directory of
 # an earlier run that had some (this one needs dplyr,
 # ggplot2 and stringr and is left out without them).
@@ -26,6 +26,10 @@ check("level_package.R fails on an injected error",
 check("fdr.R passes on a sound build", status("fdr.R", "--reps=40", "--cells=null_collapse") == 0L)
 check("fdr.R fails on an injected error",
   status("fdr.R", "--reps=40", "--cells=null_collapse", "--inject_error=3") == 1L)
+check("fdr.R passes with power on a sound build",
+  status("fdr.R", "--reps=40", "--cells=mixed_collapse") == 0L)
+check("fdr.R fails when no call is made",
+  status("fdr.R", "--reps=40", "--cells=mixed_collapse", "--inject_nocalls=1") == 1L)
 
 # --- a case study without discoveries ---
 if (all(vapply(c("dplyr", "ggplot2", "stringr"), requireNamespace, logical(1), quietly = TRUE))) {
