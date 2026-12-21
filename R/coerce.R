@@ -43,7 +43,7 @@ coerce_gene_sets <- function(gene_sets) {
       )
     }
     ids <- GSEABase::geneIds(gene_sets)
-    return(.dedupe_set_names(purrr::map(ids, .clean_members)))
+    return(.dedupe_set_names(lapply(ids, .clean_members)))
   }
   if (is.list(gene_sets)) {
     nm <- names(gene_sets)
@@ -58,7 +58,7 @@ coerce_gene_sets <- function(gene_sets) {
         call. = FALSE
       )
     }
-    return(.dedupe_set_names(purrr::map(gene_sets, .clean_members)))
+    return(.dedupe_set_names(lapply(gene_sets, .clean_members)))
   }
   stop(
     "`gene_sets` must be a named list, a `.gmt` file path, or a ",

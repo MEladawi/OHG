@@ -9,7 +9,7 @@
                         p_value, n_perm_used, n_exceed, resolution_limited,
                         h_final = NA_integer_, L_hit = NA_integer_,
                         p_ci_low = NA_real_, p_ci_high = NA_real_) {
-  tibble::tibble(
+  list(
     pathway = pathway, direction = direction, set_size = set_m,
     cutoff_rank = st$cutoff,
     overlap = st$overlap, leading_edge_fraction = st$overlap / set_m,
@@ -25,8 +25,22 @@
     E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
     NLES_signed = eff$NLES_signed, NLES_z = eff$NLES_z, NLES_status = eff$NLES_status,
     tied_tails = NA,
-    hits = list(rg[st$le_idx])
+    hits = rg[st$le_idx]
   )
+}
+
+# Bind rows from .result_row() into the result tibble, column by column: every
+# field is a length-1 atomic except `hits`, which becomes a list column. Internal.
+.bind_result_rows <- function(rows) {
+  if (length(rows) == 0L) {
+    return(tibble::tibble())
+  }
+  cols <- names(rows[[1L]])
+  out <- lapply(cols, function(cn) {
+    v <- lapply(unname(rows), `[[`, cn)
+    if (cn == "hits") v else unlist(v, use.names = FALSE)
+  })
+  tibble::as_tibble(stats::setNames(out, cols))
 }
 
 # The result schema with zero rows: every column of ohg_enrichment()'s output, in
@@ -540,7 +554,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       if (!is.null(summ)) {
         gates_m <- c(gates_m, list(list(gate = summ$gate, n = length(keep))))
       }
-      rows_m <- c(rows_m, purrr::imap(keep, function(j, i) {
+      rows_m <- c(rows_m, lapply(seq_along(keep), function(i) {
+        j <- keep[i]
         st <- stats[[j]]
         set <- sets_m[[j]]
         eff <- .nles_from_summary(st$le_idx, ctx$w, ctx$dir_sign, summ)
@@ -601,14 +616,14 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       }
       out
     }
-    groups <- purrr::list_flatten(if (use_par) {
+    groups <- unname(unlist(if (use_par) {
       furrr::future_map2(
         by_size, sizes, build_size,
         .options = furrr::furrr_options(seed = TRUE)
       )
     } else {
-      purrr::map2(by_size, sizes, build_size)
-    })
+      Map(build_size, by_size, sizes)
+    }, recursive = FALSE))
     if (length(groups) == 0L) {
       return(list())
     }
@@ -877,7 +892,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           warn = FALSE
         )
       }
-      rows <- purrr::imap(g$keep, function(j, i) {
+      rows <- lapply(seq_along(g$keep), function(i) {
+        j <- g$keep[i]
         st <- g$stats[[j]]
         set <- g$sets_m[[j]]
         eff <- .nles_from_summary(st$le_idx, g$ctx$w, g$ctx$dir_sign, summ)
@@ -914,11 +930,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       .options = furrr::furrr_options(seed = TRUE)
     )
   } else {
-    purrr::map2(by_size, sizes, score_size_fixed)
+    Map(score_size_fixed, by_size, sizes)
   }
 
   rows <- unlist(lapply(results, `[[`, "rows"), recursive = FALSE)
-  out <- if (length(rows) > 0L) purrr::list_rbind(rows) else tibble::tibble()
+  out <- .bind_result_rows(rows)
   gates <- unlist(lapply(results, `[[`, "gates"), recursive = FALSE)
   # One warning per run for the NLES gates of every set size and direction.
   if (length(gates) > 0L) {

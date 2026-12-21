@@ -16,9 +16,7 @@ Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.2)
 Imports:
-    dplyr,
     methods,
-    purrr (>= 1.0.0),
     stats,
     tibble
 Suggests:

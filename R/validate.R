@@ -192,31 +192,26 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
 #' @export
 prune_gene_sets <- function(gene_sets, universe, min_set_size, N, min_hits = 1L) {
   kept <- list()
-  dropped <- list()
+  drop_name <- character(0)
+  drop_reason <- character(0)
   # m = |T_eff| is bounded above by N because T_eff is an intersection with the
   # universe, so only the lower size filter can ever fire.
   for (nm in names(gene_sets)) {
     t_eff <- intersect(unique(gene_sets[[nm]]), universe)
     m <- length(t_eff)
     if (m < min_set_size || m < min_hits) {
-      dropped[[length(dropped) + 1L]] <- tibble::tibble(
-        pathway = nm,
-        reason = if (m < min_set_size) {
-          sprintf("m=%d < min_set_size=%d", m, min_set_size)
-        } else {
-          sprintf("m=%d < min_hits=%d", m, min_hits)
-        }
-      )
+      drop_name <- c(drop_name, nm)
+      drop_reason <- c(drop_reason, if (m < min_set_size) {
+        sprintf("m=%d < min_set_size=%d", m, min_set_size)
+      } else {
+        sprintf("m=%d < min_hits=%d", m, min_hits)
+      })
     } else {
       kept[[nm]] <- list(genes = t_eff, m = m)
     }
   }
   list(
     kept = kept,
-    dropped = if (length(dropped)) {
-      dplyr::bind_rows(dropped)
-    } else {
-      tibble::tibble(pathway = character(0), reason = character(0))
-    }
+    dropped = tibble::tibble(pathway = drop_name, reason = drop_reason)
   )
 }
