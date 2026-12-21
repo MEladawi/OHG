@@ -74,6 +74,28 @@ Three genes at ranks 1, 3 and 6 of 20: exact p = 55/1140 = 0.0482, 400 seeds.
 | 50 | 0.143 | 0.938 |
 | 100 | 0.096 | 0.950 |
 
+## Cost and seed stability of `target_hits` (`target_hits_cost.R`)
+
+One real contrast: 19,484 ranked genes, 3,428 GO:BP sets (MSigDB 2026.2.Hs), both ends,
+collapsed, Benjamini-Hochberg at 0.05, five seeds. 6 of 6 checks pass: for seed 1, every
+setting gives the same table as a plain `ohg_enrichment()` run, and the time is that of
+this one run on 12 workers. Draws, "capped" and "unstable" (`decision_stable = FALSE`) are
+means over the seeds. A call flips when the set is significant in some seeds but not all.
+
+| `target_hits` | `n_perm_max` | draws (millions) | time (s) | capped | significant sets, min-max | in every seed | in any seed | calls that flip | Jaccard, mean (min) | unstable |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | default (137,120) | 7.1 | 104 | 15.8 | 36-48 | 33 | 51 | 18 | 0.80 (0.74) | 68.0 |
+| 25 | default | 10.2 | 125 | 33.2 | 41-46 | 36 | 49 | 13 | 0.87 (0.79) | 30.0 |
+| 50 | default | 13.5 | 141 | 46.8 | 45-47 | 45 | 49 | 4 | 0.96 (0.94) | 21.8 |
+| 100 | default | 17.8 | 172 | 63.0 | 45-47 | 45 | 49 | 4 | 0.96 (0.94) | 20.2 |
+| 100 | 500,000 | 36.6 | 409 | 34.6 | 44-47 | 44 | 47 | 3 | 0.97 (0.94) | 13.0 |
+| 100 | 1,000,000 | 53.2 | 667 | 26.8 | 44-47 | 44 | 47 | 3 | 0.97 (0.94) | 13.0 |
+
+Raising `target_hits` from 10 to 50 costs 1.4 times the time and cuts the calls that flip
+from 18 to 4. At the default cap, 100 changes no call count compared with 50: the cap, not
+`target_hits`, then limits the smallest p-values. This is one dataset, and seed stability
+measures shuffling error only; it does not say which calls are right.
+
 ## Correlation within a pathway (`correlation_stress.R`)
 
 A known limitation, not a pass or fail check. 20,000 rankings per row, one 20-gene pathway,
