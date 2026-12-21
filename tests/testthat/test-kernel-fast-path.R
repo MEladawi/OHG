@@ -71,3 +71,10 @@ test_that("chunking leaves the draws and their magnitudes unchanged", {
   }
   expect_identical(draw(rep(1:3, c(40, 1, 49))), draw(rep(1L, 90)))
 })
+
+test_that(".mhg_draws accepts no sets, or sets without a hit", {
+  empty <- list(log_stat = numeric(0), cutoff = integer(0), overlap = integer(0),
+    pos = integer(0), draw = integer(0))
+  expect_identical(.mhg_draws(list(), 3L, 50L, L = 10L), empty)
+  expect_identical(.mhg_draws(list(integer(0), integer(0)), 3L, 50L, L = 10L)$overlap, c(0L, 0L))
+})

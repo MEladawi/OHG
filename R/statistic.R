@@ -88,6 +88,12 @@
   overlap <- integer(length(hits))
   cutoff <- rep(NA_integer_, length(hits))
   n <- lengths(hits)
+  if (sum(n) == 0L) { # no hit in any set: nothing to score
+    return(list(
+      log_stat = log_stat, cutoff = cutoff, overlap = overlap, pos = integer(0),
+      draw = integer(0)
+    ))
+  }
   draw <- rep.int(seq_along(hits), n)
   pos <- unlist(hits, use.names = FALSE)
   pos <- pos[order(draw, pos, method = "radix")]
@@ -102,7 +108,7 @@
   q <- q[keep]
   k <- k[keep]
   # Many sets share a pair (q, k), and phyper() is the expensive step: once per pair.
-  pair <- (q - 1) * L + k # in double precision: q * L can exceed the integer range
+  pair <- (as.double(q) - 1) * L + k # q * L can exceed the integer range
   u <- which(!duplicated(pair))
   log_pv <- stats::phyper(
     q = q[u] - 1L, m = m, n = N - m, k = k[u],

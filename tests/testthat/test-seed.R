@@ -89,3 +89,13 @@ test_that("a pathway's NLES does not depend on the other pathways", {
   }
   expect_equal(run(s), run(s["A"]), ignore_attr = TRUE)
 })
+
+test_that("restoring a session without a generator state does not warn", {
+  had <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had) old <- get(".Random.seed", envir = .GlobalEnv)
+  on.exit(if (had) assign(".Random.seed", old, envir = .GlobalEnv))
+  if (had) rm(".Random.seed", envir = .GlobalEnv)
+  restore <- .save_rng()
+  expect_silent(restore()) # nothing was drawn in between
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+})

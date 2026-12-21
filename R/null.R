@@ -47,7 +47,9 @@
   function() {
     suppressWarnings(do.call(RNGkind, as.list(kind)))
     if (is.null(state)) {
-      rm(".Random.seed", envir = .GlobalEnv)
+      if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+        rm(".Random.seed", envir = .GlobalEnv)
+      }
     } else {
       assign(".Random.seed", state, envir = .GlobalEnv)
     }

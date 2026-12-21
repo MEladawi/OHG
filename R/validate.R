@@ -97,7 +97,7 @@
   if (!is.numeric(x)) {
     return(as.character(x))
   }
-  out <- sprintf("%.0f", x)
+  out <- sprintf("%.0f", x + 0) # + 0 turns -0 into 0, which sprintf() writes as "-0"
   out[is.na(x)] <- NA_character_
   out
 }

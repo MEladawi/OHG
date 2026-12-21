@@ -22,7 +22,9 @@
 # equal. A p-value below .P_FLOOR is reported as .P_FLOOR. Internal.
 .exact_p <- function(s, m, N, L, X = 1L, block_end = NULL) {
   p <- rep(1, length(s))
-  u <- unique(s[s < 0]) # a statistic of 0 is "no eligible cutoff", p = 1
+  # A statistic of 0 is "no eligible cutoff", p = 1. So is one within the tolerance of 0:
+  # every placement with an eligible cutoff reaches it.
+  u <- unique(s[.log_cut(s) < 0])
   ends <- if (!is.null(block_end)) unique(block_end[block_end <= L])
   # no eligible cutoff at all: X out of reach, or a first tie block that crosses L
   if (length(u) == 0L || X > min(m, L) || (!is.null(ends) && length(ends) == 0L)) {

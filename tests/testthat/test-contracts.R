@@ -119,3 +119,16 @@ test_that("NaN is not a gene id, like Inf; NA is a missing one", {
   expect_identical(coerce_gene_sets(list(A = c(1, 2, NA))), list(A = c("1", "2")))
   expect_error(validate_inputs(c(1, NaN), NULL, NULL), "whole-number ids")
 })
+
+test_that("zero is written without a sign", {
+  expect_identical(.as_ids(c(-0, 0, 5)), c("0", "0", "5"))
+  ctx <- list(rs = NULL, w = c(0, 1), dir_sign = -1, label = "down", rg = c("a", "b"))
+  summ <- .nles_null_summary(c(1, 2, 3), TRUE, 1L)
+  row <- .result_row(list(
+    le_idx = list(1L), pathway = "A", m = 1L, cutoff = 1L, overlap = 1L, log_stat = 0,
+    p = 1, nles = summ
+  ), 1L, ctx)
+  expect_identical(1 / row$neg_log10_mHG, Inf) # +0, not -0
+  expect_identical(row$NLES, 0)
+  expect_identical(1 / row$NLES_signed, Inf)
+})

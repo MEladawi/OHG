@@ -10,7 +10,7 @@
       cutoff_rank = g$cutoff[i], overlap = g$overlap[i],
       leading_edge_fraction = g$overlap[i] / g$m,
       hits_pos = sum(sgn == 1), hits_neg = sum(sgn == -1), hits_zero = sum(sgn == 0),
-      neg_log10_mHG = -g$log_stat[i] / log(10), p_value = g$p[i]
+      neg_log10_mHG = 0 - g$log_stat[i] / log(10), p_value = g$p[i] # 0 -: never -0
     ),
     .nles_from_summary(le, ctx$w, ctx$dir_sign, g$nles),
     list(tied_tails = NA, hits = ctx$rg[le])

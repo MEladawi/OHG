@@ -129,6 +129,6 @@
   }
   list(
     E_obs = E_obs, E_null = summary$E_null, n_perm_nles = summary$B, NLES = nles,
-    NLES_signed = dir_sign * nles, NLES_status = status
+    NLES_signed = dir_sign * nles + 0, NLES_status = status # + 0: never -0
   )
 }

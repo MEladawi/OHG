@@ -152,6 +152,11 @@ test_that("the columns do not interact: one score at a time gives identical valu
   )
 })
 
+test_that("a score within the tolerance of 0 has p = 1, as every placement reaches it", {
+  # it used to run the pass and count only placements with at least X hits in the top L
+  expect_identical(.exact_p(c(-5e-13, -1e-13), 5L, 500L, 10L, 3L), c(1, 1))
+})
+
 test_that("a large tied ranking agrees with direct sampling and with separate runs", {
   set.seed(6)
   N <- 12000L
