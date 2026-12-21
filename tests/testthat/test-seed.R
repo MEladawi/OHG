@@ -44,3 +44,16 @@ test_that("without weight nothing is drawn and the session RNG is untouched", {
   expect_identical(.Random.seed, before)
   expect_error(run_seed(), "drew")
 })
+
+test_that("without weight not even the cached Box-Muller deviate is lost", {
+  kind <- RNGkind()
+  on.exit(do.call(RNGkind, as.list(kind)))
+  RNGkind(normal.kind = "Box-Muller")
+  pair <- function(between = NULL) {
+    set.seed(12)
+    x <- rnorm(1)
+    force(between)
+    c(x, rnorm(1))
+  }
+  expect_identical(pair(run_seed(weight = NULL)), pair())
+})

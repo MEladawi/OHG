@@ -318,11 +318,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # advances the generator, so the caller's generator and state are restored on exit.
   if (is.null(v$weight)) {
     seed <- NULL
-  } else if (is.null(seed)) {
-    seed <- sample.int(.Machine$integer.max, 1L)
+  } else {
+    if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
+    restore_rng <- .use_lecuyer()
+    on.exit(restore_rng(), add = TRUE)
   }
-  restore_rng <- .use_lecuyer()
-  on.exit(restore_rng(), add = TRUE)
   block_ends <- lapply(ctxs, `[[`, "block_end")
   bundles <- .bundle_groups(groups, block_ends)
   jobs <- .make_jobs(groups, bundles, N, L, X, seed, n_perm, robust_nles)

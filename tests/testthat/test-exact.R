@@ -131,6 +131,8 @@ test_that("the p-value never falls below the statistic, and grows with it", {
   # a statistic of 0 has no eligible cutoff
   expect_identical(.exact_p(c(0, 0), 60L, 2000L, 500L), c(1, 1))
   expect_identical(.exact_p(-1, 3L, 2000L, 500L, X = 4L), 1)
+  # neither does a list whose first tie block crosses L
+  expect_identical(.exact_p(c(-1, 0), 5L, 100L, 20L, 1L, rep(30L, 20)), c(1, 1))
 })
 
 test_that("the columns do not interact: one score at a time gives identical values", {

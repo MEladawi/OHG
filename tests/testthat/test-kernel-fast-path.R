@@ -68,8 +68,10 @@ test_that(".critical_cutoffs finds the deepest eligible cutoff of each overlap",
     stats::phyper(q - 1L, 12L, 288L, k, lower.tail = FALSE, log.p = TRUE)
   })
   ends <- c(3L, 4L, 20L, 77L) # the block after 77 crosses L = 80
+  tail[outer(1:12, 1:80, ">")] <- Inf # q hits need at least q ranks
+  deepest <- function(x) apply(tail <= .log_cut(x), 1L, function(ok) max(0L, which(ok)))
   for (X in c(1L, 4L)) {
-    ref <- sapply(s, function(x) rowSums(tail <= .log_cut(x)))[X:12, ]
+    ref <- sapply(s, deepest)[X:12, ]
     got <- .critical_cutoffs(s, 12L, 300L, 80L, X)
     expect_equal(got, ref[seq_len(nrow(got)), ])
     # the rows left out reach every score at L already, or there are none

@@ -130,3 +130,44 @@ test_that("edge cases: equal tails from different ranks, ties blocking every cut
   )
   expect_identical(nrow(e), 0L)
 })
+
+test_that("equal tails from different tie blocks are tied, whatever the rounding", {
+  # One eligible block at each end: all 3 of the first 3 genes, 4 of the last 5. The two
+  # probabilities are equal as integer counts and differ by one ulp when computed.
+  expect_identical(
+    choose(14, 3) * choose(48, 5), sum(choose(14, 4:5) * choose(34, 1:0)) * choose(48, 3)
+  )
+  g <- sprintf("g%02d", 1:48)
+  rs <- rep(c(1, 0, -1), c(3, 40, 5))
+  s <- list(S = g[c(1:3, 10:16, 44:47)])
+  run <- function(rs, ...) {
+    ohg_enrichment_quiet(g, s, rank_stat = rs, direction = "both", weight = 1:48, seed = 1, ...)
+  }
+  tails <- run(rs)
+  expect_equal(tails$p_value, rep(choose(14, 3) / choose(48, 3), 2), tolerance = 1e-14)
+  for (x in list(rs, -rs)) {
+    r <- run(x, collapse_both = TRUE)
+    expect_identical(r$direction, "up")
+    expect_true(r$tied_tails)
+    expect_identical(r$p_value, 2 * min(tails$p_value))
+  }
+})
+
+test_that(".family_p uses a relative tolerance and a fixed tie rule", {
+  one <- function(p, nl10 = c(1, 1), direction = c("up", "down")) {
+    .family_p(c("S", "S"), p, nl10, direction)
+  }
+  ulp <- 1 + .Machine$double.eps
+  # an ulp is a tie at any scale, and the order of the rows does not matter
+  for (p in c(0.02, 1e-200)) {
+    for (q in list(c(p * ulp, p), c(p, p * ulp))) {
+      expect_identical(one(q), list(keep = 1L, p = 2 * p, tied = TRUE))
+      expect_identical(one(q, direction = c("down", "up")), list(keep = 2L, p = 2 * p, tied = TRUE))
+    }
+  }
+  # a factor of two is not a tie, however small the numbers
+  expect_identical(one(c(2e-200, 1e-200)), list(keep = 2L, p = 2e-200, tied = FALSE))
+  # equal p: the sharper statistic decides, and the p-value is still that of the smaller tail
+  expect_identical(one(c(0.02, 0.02 * ulp), c(1, 3)), list(keep = 2L, p = 0.04, tied = FALSE))
+  expect_identical(.family_p("A", 0.7, 1, "down"), list(keep = 1L, p = 1, tied = FALSE))
+})
