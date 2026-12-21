@@ -21,15 +21,13 @@
 # The center of a set of magnitudes: median or mean. Both add values before they divide,
 # which can overflow for finite values near the end of the double range; the sum is then
 # taken over the values divided by their number. Internal.
-.center <- function(robust) {
+.center <- function(x, robust) {
   f <- if (robust) stats::median else mean
-  function(x) {
-    out <- f(x)
-    if (length(x) > 0L && !is.finite(out) && all(is.finite(x))) {
-      out <- f(x / length(x)) * length(x)
-    }
-    out
+  out <- f(x)
+  if (length(x) > 0L && !is.finite(out) && all(is.finite(x))) {
+    out <- f(x / length(x)) * length(x)
   }
+  out
 }
 
 # The magnitudes of the leading edges of one .mhg_draws() call, one per draw that has a
@@ -38,7 +36,7 @@
 .eb_from_draws <- function(edges, weight, robust) {
   x <- as.double(abs(weight))[edges$pos] # an integer sum could overflow
   if (!robust) {
-    return(vapply(split(x, edges$draw), .center(FALSE), numeric(1), USE.NAMES = FALSE))
+    return(vapply(split(x, edges$draw), .center, numeric(1), robust = FALSE, USE.NAMES = FALSE))
   }
   x <- x[order(edges$draw, x, method = "radix")]
   n <- edges$overlap[edges$overlap > 0L]
@@ -62,7 +60,7 @@
 .nles_null_summary <- function(E_b, robust, min_perm_nles) {
   B <- length(E_b)
   # NA, not the NaN that mean(numeric(0)) gives, when no draw had a leading edge
-  E_null <- if (B == 0L) NA_real_ else .center(robust)(E_b)
+  E_null <- if (B == 0L) NA_real_ else .center(E_b, robust)
   status <- if (B < min_perm_nles) {
     "insufficient_perm"
   } else if (!is.finite(E_null)) {
@@ -120,7 +118,7 @@
       NLES_signed = NA_real_, NLES_status = "no_weight"
     ))
   }
-  E_obs <- .center(summary$robust)(abs(weight[le_obs]))
+  E_obs <- .center(abs(weight[le_obs]), summary$robust)
   status <- summary$status
   nles <- if (status == "ok") E_obs / summary$E_null else NA_real_
   # E_obs, or the ratio itself (1e200 / 1e-200), can be beyond the double range.

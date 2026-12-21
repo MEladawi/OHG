@@ -80,7 +80,7 @@ finish <- function() {
 # `q`, the probability `mass` between neighboring thresholds, and `attained`: whether some
 # placement has this score (many thresholds are the best tail of no placement, and with
 # X > 1 the tails of fewer hits never count). Scores within the tie tolerance of the
-# package (1e-12) are one score.
+# package (.LOG_TOL) are one score.
 exact_null <- function(N, m, L, X = 1L, boundaries = seq_len(N)) {
   j <- seq_len(m)
   tail_at <- function(k) stats::phyper(j - 1, m, N - m, k, lower.tail = FALSE, log.p = TRUE)
@@ -88,7 +88,7 @@ exact_null <- function(N, m, L, X = 1L, boundaries = seq_len(N)) {
   tails <- lapply(ends, tail_at)
   s <- sort(unique(c(0, unlist(tails))))
   s <- s[is.finite(s)]
-  group <- cumsum(c(TRUE, diff(s) > 1e-12 * pmax(1, abs(s[-1]))))
+  group <- cumsum(c(TRUE, diff(s) > OHG:::.LOG_TOL * pmax(1, abs(s[-1]))))
   score <- as.vector(tapply(s, group, min))
   limit <- as.vector(tapply(s, group, max))
   alive <- matrix(0, m + 1L, length(score)) # rows: 0..m hits so far

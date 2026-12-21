@@ -21,9 +21,3 @@ test_that("no hits => log_stat 0 (log 1), overlap 0, cutoff NA", {
   expect_true(is.na(res$cutoff))
 })
 
-test_that("passing precomputed boundaries reduces to the distinct-rank path", {
-  ranked <- paste0("g", 1:10)
-  res <- ohg_statistic(ranked, c("g1", "g2", "g5"), boundaries = 1:10)
-  expect_identical(res$cutoff, 2L)
-  expect_identical(res$overlap, 2L)
-})

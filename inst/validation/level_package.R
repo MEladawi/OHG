@@ -17,6 +17,7 @@ arg <- parse_args(list(reps = 60000L, workers = 6L, out = "level_package.rds", l
   inject_error = 0L))
 library(parallel)
 N <- 500L
+L <- OHG:::.cutoff_limit(0.25, N)
 set.seed(1)
 rs_tied <- sort(round(stats::rnorm(N), 1), decreasing = TRUE)
 cells <- list(
@@ -30,7 +31,7 @@ one <- function(r, cell, N, inject) {
   x <- run_replicate({
     if (r == inject) stop("deliberate error")
     OHG::ohg_enrichment(genes, s, rank_stat = cell$rs, direction = "up",
-      min_hits = cell$X)
+      max_cutoff_frac = 0.25, min_hits = cell$X)
   })
   list(status = x$status, msg = x$msg, p = switch(x$status, ok = x$res$p_value, empty = 1, NA_real_))
 }
@@ -51,8 +52,7 @@ for (nm in names(cells)) {
   cat(sprintf("%s: %d replicates, %.0f s\n", nm, arg$reps, proc.time()[[3]] - t0))
   check_errors(status, seq_along(x), vapply(x, `[[`, "", "msg"), nm)
   p <- p[status != "error"]
-  b <- if (is.null(cell$rs)) seq_len(N) else OHG:::tie_boundaries(cell$rs)
-  nu <- exact_null(N, 20L, 125L, cell$X, boundaries = b)
+  nu <- exact_null(N, 20L, L, cell$X, boundaries = OHG:::tie_boundaries(cell$rs, N))
   ex <- vapply(grid, function(t) sum(nu$mass[nu$q <= t + 1e-12]), numeric(1))
   obs <- vapply(grid, function(t) mean(p <= t + 1e-12), numeric(1))
   z <- (obs - ex) / sqrt(ex * (1 - ex) / length(p))

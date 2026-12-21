@@ -18,7 +18,7 @@ crit <- max(nu$score[nu$q <= alpha])
 deepest <- vapply(seq_len(m), function(j) {
   k <- j:L
   s <- stats::phyper(j - 1, m, N - m, k, lower.tail = FALSE, log.p = TRUE)
-  max(0L, k[s <= crit + 1e-12 * abs(crit)])
+  max(0L, k[s <= OHG:::.log_cut(crit)])
 }, numeric(1))
 cat(sprintf("exact size of the test at %.2f: %.4f\n", alpha, size))
 set.seed(937014)

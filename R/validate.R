@@ -21,6 +21,19 @@
   invisible(x)
 }
 
+# Stop unless `method` is one of stats::p.adjust.methods. Internal.
+.check_method <- function(method) {
+  if (!is.character(method) || length(method) != 1L ||
+    !method %in% stats::p.adjust.methods) {
+    stop(
+      "`p_adjust_method` must be one of: ",
+      paste(stats::p.adjust.methods, collapse = ", "), ".",
+      call. = FALSE
+    )
+  }
+  invisible(method)
+}
+
 # Stop unless `x` is TRUE or FALSE. Internal.
 .check_flag <- function(x, arg) {
   if (!isTRUE(x) && !isFALSE(x)) {
@@ -144,13 +157,12 @@
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
 #' @param rank_stat Numeric ordering statistic aligned to `ranked_genes`, or `NULL`.
 #' @param weight Numeric magnitude aligned to `ranked_genes`, or `NULL`.
-#' @param p_adjust_method One of `stats::p.adjust.methods`.
 #'
 #' @return A list with the de-duplicated `ranked_genes`, aligned `rank_stat` and
 #'   `weight`, and `N`.
 #'
 #' @noRd
-validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "BH") {
+validate_inputs <- function(ranked_genes, rank_stat, weight) {
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
   weight <- .as_vector(weight, "weight")
@@ -176,14 +188,6 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   # names carry nothing beyond that check
   rank_stat <- unname(rank_stat)
   weight <- unname(weight)
-  if (!is.character(p_adjust_method) || length(p_adjust_method) != 1L ||
-    !p_adjust_method %in% stats::p.adjust.methods) {
-    stop(
-      "`p_adjust_method` must be one of: ",
-      paste(stats::p.adjust.methods, collapse = ", "), ".",
-      call. = FALSE
-    )
-  }
 
   n0 <- length(ranked_genes)
   if (!is.null(rank_stat) &&

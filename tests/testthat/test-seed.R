@@ -47,8 +47,8 @@ test_that("without weight nothing is drawn and the session RNG is untouched", {
 })
 
 test_that("without weight not even the cached Box-Muller deviate is lost", {
-  kind <- RNGkind()
-  on.exit(suppressWarnings(do.call(RNGkind, as.list(kind))))
+  restore <- .save_rng()
+  on.exit(restore())
   RNGkind(normal.kind = "Box-Muller")
   pair <- function(between = NULL) {
     set.seed(12)
@@ -62,8 +62,8 @@ test_that("without weight not even the cached Box-Muller deviate is lost", {
 
 test_that("the draws do not depend on the session's generator, which is put back", {
   ref <- run_seed(seed = 4)
-  kind <- RNGkind()
-  on.exit(suppressWarnings(do.call(RNGkind, as.list(kind))))
+  restore <- .save_rng()
+  on.exit(restore())
   suppressWarnings(RNGkind("Knuth-TAOCP-2002", "Ahrens-Dieter", "Rounding"))
   set.seed(1)
   state <- .Random.seed

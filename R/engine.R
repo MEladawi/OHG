@@ -105,7 +105,7 @@
 
 # Score all groups: adds the exact p-values `p` and the null summary `nles` to each.
 # Internal.
-.score_groups <- function(groups, jobs, run, workers = 1L) {
+.score_groups <- function(groups, jobs, run, workers) {
   bins <- .balance_jobs(vapply(jobs, `[[`, integer(1), "m"), workers)
   work <- lapply(bins, function(b) jobs[b])
   scored <- if (workers > 1L) .on_workers(work, run) else lapply(work, .score_jobs, run = run)

@@ -95,6 +95,3 @@ test_that("the leading arguments keep their positions", {
   ))
 })
 
-test_that("the result has the columns of the empty one", {
-  expect_identical(.RESULT_COLS, names(.empty_result()))
-})

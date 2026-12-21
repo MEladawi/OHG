@@ -45,7 +45,11 @@ if (nzchar(arg$de) || nzchar(arg$from)) {
   bare <- within(inp, ranked$weight <- NULL) # the calls do not need the weight
   limits <- c(0.10, 0.25, 0.50)
   by_limit <- lapply(stats::setNames(limits, format(limits)), function(f) {
-    r <- case_run(bare, arg$workers, utils::modifyList(CASE_ARGS, list(max_cutoff_frac = f)))
+    r <- if (f == CASE_ARGS$max_cutoff_frac) { # the main run; p-values ignore the weight
+      ohg
+    } else {
+      case_run(bare, arg$workers, utils::modifyList(CASE_ARGS, list(max_cutoff_frac = f)))
+    }
     called(r$pathway, r$p_adjust)
   })
   t_gsea <- system.time(gsea_runs <- lapply(SEEDS, function(seed) {

@@ -231,8 +231,10 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   .check_seed(seed)
   .check_flag(robust_nles, "robust_nles")
   .check_flag(collapse_both, "collapse_both")
+  .check_method(p_adjust_method)
 
-  v <- validate_inputs(ranked_genes, rank_stat, weight, p_adjust_method)
+  v <- validate_inputs(ranked_genes, rank_stat, weight)
+  has_weight <- !is.null(v$weight)
   N <- v$N
   sets <- .match_sets(
     coerce_gene_sets(gene_sets), v$ranked_genes, max(min_set_size, min_hits)
@@ -253,6 +255,21 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # statistic, its exact p-value and the null draws of NLES all use the same L and X.
   L <- .cutoff_limit(max_cutoff_frac, N)
   X <- min_hits
+  # The resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
+  finish <- function(out) structure(out, L_used = L, X_used = X)
+  # No tested pathway can have an eligible leading edge: return the empty result with the
+  # full schema rather than an error, so pipelines that bind results across contrasts keep
+  # working.
+  if (X > L) {
+    warning(sprintf(
+      paste0(
+        "No cutoff is possible: min_hits = %d is larger than the deepest cutoff ",
+        "L = %d (ceil(max_cutoff_frac * N)); returning an empty result."
+      ),
+      X, L
+    ), call. = FALSE)
+    return(finish(.empty_result()))
+  }
 
   # Multiple-testing family size = every hypothesis that was TESTED, not just the
   # rows that survived the overlap >= 1 drop. A pathway whose hits all fall
@@ -271,35 +288,23 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   ctxs <- lapply(dirs, function(d) .run_context(v, d, L))
   groups <- .observed_groups(sets, ctxs, N, L, X)
 
-  # No tested pathway had an eligible leading edge (no hit within the top L, fewer
-  # than X there, or every cutoff blocked by a tie block crossing L): return the
-  # empty result with the full schema rather than an error, so pipelines that bind
-  # results across contrasts keep working.
+  # No hit within the top L, fewer than X there, or every cutoff blocked by a tie block
+  # crossing L.
   if (length(groups) == 0L) {
     warning(sprintf(
-      if (X > L) {
-        paste0(
-          "No cutoff is possible: min_hits = %d is larger than the deepest cutoff ",
-          "L = %d (ceil(max_cutoff_frac * N)); returning an empty result."
-        )
-      } else {
-        paste0(
-          "No pathway had an eligible leading edge (at least min_hits = %d hit(s) ",
-          "within the top L = %d ranks); returning an empty result."
-        )
-      },
+      paste0(
+        "No pathway had an eligible leading edge (at least min_hits = %d hit(s) ",
+        "within the top L = %d ranks); returning an empty result."
+      ),
       X, L
     ), call. = FALSE)
-    out <- .empty_result()
-    attr(out, "L_used") <- L
-    attr(out, "X_used") <- X
-    return(out)
+    return(finish(.empty_result()))
   }
 
   run <- list(
     N = N, L = L, X = X, n_perm = n_perm, robust = robust_nles,
     min_perm_nles = min_perm_nles, block_ends = lapply(ctxs, `[[`, "block_end"),
-    weights = if (!is.null(v$weight)) lapply(ctxs, `[[`, "w")
+    weights = if (has_weight) lapply(ctxs, `[[`, "w")
   )
   # The null draws of NLES, the only use of random numbers. seed = NULL: draw the seed from
   # the caller's RNG ONCE, before its state is saved. The restore then leaves the caller's
@@ -307,7 +312,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # an outer set.seed() still makes them reproducible. Without weights the generator is not
   # touched at all.
   streams <- NULL
-  if (!is.null(v$weight)) {
+  if (has_weight) {
     if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
     restore_rng <- .save_rng()
     on.exit(restore_rng(), add = TRUE)
@@ -317,7 +322,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # a worker without a job only costs its start
   groups <- .score_groups(groups, jobs, run, workers = min(n_cores, length(jobs)))
 
-  if (!is.null(v$weight)) { # one warning per run for the NLES gates of all groups
+  if (has_weight) { # one warning per run for the NLES gates of all groups
     msg <- .nles_gate_message(
       lapply(groups, `[[`, "nles"), lengths(lapply(groups, `[[`, "pathway")),
       robust_nles, min_perm_nles
@@ -343,8 +348,5 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     out$p_value, -out$neg_log10_mHG, out$pathway, out$direction,
     method = "radix"
   ), .RESULT_COLS]
-  # Resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
-  attr(out, "L_used") <- L
-  attr(out, "X_used") <- X
-  out
+  finish(out)
 }

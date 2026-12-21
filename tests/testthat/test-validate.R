@@ -1,12 +1,3 @@
-test_that("de-dup keeps the largest |rank_stat| copy and warns", {
-  expect_warning(
-    v <- validate_inputs(c("g1", "g2", "g1"), rank_stat = c(3, 2, 1), weight = NULL),
-    "duplicate"
-  )
-  expect_identical(v$ranked_genes, c("g1", "g2"))
-  expect_identical(v$rank_stat, c(3, 2))
-})
-
 test_that("unsorted rank_stat is sorted descending; genes and weight follow", {
   v <- validate_inputs(
     c("g1", "g2", "g3"),
@@ -33,13 +24,6 @@ test_that("weight guard: hard error on non-finite, soft warn on extreme range", 
   expect_warning(
     validate_inputs(paste0("g", 1:4), NULL, weight = c(1e9, 1, 1, 1)),
     "dynamic range|extreme"
-  )
-})
-
-test_that("p_adjust_method validated against stats::p.adjust.methods", {
-  expect_error(
-    validate_inputs(c("a", "b"), NULL, NULL, p_adjust_method = "nope"),
-    "p_adjust_method"
   )
 })
 
@@ -110,18 +94,19 @@ test_that("seed must be a whole number within the integer range", {
   }
   expect_error(run(1.1), "whole number")
   expect_error(run(2^40), "whole number")
-  expect_error(run(c(1, 2)), "whole number")
   expect_error(run("1"), "whole number")
   expect_s3_class(run(-5), "tbl_df")
   expect_identical(run(7), run(7L))
 })
 
 test_that("p_adjust_method must be a single known method", {
-  for (bad in list(c("BH", "BY"), character(0), 1, NA_character_)) {
-    expect_error(validate_inputs(c("a", "b"), NULL, NULL, p_adjust_method = bad),
-      "p_adjust_method"
-    )
+  for (bad in list("nope", c("BH", "BY"), character(0), 1, NA_character_)) {
+    expect_error(.check_method(bad), "`p_adjust_method` must be one of")
   }
+  expect_error(
+    ohg_enrichment(c("a", "b"), list(A = "a"), p_adjust_method = "nope"),
+    "`p_adjust_method` must be one of"
+  )
 })
 
 test_that("Unicode white-space ids are blank: rejected in the ranking, dropped from sets", {

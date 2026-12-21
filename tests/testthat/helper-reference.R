@@ -24,9 +24,8 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 # The magnitudes of null leading edges given as a list of positions. A draw without a
 # leading edge has none.
 eb_from_leidx <- function(le_idx_b, weight, robust) {
-  center <- .center(robust)
   le_idx_b <- le_idx_b[lengths(le_idx_b) > 0L]
-  vapply(le_idx_b, function(idx) as.double(center(abs(weight)[idx])), numeric(1))
+  vapply(le_idx_b, function(idx) as.double(.center(abs(weight)[idx], robust)), numeric(1))
 }
 
 # NLES of one leading edge `le_obs` against null leading edges.

@@ -66,14 +66,6 @@ test_that("both-direction rows match separate up/down runs (shared-null safety)"
   up <- run("up")
   dn <- run("down")
 
-  bu <- both[both$direction == "up", ]
-  bd <- both[both$direction == "down", ]
-  expect_equal(bu$p_value[order(bu$pathway)], up$p_value[order(up$pathway)])
-  expect_equal(bd$p_value[order(bd$pathway)], dn$p_value[order(dn$pathway)])
-  # effect axis too: null reuse must not corrupt direction-specific E_obs / NLES
-  expect_equal(bd$E_obs[order(bd$pathway)], dn$E_obs[order(dn$pathway)])
-  expect_equal(bd$NLES_signed[order(bd$pathway)], dn$NLES_signed[order(dn$pathway)])
-
   # Everything but p_adjust is identical, not just close: neither the p-values nor the
   # NLES null look at the other tail.
   sep <- rbind(up, dn)

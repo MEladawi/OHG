@@ -46,11 +46,15 @@
 # `ends` are the ends of the tie blocks within the top L, NULL without ties. Internal.
 .critical_cutoffs <- function(s, m, N, L, X, ends = NULL) {
   cut <- .log_cut(s)
+  # Every score starts the search at the same (q, k) pairs: phyper() once per pair.
   reaches <- function(q, k, cut) {
-    stats::phyper(q - 1, m, N - m, k, lower.tail = FALSE, log.p = TRUE) <= cut
+    pair <- (q - 1) * L + k # in double precision: q * L can exceed the integer range
+    u <- which(!duplicated(pair))
+    tail <- stats::phyper(q[u] - 1, m, N - m, k[u], lower.tail = FALSE, log.p = TRUE)
+    tail[match(pair, pair[u])] <= cut
   }
   q <- X:min(m, L)
-  q <- q[seq_len(match(TRUE, reaches(q, L, min(cut)), nomatch = length(q)))]
+  q <- q[seq_len(match(TRUE, reaches(q, rep(L, length(q)), min(cut)), nomatch = length(q)))]
   # Bisection for every overlap and score. q hits need at least q ranks, so the search is
   # over q..L, and q - 1 stands for "none".
   Q <- rep.int(q, length(s))

@@ -32,8 +32,8 @@ test_that("draws are chunked by their hits, at most 50000 to a chunk", {
 })
 
 test_that("each set size has its own stream, whatever the other sizes and the session", {
-  kinds <- RNGkind()
-  on.exit(suppressWarnings(do.call(RNGkind, as.list(kinds))))
+  restore <- .save_rng()
+  on.exit(restore())
   a <- .size_streams(5L, c(3L, 10L))
   suppressWarnings(RNGkind("Wichmann-Hill", "Box-Muller", "Rounding"))
   b <- .size_streams(5L, 10L)
