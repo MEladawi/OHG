@@ -51,8 +51,7 @@ test_that("the cutoff limit snaps products within a few ulps of an integer", {
   # a set at ranks 6-8 needs L = 8 to reach three hits, so with L = 7 it has no
   # eligible cutoff and is not reported
   r <- ohg_enrichment_quiet(genes, list(S = genes[c(6:8, 90:95)], TOP = genes[1:5]),
-    min_hits = 3L, max_cutoff_frac = 0.07,
-    n_perm = 200L, seed = 1, direction = "up"
+    min_hits = 3L, max_cutoff_frac = 0.07, direction = "up"
   )
   expect_identical(attr(r, "L_used"), 7L)
   expect_identical(r$pathway, "TOP")
@@ -65,8 +64,7 @@ test_that("rows tied on p_value are ordered by statistic, then pathway and direc
     Q = genes[c(55, 57, 59)]
   )
   r <- ohg_enrichment_quiet(genes, sets,
-    direction = "both",
-    n_perm = 50L, seed = 1
+    direction = "both"
   )
   o <- order(r$p_value, -r$neg_log10_mHG, r$pathway, r$direction, method = "radix")
   expect_identical(o, seq_len(nrow(r)))
@@ -93,10 +91,10 @@ test_that("collapse_both treats mirror-image tails as tied and keeps up", {
   # equal enrichment at both ends: the two tails are mathematically equal
   sets <- list(MIRROR = genes[c(1, 2, 4, 37, 39, 40)], TOP = genes[1:5])
   r <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", collapse_both = TRUE, n_perm = 200L, seed = 3
+    direction = "both", collapse_both = TRUE
   )
   both <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", n_perm = 200L, seed = 3
+    direction = "both"
   )
   mb <- both[both$pathway == "MIRROR", ]
   expect_identical(mb$p_value[1], mb$p_value[2])
@@ -113,19 +111,17 @@ test_that("edge cases: equal tails from different ranks, ties blocking every cut
   g <- paste0("g", 1:48)
   # the two tails come from different rank patterns yet are mathematically equal
   ss <- list(equal = g[c(1:3, 19:25, 44, 45, 47, 48)])
-  z <- ohg_enrichment_quiet(g, ss, direction = "both",
-    n_perm = 500L, seed = 1)
+  z <- ohg_enrichment_quiet(g, ss, direction = "both")
   expect_true(.log_le(-z$neg_log10_mHG[1] * log(10), -z$neg_log10_mHG[2] * log(10)))
   expect_true(.log_le(-z$neg_log10_mHG[2] * log(10), -z$neg_log10_mHG[1] * log(10)))
-  zc <- ohg_enrichment_quiet(g, ss, direction = "both", collapse_both = TRUE, n_perm = 500L, seed = 1)
+  zc <- ohg_enrichment_quiet(g, ss, direction = "both", collapse_both = TRUE)
   expect_identical(z$p_value[1], z$p_value[2]) # one null serves both tails
   expect_identical(zc$direction, "up")
   expect_true(zc$tied_tails)
   # one tie block over the whole list: no cutoff within the top L is eligible
   g100 <- paste0("g", 1:100)
   expect_warning(
-    e <- ohg_enrichment(g100, list(top = g100[1:3]), rank_stat = rep(1, 100),
-      n_perm = 100L, min_perm_nles = 100L, seed = 1),
+    e <- ohg_enrichment(g100, list(top = g100[1:3]), rank_stat = rep(1, 100), min_perm_nles = 100L),
     "No pathway had an eligible leading edge"
   )
   expect_identical(nrow(e), 0L)

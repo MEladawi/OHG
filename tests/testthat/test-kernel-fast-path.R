@@ -1,26 +1,6 @@
-# Regression guard for the mHG kernels on hit positions, with and without ties.
-# log-statistics are compared within a numeric tolerance: phyper() can differ by a
-# few ulps across platforms and R versions. The discrete outputs -- overlaps and
-# leading-edge indices -- must match exactly. The golden was regenerated when the
-# kernel adopted the .log_le tie rule (deepest tolerance-tied minimum wins): before
-# that, an exact `==` on mathematically equal tails let floating-point noise pick
-# the cutoff, which changed 3 draws of the 250_5 group between platforms.
-test_that("ohg_permutation_null matches the kernel golden", {
-  golden <- readRDS(test_path("fixtures", "kernel_golden.rds"))
-  got <- kernel_fixture()
-  for (grp in c("tie_free", "tied")) {
-    expect_named(got[[grp]], names(golden[[grp]]))
-    for (nm in names(golden[[grp]])) {
-      a <- got[[grp]][[nm]]
-      b <- golden[[grp]][[nm]]
-      expect_equal(a$log_stat_b, b$log_stat_b, tolerance = 1e-12, label = paste(grp, nm))
-      expect_identical(a$overlap_b, b$overlap_b, label = paste(grp, nm))
-      expect_identical(a$le_idx_b, b$le_idx_b, label = paste(grp, nm))
-    }
-  }
-})
+# .mhg_draws(), which scores many sets at once, against .mhg_core(), the definition.
 
-test_that("the position kernels are identical to .mhg_core, tied and untied", {
+test_that(".mhg_draws is identical to .mhg_core, tied and untied", {
   set.seed(11L)
   for (rep in seq_len(150L)) {
     N <- sample(c(12L, 60L, 400L), 1L)
@@ -37,29 +17,27 @@ test_that("the position kernels are identical to .mhg_core, tied and untied", {
     be <- .block_ends(b, N)
     draws <- lapply(1:4, function(i) sample.int(N, m))
     ref <- lapply(draws, function(pos) .mhg_core(seq_len(N) %in% pos, m, N, b, L = L, X = X))
-    got <- lapply(draws, function(pos) .mhg_core_pos(sort(pos), m, N, be, L = L, X = X))
-    expect_identical(got, ref)
     hits <- lapply(draws, function(p) p[p <= L])
     all_at_once <- .mhg_draws(hits, m, N, be, L = L, X = X)
     log_stat <- vapply(ref, `[[`, numeric(1), "log_stat")
     le_idx <- lapply(ref, `[[`, "le_idx")
     expect_identical(all_at_once, list(
-      log_stat = log_stat, overlap = vapply(ref, `[[`, integer(1), "overlap"),
+      log_stat = log_stat, cutoff = vapply(ref, `[[`, integer(1), "cutoff"),
+      overlap = vapply(ref, `[[`, integer(1), "overlap"),
       pos = as.integer(unlist(le_idx)), draw = rep(1:4, lengths(le_idx))
     ))
     # the magnitudes of all draws at once equal the definition, one draw at a time
     w <- rnorm(N) * sample(0:1, N, replace = TRUE)
     for (robust in c(TRUE, FALSE)) {
       expect_identical(
-        .eb_from_draws(all_at_once, w, robust), .eb_from_leidx(le_idx, w, robust)
+        .eb_from_draws(all_at_once, w, robust), eb_from_leidx(le_idx, w, robust)
       )
     }
   }
   # no hits at all
-  expect_identical(
-    .mhg_core_pos(integer(0), 0L, 50L, L = 10L),
-    .mhg_core(logical(50L), 0L, 50L, seq_len(50L), L = 10L)
-  )
+  expect_identical(.mhg_draws(list(integer(0)), 3L, 50L, L = 10L), list(
+    log_stat = 0, cutoff = NA_integer_, overlap = 0L, pos = integer(0), draw = integer(0)
+  ))
 })
 
 test_that(".critical_cutoffs finds the deepest eligible cutoff of each overlap", {
@@ -81,19 +59,15 @@ test_that(".critical_cutoffs finds the deepest eligible cutoff of each overlap",
   }
 })
 
-test_that("chunking leaves the stream unchanged", {
-  tb <- tie_boundaries(rep(40:1, each = 5))
-  for (b in list(seq_len(200L), tb)) {
+test_that("chunking leaves the draws and their magnitudes unchanged", {
+  be <- .block_ends(tie_boundaries(rep(40:1, each = 5)), 200L)
+  w <- stats::rexp(200)
+  draw <- function(chunks) {
     set.seed(5)
-    ref <- ohg_permutation_null(200L, 12L, 90L, b, L = 50L)$log_stat_b
-    end <- .Random.seed
-    set.seed(5)
-    got <- unlist(lapply(c(40L, 1L, 49L), function(n) {
-      .mhg_draws(
-        .null_hits(200L, 12L, n, 50L), 12L, 200L, .block_ends(b, 200L), L = 50L
-      )$log_stat
-    }))
-    expect_identical(got, ref)
-    expect_identical(.Random.seed, end)
+    counts <- .null_counts(200L, 12L, 90L, 50L)
+    unlist(lapply(split(counts, chunks), function(k) {
+      .eb_from_draws(.mhg_draws(.null_hits(k, 50L), 12L, 200L, be, L = 50L), w, TRUE)
+    }), use.names = FALSE)
   }
+  expect_identical(draw(rep(1:3, c(40, 1, 49))), draw(rep(1L, 90)))
 })

@@ -77,7 +77,7 @@ test_that(".exact_p equals an independent recursion on a longer list", {
       # observed statistics from random to strongly enriched
       s <- vapply(c(1, 2, 5, 20), function(tilt) {
         pos <- sort(sample.int(N, m, prob = (N:1)^tilt))
-        .mhg_core_pos(pos, m, N, be, L, X)$log_stat
+        .mhg_draws(list(pos[pos <= L]), m, N, be, L, X)$log_stat
       }, numeric(1))
       s <- s[s < 0] # 0 is "no eligible cutoff", p = 1 by definition
       ref <- vapply(s, function(x) log_exact_p(x, N, m, L, X, b), numeric(1))
@@ -128,6 +128,9 @@ test_that("the p-value never falls below the statistic, and grows with it", {
     expect_true(all(diff(p) < 0))
     if (is.null(be)) expect_true(all(p >= exp(s)))
   }
+  # scores below what any placement reaches, alone and beside a possible one
+  expect_identical(.exact_p(-1e6, 60L, 2000L, 500L), .P_FLOOR)
+  expect_identical(.exact_p(c(-1e6, -2), 60L, 2000L, 500L)[2], .exact_p(-2, 60L, 2000L, 500L))
   # a statistic of 0 has no eligible cutoff
   expect_identical(.exact_p(c(0, 0), 60L, 2000L, 500L), c(1, 1))
   expect_identical(.exact_p(-1, 3L, 2000L, 500L, X = 4L), 1)
@@ -173,7 +176,7 @@ test_that("a large tied ranking agrees with direct sampling and with separate ru
   be <- list(up = .block_ends(tie_boundaries(sorted), N), down = .block_ends(tie_boundaries(rev(sorted)), N))
   z <- vapply(which(r$set_size < 100), function(i) {
     m <- r$set_size[i]
-    x <- .mhg_draws(.null_hits(N, m, B, L), m, N, be[[r$direction[i]]], L)$log_stat
+    x <- .mhg_draws(.null_hits(.null_counts(N, m, B, L), L), m, N, be[[r$direction[i]]], L)$log_stat
     p <- r$p_value[i]
     (mean(.log_le(x, -r$neg_log10_mHG[i] * log(10))) - p) / sqrt(p * (1 - p) / B)
   }, numeric(1))

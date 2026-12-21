@@ -1,3 +1,73 @@
+# TRUE for one whole number from `min` up to the integer range. Internal.
+.is_count <- function(x, min = 1) {
+  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
+    x <= .Machine$integer.max
+}
+
+# A count argument as an integer, so that n_perm = 2000 and 2000L give the same
+# result, or an error naming the argument. Internal.
+.check_count <- function(x, arg) {
+  if (!.is_count(x)) {
+    stop(sprintf("`%s` must be a single integer >= 1.", arg), call. = FALSE)
+  }
+  as.integer(x)
+}
+
+# Stop unless `x` is one number in (0, 1]. Internal.
+.check_fraction <- function(x, arg) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
+    stop(sprintf("`%s` must be a single number in (0, 1].", arg), call. = FALSE)
+  }
+  invisible(x)
+}
+
+# Stop unless `x` is TRUE or FALSE. Internal.
+.check_flag <- function(x, arg) {
+  if (!isTRUE(x) && !isFALSE(x)) {
+    stop(sprintf("`%s` must be TRUE or FALSE.", arg), call. = FALSE)
+  }
+  invisible(x)
+}
+
+# A seed must be NULL or a whole number within the integer range: a fraction
+# (1.1, 1.9) would be truncated to the same stream by set.seed(). Internal.
+.check_seed <- function(seed) {
+  if (!is.null(seed) && !.is_count(seed, min = -.Machine$integer.max)) {
+    stop(
+      "`seed` must be NULL or a single whole number within +/- .Machine$integer.max.",
+      call. = FALSE
+    )
+  }
+  invisible(seed)
+}
+
+# TRUE for a vector or a matrix with one column. Internal.
+.is_one_column <- function(x) {
+  d <- dim(x)
+  length(d) < 2L || (length(d) == 2L && d[2L] == 1L)
+}
+
+# TRUE for what can hold gene ids: text, a factor, or whole numbers such as Entrez ids.
+# Logical values are not ids. Internal.
+.is_ids <- function(x) {
+  if (is.numeric(x)) {
+    x <- x[!is.na(x)]
+    return(all(is.finite(x) & x == round(x)))
+  }
+  is.character(x) || is.factor(x)
+}
+
+# Gene ids as text. Numbers are written out in full: as.character(100000) is "1e+05".
+# Internal.
+.as_ids <- function(x) {
+  if (!is.numeric(x)) {
+    return(as.character(x))
+  }
+  out <- sprintf("%.0f", x)
+  out[is.na(x)] <- NA_character_
+  out
+}
+
 # TRUE for a missing id or one made only of white space, Unicode included (PCRE
 # \h and \v cover the no-break, figure and thin spaces). Used for the ranking, the
 # gene sets and their names. Internal.
@@ -16,14 +86,13 @@
 # counts cells in length() and %in% but rows in duplicated(), so a repeated gene passed
 # the duplicate check and was counted once per copy. Internal.
 .as_vector <- function(x, arg) {
-  d <- dim(x)
-  if (is.null(d)) {
+  if (is.null(dim(x))) {
     return(x)
   }
-  if (length(d) > 2L || (length(d) == 2L && d[2L] != 1L)) {
+  if (!.is_one_column(x)) {
     stop(sprintf(
       "`%s` must be a vector or a one-column matrix; its dimensions are %s.", arg,
-      paste(d, collapse = " x ")
+      paste(dim(x), collapse = " x ")
     ), call. = FALSE)
   }
   stats::setNames(as.vector(x), rownames(x))
@@ -71,23 +140,26 @@
 #' of the three can also be a one-column matrix; a wider one is an error.
 #' Every supplied value must be finite, also on a duplicate that is dropped.
 #'
-#' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
+#' @param ranked_genes Character vector, or whole-number ids, which become text. When `rank_stat` is supplied the order is
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
 #' @param rank_stat Numeric ordering statistic aligned to `ranked_genes`, or `NULL`.
 #' @param weight Numeric magnitude aligned to `ranked_genes`, or `NULL`.
 #' @param p_adjust_method One of `stats::p.adjust.methods`.
 #'
 #' @return A list with the de-duplicated `ranked_genes`, aligned `rank_stat` and
-#'   `weight`, `N`, `tie_fraction`, and the validated `p_adjust_method`.
+#'   `weight`, and `N`.
 #'
 #' @noRd
 validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "BH") {
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
   weight <- .as_vector(weight, "weight")
-  if (!is.character(ranked_genes) || length(ranked_genes) == 0L) {
-    stop("`ranked_genes` must be a non-empty character vector.", call. = FALSE)
+  if (length(ranked_genes) == 0L || is.factor(ranked_genes) || !.is_ids(ranked_genes)) {
+    stop("`ranked_genes` must be a non-empty character vector (or whole-number ids).",
+      call. = FALSE
+    )
   }
+  ranked_genes <- .as_ids(ranked_genes)
   # A missing or blank id would sit in the universe and match the same junk in a
   # gene set (intersect() and %in% match NA and "" like any other value). Blank
   # includes Unicode white space (no-break, figure, thin space), which trimws()
@@ -99,10 +171,9 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
       sum(bad_id)
     ), call. = FALSE)
   }
-  # Names carry nothing beyond the alignment check and would ride along into the result.
-  ranked_genes <- unname(ranked_genes)
   .check_names_align(rank_stat, ranked_genes, "rank_stat")
   .check_names_align(weight, ranked_genes, "weight")
+  # names carry nothing beyond that check
   rank_stat <- unname(rank_stat)
   weight <- unname(weight)
   if (!is.character(p_adjust_method) || length(p_adjust_method) != 1L ||
@@ -124,7 +195,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   }
   # Before de-duplication, like rank_stat: a bad value on a dropped copy still means
   # the input table is broken.
-  if (any(!is.finite(weight))) {
+  if (!is.null(weight) && any(!is.finite(weight))) {
     stop(
       "`weight` has non-finite values (NA/NaN/Inf). Build any -log10(p) term ",
       "in log space from the finite log-p, never as -log10(0).",
@@ -174,18 +245,15 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   }
   N <- length(ranked_genes)
 
-  tie_fraction <- 0
-  if (!is.null(rank_stat)) {
-    tie_fraction <- mean(duplicated(rank_stat))
-    if (tie_fraction > 0) {
-      message(sprintf(
-        paste0(
-          "rank_stat has ties (%.1f%% of genes share a value); using tie-aware ",
-          "evaluation. Rank by a finer statistic to shrink tie blocks."
-        ),
-        100 * tie_fraction
-      ))
-    }
+  tied <- duplicated(rank_stat) # nothing without one
+  if (any(tied)) {
+    message(sprintf(
+      paste0(
+        "rank_stat has ties (%.1f%% of genes share a value); using tie-aware ",
+        "evaluation. Rank by a finer statistic to shrink tie blocks."
+      ),
+      100 * mean(tied)
+    ))
   }
 
   if (!is.null(weight)) {
@@ -217,10 +285,7 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
     }
   }
 
-  list(
-    ranked_genes = ranked_genes, rank_stat = rank_stat, weight = weight,
-    N = N, tie_fraction = tie_fraction, p_adjust_method = p_adjust_method
-  )
+  list(ranked_genes = ranked_genes, rank_stat = rank_stat, weight = weight, N = N)
 }
 
 # The positions of each gene set in the ranked list `universe`, ascending, for the sets

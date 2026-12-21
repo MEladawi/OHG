@@ -14,35 +14,26 @@ test_that("within-tie-block shuffles leave stat/cutoff/overlap unchanged", {
   ranked <- paste0("g", 1:10)
   T_eff <- c("g2", "g7", "g9")
   b0 <- tie_boundaries(base_rank)
-  r0 <- ohg_statistic(ranked, T_eff, 10L, boundaries = b0)
+  r0 <- ohg_statistic(ranked, T_eff, boundaries = b0)
 
   perm <- ranked
   for (block in list(1:3, 4:5, 6, 7:8, 9:10)) {
     perm[block] <- sample(ranked[block])
   }
-  r1 <- ohg_statistic(perm, T_eff, 10L, boundaries = tie_boundaries(base_rank))
+  r1 <- ohg_statistic(perm, T_eff, boundaries = tie_boundaries(base_rank))
 
   expect_identical(r1$log_stat, r0$log_stat)
   expect_identical(r1$cutoff, r0$cutoff)
   expect_identical(r1$overlap, r0$overlap)
 })
 
-test_that("two hits in one tie block => one boundary, q jumps by 2, evals < m", {
-  base_rank <- c(5, 5, 4, 3, 2, 1)
+test_that("two hits in one tie block enter together", {
   ranked <- paste0("g", 1:6)
-  T_eff <- c("g1", "g2", "g5") # g1, g2 share the first tie block
-  b <- tie_boundaries(base_rank)
-  is_hit <- ranked %in% T_eff
-  q_all <- cumsum(is_hit)[b]
-  keep <- q_all >= 1L & c(TRUE, diff(q_all) > 0L)
-
-  expect_lt(sum(keep), length(T_eff)) # strictly fewer evaluations than m = 3
-  expect_identical(q_all[keep][1L], 2L) # first kept boundary already carries 2 hits
-})
-
-test_that("boundaries = NULL means distinct ranks in the permutation null too", {
-  set.seed(1)
-  a <- ohg_permutation_null(30L, 4L, 20L, NULL, L = 10L)
-  set.seed(1)
-  expect_identical(a, ohg_permutation_null(30L, 4L, 20L, seq_len(30L), L = 10L))
+  # g1 and g2 share the first block, so no cutoff holds one of them alone
+  r <- ohg_statistic(ranked, c("g1", "g2", "g5"), tie_boundaries(c(5, 5, 4, 3, 2, 1)))
+  expect_identical(r$cutoff, 2L)
+  expect_identical(r$overlap, 2L)
+  r <- ohg_statistic(ranked, c("g1", "g5"), tie_boundaries(c(5, 5, 4, 3, 2, 1)))
+  expect_identical(r$cutoff, 2L)
+  expect_identical(r$overlap, 1L)
 })

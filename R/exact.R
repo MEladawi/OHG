@@ -84,29 +84,43 @@
 .crossing_p <- function(e, m, N, L, X) {
   J <- ncol(e)
   last <- e[nrow(e), ] # the deepest cutoff that matters for the column
+  end <- max(last)
+  if (end == 0L) { # scores that no placement reaches
+    return(rep(.P_FLOOR, J))
+  }
   # need[k, j]: the smallest overlap whose critical cutoff reaches rank k
   need <- vapply(seq_len(J), function(j) {
-    X + cumsum(c(sum(e[, j] == 0L), tabulate(e[, j], L)))[seq_len(L)]
-  }, numeric(L))
-  dim(need) <- c(L, J)
+    X + cumsum(c(sum(e[, j] == 0L), tabulate(e[, j], L)))[seq_len(end)]
+  }, numeric(end))
+  dim(need) <- c(end, J)
   most <- X + nrow(e) - 1L # no path needs more hits than this
   need[need > most] <- most + 1L # past the last cutoff: nothing left to cross
-  rows <- most + 2L # hit counts 0..most and a spare row, which passes nothing on
-  h <- c(seq_len(most + 1L) - 1, 0)
-  can_hit <- c(rep(1, most + 1L), 0)
-  alive <- matrix(0, rows, J)
-  alive[1L, ] <- 2^1000
   crossed <- numeric(J)
-  offset <- (seq_len(J) - 1L) * rows + 1L
-  n <- length(alive)
-  for (k in seq_len(max(last))) {
-    left <- N - k + 1
-    move <- alive * (can_hit * (m - h) / left)
-    # (N - m - k + 1 + h) misses are left to a path with h hits
-    alive <- alive * ((left - m + h) / left) + c(0, move[-n])
-    at <- offset + need[k, ]
-    crossed <- crossed + alive[at] * (k <= last)
-    alive[at] <- 0
+  # `alive` has a row per hit count 0..top[k] and grows with top: up to rank k no path has
+  # more hits. What reaches the last row is always absorbed or lies past the last cutoff of
+  # its column, so nothing is passed on from there.
+  top <- need[cbind(seq_len(end), max.col(need, "first"))]
+  first <- which(c(TRUE, diff(top) > 0))
+  final <- c(first[-1L] - 1L, end)
+  alive <- matrix(2^1000, 1L, J)
+  for (i in seq_along(first)) {
+    rows <- top[first[i]] + 1L
+    grown <- matrix(0, rows, J)
+    grown[seq_len(nrow(alive)), ] <- alive
+    alive <- grown
+    h <- seq_len(rows) - 1
+    to_place <- c(m - h[-rows], 0) # hits still to place
+    misses <- N - m + 1 + h # misses still to place, plus the rank
+    from <- c(length(alive), seq_len(length(alive) - 1L)) # one hit fewer
+    offset <- (seq_len(J) - 1L) * rows + 1L
+    for (k in first[i]:final[i]) {
+      left <- N - k + 1
+      move <- alive * (to_place / left)
+      alive <- alive * ((misses - k) / left) + move[from]
+      at <- offset + need[k, ]
+      crossed <- crossed + alive[at] * (k <= last)
+      alive[at] <- 0
+    }
   }
   pmin(1, pmax(crossed * 2^-1000, .P_FLOOR))
 }

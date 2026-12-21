@@ -8,22 +8,13 @@
 #' @param rank_stat Finite numeric ordering statistic, already sorted (in either
 #'   direction, so that equal values are adjacent), or `NULL` for a fully-resolved
 #'   order.
-#' @param n Length of the ranked list; used when `rank_stat` is `NULL`.
+#' @param n Length of the ranked list; needed, and read, only when `rank_stat` is `NULL`.
 #'
 #' @return Integer vector of boundary positions, strictly increasing, ending at `n`.
 #'
 #' @noRd
-tie_boundaries <- function(rank_stat, n = length(rank_stat)) {
+tie_boundaries <- function(rank_stat, n) {
   if (is.null(rank_stat)) {
-    # length(NULL) == 0, so the default n would silently yield integer(0). Require
-    # an explicit n: the caller alone knows the list length when no rank_stat is
-    # given to measure it from.
-    if (missing(n)) {
-      stop("`n` is required when `rank_stat` is NULL.", call. = FALSE)
-    }
-    if (!.is_count(n, min = 0)) {
-      stop("`n` must be a single whole number >= 0.", call. = FALSE)
-    }
     return(seq_len(n))
   }
   if (!is.numeric(rank_stat) || any(!is.finite(rank_stat))) {
@@ -68,14 +59,21 @@ infer_direction <- function(rank_stat, supplied = NULL) {
 }
 
 # The list as one direction reads it: ranked genes, rank_stat and weights from the
-# tested end, the tie boundaries and the sign of NLES_signed. `v` is the value of
+# tested end, the tie boundaries, the tie blocks as the kernels read them (`block_end`: the
+# first L ranks, NULL without ties) and the sign of NLES_signed. `v` is the value of
 # validate_inputs(). Internal.
-.run_context <- function(v, direction) {
+.run_context <- function(v, direction, L) {
   turn <- if (direction == "down") rev else identity
   rs <- turn(v$rank_stat)
+  b <- tie_boundaries(rs, v$N)
   list(
     label = direction, dir_sign = if (direction == "down") -1 else 1,
     rg = turn(v$ranked_genes), rs = rs, w = turn(v$weight),
-    boundaries = tie_boundaries(rs, n = v$N)
+    boundaries = b, block_end = .block_ends(b, v$N)[seq_len(L)]
   )
+}
+
+# Ascending list positions as counted from the tested end. Internal.
+.from_end <- function(pos, N, direction) {
+  if (direction == "down") N + 1L - rev(pos) else pos
 }

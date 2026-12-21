@@ -8,7 +8,9 @@
 #
 # History. First made when exact p-values replaced the adaptive permutation engine (tag
 # adaptive-engine). Before that engine's goldens were removed, every column the two
-# engines share, except the p-values, was found byte-identical to them.
+# engines share, except the p-values, was found byte-identical to them. Made again when the
+# null draws of NLES got one independent stream per set size and are drawn within the top L
+# only: every column except E_null, n_perm_nles, NLES and NLES_signed was byte-identical.
 library(testthat)
 ns <- asNamespace("OHG")
 env <- new.env(parent = ns)

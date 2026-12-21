@@ -1,93 +1,5 @@
-#' Minimum-hypergeometric (mHG) statistic in log space
-#'
-#' Computes the most-enriched prefix of `ranked_genes` against `T_eff`, working
-#' entirely in natural-log space. The minimum upper-tail hypergeometric
-#' probability is attained immediately after a hit, so evaluation is restricted
-#' to hit-carrying tie-block boundaries (see [tie_boundaries()]); with distinct
-#' ranks this is one evaluation per hit. Raw probabilities are never formed, so
-#' the path is underflow-safe.
-#'
-#' @param ranked_genes Vector of unique gene ids, most important first (length `N`).
-#' @param T_eff Character vector of pathway genes. `m` is the number of list genes
-#'   in it, so duplicated or absent members do not count.
-#' @param N Universe size (equal to `length(ranked_genes)`).
-#' @param boundaries Optional integer tie-block boundaries from [tie_boundaries()].
-#'   When `NULL`, distinct ranks are assumed (every position is a boundary).
-#'   Otherwise strictly increasing positions ending at `N`.
-#' @param L Largest cutoff considered (XL-mHG `L`): boundaries deeper than `L` are
-#'   not eligible for the optimum, so `cutoff` never exceeds `L`. Default `N` (no
-#'   restriction). A set with no hits at or above rank `L` returns `log_stat = 0`.
-#' @param X Minimum prefix hits before a cutoff is eligible (XL-mHG `X`): only
-#'   boundaries with cumulative hits `>= X` compete. Default `1` (off).
-#'
-#' @return A list with components `log_stat` (natural log of the mHG statistic),
-#'   `cutoff` (optimal prefix size, or `NA`), `overlap` (hits inside the leading
-#'   edge), and `le_idx` (integer positions of the leading-edge hits).
-#'
-#' @noRd
-ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
-  ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
-  if (!is.numeric(N) || length(N) != 1L || !identical(as.numeric(N), as.numeric(length(ranked_genes)))) {
-    stop("`N` must equal length(ranked_genes).", call. = FALSE)
-  }
-  if (anyDuplicated(ranked_genes)) {
-    stop("`ranked_genes` must be unique (a repeated gene would count as two hits).",
-      call. = FALSE
-    )
-  }
-  .check_kernel_args(N, boundaries, L, X)
-  is_hit <- ranked_genes %in% T_eff
-  # m counts the set's genes in the list: a duplicated or absent member of T_eff
-  # must not inflate it.
-  m <- sum(is_hit)
-  if (is.null(boundaries)) boundaries <- seq_len(N) # distinct ranks
-  .mhg_core(is_hit, m, N, boundaries, L = L, X = X)
-}
-
-# TRUE for one whole number from `min` up to the integer range. Internal.
-.is_count <- function(x, min = 1) {
-  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x) &&
-    x <= .Machine$integer.max
-}
-
-# A count argument as an integer, so that n_perm = 2000 and 2000L give the same
-# result, or an error naming the argument. Internal.
-.check_count <- function(x, arg) {
-  if (!.is_count(x)) {
-    stop(sprintf("`%s` must be a single integer >= 1.", arg), call. = FALSE)
-  }
-  as.integer(x)
-}
-
-# Stop unless `x` is one number in (0, 1]. Internal.
-.check_fraction <- function(x, arg) {
-  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
-    stop(sprintf("`%s` must be a single number in (0, 1].", arg), call. = FALSE)
-  }
-  invisible(x)
-}
-
-# Contract of ohg_statistic() and ohg_permutation_null(). Out-of-range values did not fail:
-# L = 0 or empty boundaries hid every hit and returned "no enrichment". Internal.
-.check_kernel_args <- function(N, boundaries, L, X) {
-  for (nm in c("L", "X")) {
-    if (!.is_count(get(nm))) {
-      stop(sprintf("`%s` must be a single whole number >= 1.", nm), call. = FALSE)
-    }
-  }
-  if (!is.null(boundaries)) {
-    n_b <- length(boundaries)
-    if (!is.numeric(boundaries) || n_b == 0L || anyNA(boundaries) ||
-      boundaries[1L] < 1 || boundaries[n_b] != N || any(boundaries != round(boundaries)) ||
-      is.unsorted(boundaries, strictly = TRUE)) {
-      stop("`boundaries` must be strictly increasing positions ending at N; see ",
-        "tie_boundaries().",
-        call. = FALSE
-      )
-    }
-  }
-  invisible(NULL)
-}
+# The mHG statistic: the smallest upper-tail hypergeometric probability over the cutoffs of
+# a ranked list, in natural-log space, so it cannot underflow. Internal.
 
 # Relative tolerance for comparing natural-log tail probabilities. Hypergeometric
 # tails that are mathematically EQUAL but computed from different (q, k) -- e.g.
@@ -120,25 +32,21 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   max(1L, as.integer(ceiling(x)))
 }
 
-# Internal mHG kernel, the definition of the statistic.
-# Given a length-N hit indicator and the candidate cutoff `boundaries`, evaluates
-# the upper-tail hypergeometric only at boundaries that add a new hit (constant q
-# with larger k can only worsen the tail) and returns the most-enriched prefix in
-# natural-log space. The single source of truth for the statistic. ohg_enrichment()
-# scores the observed sets and the null draws of NLES with the two O(m) twins below, which
-# work on hit positions and are tested to be identical to this function on tied and
-# untied lists. The XL-mHG restriction (k <= L, q >= X) and the tie blocks must be the same
-# in all three and in .exact_p() -- the p-value depends on that.
+# The definition of the statistic.
+# Given a length-N hit indicator and the candidate cutoffs `boundaries` (the ends of the tie
+# blocks), evaluates the upper tail at the boundaries that add a new hit (at a constant
+# number of hits a deeper cutoff can only worsen the tail) and returns the most enriched
+# prefix: `log_stat`, its `cutoff`, `overlap` and hit positions `le_idx`. Without an eligible
+# cutoff `log_stat` is 0 and `cutoff` is NA. A cutoff is eligible at k <= L (XL-mHG `L`)
+# with at least X hits (XL-mHG `X`).
+#
+# The plot uses this function. ohg_enrichment() scores the observed sets and the null draws
+# with .mhg_draws(), which is tested to be identical. The restriction and the tie blocks
+# must be the same in both and in .exact_p(): the p-value depends on that. Internal.
 .mhg_core <- function(is_hit, m, N, boundaries, L = N, X = 1L) {
-  pos <- which(is_hit)
-  if (length(pos) == 0L) {
-    return(list(log_stat = 0, cutoff = NA_integer_, overlap = 0L, le_idx = integer(0)))
-  }
   q_all <- cumsum(is_hit)[boundaries]
-  # Eligible: adds a new hit, has at least X hits, and sits no deeper than L.
   keep <- q_all >= X & c(TRUE, diff(q_all) > 0L) & boundaries <= L
   if (!any(keep)) {
-    # Nothing enriched within the top L (or never X hits) -> not a top hit.
     return(list(log_stat = 0, cutoff = NA_integer_, overlap = 0L, le_idx = integer(0)))
   }
   k <- boundaries[keep]
@@ -150,13 +58,12 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   )
   log_stat <- min(log_pv)
   j <- max(which(.log_le(log_pv, log_stat))) # deepest (tolerance-)tied minimum
-  cutoff <- k[j]
-
+  pos <- which(is_hit)
   list(
     log_stat = log_stat,
-    cutoff = as.integer(cutoff),
+    cutoff = as.integer(k[j]),
     overlap = as.integer(q[j]),
-    le_idx = pos[pos <= cutoff]
+    le_idx = pos[pos <= k[j]]
   )
 }
 
@@ -169,56 +76,17 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   rep(as.integer(boundaries), diff(c(0L, boundaries)))
 }
 
-# O(m) twin of .mhg_core on hit positions, for one observed set. A cutoff that
-# adds a hit is the end of a tie block holding one, so with `block_end` (from
-# .block_ends(); only its first L entries are read) the candidates are the distinct
-# block ends of the hits, and the overlap at each is the number of hits up to it.
-# With distinct ranks (block_end = NULL) they are the hit positions themselves. The
-# length-N hit indicator is never built. Identical to .mhg_core. `pos` must hold the
-# ascending hit positions; `m` is the set size (hits below rank L may be left out of
-# `pos`). Internal kernel.
-.mhg_core_pos <- function(pos, m, N, block_end = NULL, L = N, X = 1L) {
-  none <- list(
-    log_stat = 0, cutoff = NA_integer_, overlap = 0L, le_idx = integer(0)
-  )
-  jL <- sum(pos <= L) # hits within the top L (pos is sorted ascending)
-  if (jL == 0L || jL < X) {
-    return(none) # fewer than X hits in the top L -> not a top hit
-  }
-  if (is.null(block_end)) {
-    q <- X:jL # candidate overlaps; the cutoffs are the hit positions at those ranks
-    k <- pos[q]
-  } else {
-    k <- block_end[pos[seq_len(jL)]]
-    q <- which(c(k[-1L] != k[-jL], TRUE)) # last hit of each block
-    q <- q[q >= X & k[q] <= L] # a block that crosses L is not eligible
-    if (length(q) == 0L) {
-      return(none)
-    }
-    k <- k[q]
-  }
-  log_pv <- stats::phyper(
-    q = q - 1L, m = m, n = N - m, k = k,
-    lower.tail = FALSE, log.p = TRUE
-  )
-  log_stat <- min(log_pv)
-  j <- max(which(.log_le(log_pv, log_stat))) # deepest (tolerance-)tied minimum
-  list(
-    log_stat = log_stat,
-    cutoff = as.integer(k[j]),
-    overlap = as.integer(q[j]),
-    le_idx = pos[seq_len(q[j])]
-  )
-}
-
-# Statistics of many hit sets at once: `hits` is a list of (unsorted) hit positions,
-# already cut to the top L. One vectorized phyper() call replaces one call per set.
-# Identical to .mhg_core_pos() on each set. Returns `log_stat` and the leading edges, as
-# `overlap` (their sizes) and the vectors `pos` (positions) and `draw` (the set each one
-# belongs to, ascending). Internal kernel.
+# The statistics of many sets of one size m at once. `hits` is a list with the hit
+# positions of each set within the top L, in any order. A cutoff that adds a hit is the end
+# of a tie block that holds one, so with `block_end` (from .block_ends(); only its first L
+# entries are read) the candidates are the distinct block ends of the hits; with distinct
+# ranks they are the hit positions. Identical to .mhg_core() on each set. Returns
+# `log_stat`, `cutoff` and `overlap` per set, and the leading edges as the vectors `pos`
+# (positions) and `draw` (the set each one belongs to, ascending). Internal.
 .mhg_draws <- function(hits, m, N, block_end = NULL, L = N, X = 1L) {
   log_stat <- numeric(length(hits))
   overlap <- integer(length(hits))
+  cutoff <- rep(NA_integer_, length(hits))
   n <- lengths(hits)
   draw <- rep.int(seq_along(hits), n)
   pos <- unlist(hits, use.names = FALSE)
@@ -230,18 +98,27 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     last <- length(k)
     keep <- keep & c(k[-1L] != k[-last] | draw[-1L] != draw[-last], rep(TRUE, last > 0L))
   }
-  i <- which(keep)
+  draw_k <- draw[keep]
+  q <- q[keep]
+  k <- k[keep]
+  # Many sets share a pair (q, k), and phyper() is the expensive step: once per pair.
+  pair <- (q - 1) * L + k # in double precision: q * L can exceed the integer range
+  u <- which(!duplicated(pair))
   log_pv <- stats::phyper(
-    q = q[i] - 1L, m = m, n = N - m, k = k[i],
+    q = q[u] - 1L, m = m, n = N - m, k = k[u],
     lower.tail = FALSE, log.p = TRUE
-  )
-  o <- order(draw[i], log_pv, method = "radix")
-  first <- o[!duplicated(draw[i][o])]
-  log_stat[draw[i][first]] <- log_pv[first]
-  # The candidates run from the shallowest to the deepest within a draw, so the last
+  )[match(pair, pair[u])]
+  o <- order(draw_k, log_pv, method = "radix")
+  first <- o[!duplicated(draw_k[o])]
+  log_stat[draw_k[first]] <- log_pv[first]
+  # The candidates run from the shallowest to the deepest within a set, so the last
   # assignment is the deepest (tolerance-)tied minimum.
-  tied <- which(.log_le(log_pv, log_stat[draw[i]]))
-  overlap[draw[i][tied]] <- q[i][tied]
-  edge <- q <= overlap[draw]
-  list(log_stat = log_stat, overlap = overlap, pos = pos[edge], draw = draw[edge])
+  tied <- which(.log_le(log_pv, log_stat[draw_k]))
+  overlap[draw_k[tied]] <- q[tied]
+  cutoff[draw_k[tied]] <- k[tied]
+  edge <- sequence(n) <= overlap[draw]
+  list(
+    log_stat = log_stat, cutoff = cutoff, overlap = overlap,
+    pos = pos[edge], draw = draw[edge]
+  )
 }

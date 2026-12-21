@@ -4,10 +4,11 @@ run_seed <- function(weight = 200:1, ...) {
   ohg_enrichment(ranked, sets, weight = weight, n_perm = 200L, min_perm_nles = 100L, ...)
 }
 
-test_that("large integer seeds do not overflow set.seed and are reproducible", {
-  big <- .Machine$integer.max - 3L # seed + m would overflow integer for m >= 4
-  expect_no_error(r <- run_seed(seed = big))
-  expect_identical(run_seed(seed = big), r)
+test_that("the largest seeds work and are reproducible", {
+  for (big in c(-1, 1) * .Machine$integer.max) {
+    expect_no_error(r <- run_seed(seed = big))
+    expect_identical(run_seed(seed = big), r)
+  }
 })
 
 test_that("p-values do not depend on the seed, NLES does", {
@@ -47,7 +48,7 @@ test_that("without weight nothing is drawn and the session RNG is untouched", {
 
 test_that("without weight not even the cached Box-Muller deviate is lost", {
   kind <- RNGkind()
-  on.exit(do.call(RNGkind, as.list(kind)))
+  on.exit(suppressWarnings(do.call(RNGkind, as.list(kind))))
   RNGkind(normal.kind = "Box-Muller")
   pair <- function(between = NULL) {
     set.seed(12)
@@ -56,4 +57,35 @@ test_that("without weight not even the cached Box-Muller deviate is lost", {
     c(x, rnorm(1))
   }
   expect_identical(pair(run_seed(weight = NULL)), pair())
+  expect_identical(pair(run_seed(weight = NULL, n_cores = 2L)), pair())
+})
+
+test_that("the draws do not depend on the session's generator, which is put back", {
+  ref <- run_seed(seed = 4)
+  kind <- RNGkind()
+  on.exit(suppressWarnings(do.call(RNGkind, as.list(kind))))
+  suppressWarnings(RNGkind("Knuth-TAOCP-2002", "Ahrens-Dieter", "Rounding"))
+  set.seed(1)
+  state <- .Random.seed
+  odd <- RNGkind()
+  expect_no_warning(r <- run_seed(seed = 4))
+  expect_identical(r, ref)
+  expect_identical(RNGkind(), odd)
+  expect_identical(.Random.seed, state)
+  # a session without a state gets none, and its kind back
+  rm(".Random.seed", envir = .GlobalEnv)
+  run_seed(seed = 4)
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+  set.seed(1)
+  expect_identical(.Random.seed[1L], state[1L])
+})
+
+test_that("a pathway's NLES does not depend on the other pathways", {
+  g <- paste0("g", 1:200)
+  s <- list(A = g[c(1:5, 120:126)], B = g[c(3, 40, 90, 150, 190)], C = g[2:30])
+  run <- function(s) {
+    r <- ohg_enrichment(g, s, weight = 200:1, n_perm = 200L, min_perm_nles = 100L, seed = 3)
+    r[r$pathway == "A", c("E_null", "NLES", "n_perm_nles")]
+  }
+  expect_equal(run(s), run(s["A"]), ignore_attr = TRUE)
 })

@@ -1,5 +1,5 @@
 # Mathematically equal hypergeometric tails computed from different (q, k) differ
-# by a few ulps in log space. The kernel and the exceedance counts must treat them
+# by a few ulps in log space. The kernel and the critical cutoffs must treat them
 # as ties (.log_le), or the cutoff and the p-value hinge on floating-point noise.
 
 test_that("equal tails from different cutoffs are a tie under .log_le", {
@@ -38,6 +38,7 @@ test_that("inclusive exact tail is recovered by exhaustive enumeration (48 genes
   # Exact count over all placements (independent rational enumeration): 0.05014136.
   # The pre-tolerance kernel dropped the equal-tail placements and gave 0.04394.
   expect_equal(p_exact, 0.05014136, tolerance = 1e-7)
+  expect_equal(.exact_p(obs$log_stat, m, N, L), p_exact, tolerance = 1e-13)
 })
 
 test_that("tied minimum selects the deepest cutoff", {
@@ -46,8 +47,8 @@ test_that("tied minimum selects the deepest cutoff", {
   N <- 48L; m <- 14L
   is_hit <- logical(N); is_hit[c(1:3, 5L, 39:48)] <- TRUE
   a <- .mhg_core(is_hit, m, N, seq_len(N), L = 12L)
-  b <- .mhg_core_pos(which(is_hit), m, N, L = 12L)
+  b <- .mhg_draws(list(c(1:3, 5L)), m, N, L = 12L)
   expect_identical(a$cutoff, 5L)
   expect_identical(a$overlap, 4L)
-  expect_identical(b, a)
+  expect_identical(b[names(a)[1:3]], a[1:3])
 })

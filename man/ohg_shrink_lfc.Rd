@@ -4,16 +4,14 @@
 \alias{ohg_shrink_lfc}
 \title{Optional, tool-agnostic LFC shrinkage}
 \usage{
-ohg_shrink_lfc(lfc, se, method = "ashr")
+ohg_shrink_lfc(lfc, se)
 }
 \arguments{
 \item{lfc}{Numeric log-fold-changes, at least one. Names (gene ids) are kept.}
 
 \item{se}{Numeric standard errors, the same length as \code{lfc}; all positive. Matched to
-\code{lfc} by position: if both are named and the names contradict each other, the call
-is an error.}
-
-\item{method}{Currently only \code{"ashr"}.}
+\code{lfc} by position. If both are named, a name of \code{se} that belongs to another element of
+\code{lfc} is an error; names that \code{lfc} does not have are ignored.}
 }
 \value{
 Numeric vector of posterior-mean shrunken LFCs, with the names of \code{lfc}.

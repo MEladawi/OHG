@@ -1,22 +1,19 @@
-# Assemble one result-tibble row from a scored (pathway, direction). `rs` is the run's rank_stat in
-# the run's order (NULL without one): the signs of the hits' rank_stat are counted,
-# because `direction` names the tested end of the list, not the sign of its genes.
-# Internal helper.
-.result_row <- function(pathway, direction, set_m, st, rg, rs, eff, p_value) {
-  list(
-    pathway = pathway, direction = direction, set_size = set_m,
-    cutoff_rank = st$cutoff,
-    overlap = st$overlap, leading_edge_fraction = st$overlap / set_m,
-    hits_pos = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] > 0),
-    hits_neg = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] < 0),
-    hits_zero = if (is.null(rs)) NA_integer_ else sum(rs[st$le_idx] == 0),
-    neg_log10_mHG = -st$log_stat / log(10),
-    p_value = p_value,
-    E_obs = eff$E_obs, E_null = eff$E_null, n_perm_nles = eff$n_perm_nles,
-    NLES = eff$NLES,
-    NLES_signed = eff$NLES_signed, NLES_status = eff$NLES_status,
-    tied_tails = NA,
-    hits = rg[st$le_idx]
+# One result row, as a list: the i-th pathway of a scored group `g`, read in the direction
+# `ctx`. The signs of the hits' rank_stat are counted (NA without one), because `direction`
+# names the tested end of the list, not the sign of its genes. Internal.
+.result_row <- function(g, i, ctx) {
+  le <- g$le_idx[[i]]
+  sgn <- if (is.null(ctx$rs)) NA else sign(ctx$rs[le])
+  c(
+    list(
+      pathway = g$pathway[i], direction = ctx$label, set_size = g$m,
+      cutoff_rank = g$cutoff[i], overlap = g$overlap[i],
+      leading_edge_fraction = g$overlap[i] / g$m,
+      hits_pos = sum(sgn == 1), hits_neg = sum(sgn == -1), hits_zero = sum(sgn == 0),
+      neg_log10_mHG = -g$log_stat[i] / log(10), p_value = g$p[i]
+    ),
+    .nles_from_summary(le, ctx$w, ctx$dir_sign, g$nles),
+    list(tied_tails = NA, hits = ctx$rg[le])
   )
 }
 
@@ -49,6 +46,9 @@
   )
 }
 
+# The columns of the result, in order. Internal.
+.RESULT_COLS <- names(.empty_result())
+
 #' Ordered hypergeometric (mHG) enrichment
 #'
 #' Runs the ordered / minimum-hypergeometric enrichment test for one ranked gene
@@ -74,12 +74,12 @@
 #' models the correlation, such as CAMERA (Wu and Smyth 2012,
 #' <https://doi.org/10.1093/nar/gks461>), or with sample permutation.
 #'
-#' @param ranked_genes Character vector of unique gene ids; the universe is this
-#'   list (no separate universe-size argument). When `rank_stat` is supplied OHG
+#' @param ranked_genes Character vector of unique gene ids (whole-number ids become
+#'   text); the universe is this list (no separate universe-size argument). When `rank_stat` is supplied OHG
 #'   sorts the genes by it, so the order you pass does not matter; with
 #'   `rank_stat = NULL` the given order is taken as the ranking (best first).
-#' @param gene_sets A named list of character vectors, a `.gmt` file path, or a
-#'   `GSEABase::GeneSetCollection`.
+#' @param gene_sets A named list of gene-id vectors (text or whole numbers), a `.gmt`
+#'   file path, or a `GSEABase::GeneSetCollection`. A blank set name is an error.
 #' @param rank_stat Numeric ordering statistic (ordering only -- never multiplied
 #'   into the test); `NULL` assumes a fully-resolved order. Signed significance
 #'   `sign(log2FC) * -log10(p)` is recommended (continuous, so few ties).
@@ -118,20 +118,17 @@
 #'   Bonferroni penalty before adjustment.
 #' @param seed Integer RNG seed (a whole number within `+/- .Machine$integer.max`) for the
 #'   null draws of `NLES`, or `NULL` to draw one from the session's RNG. Without `weight`
-#'   nothing is drawn. With `NULL` each call advances the session RNG by one draw, so
-#'   repeated calls differ in `NLES`, and `set.seed()` before the call makes it
-#'   reproducible. The streams of set sizes a few genes apart, and of seeds a few units
-#'   apart, are not fully independent; to see how much `NLES` moves between seeds, take
-#'   seeds far apart (e.g. 1, 1e6, 2e6). The session's
+#'   nothing is drawn and the session's RNG is not touched. With `NULL` each call advances
+#'   the session RNG by one draw, so repeated calls differ in `NLES`, and `set.seed()`
+#'   before the call makes it reproducible. Each set size has its own random stream, so the
+#'   draws of a pathway do not depend on which others are tested. The session's
 #'   RNG kind and state are restored on exit; the one thing R does not let a
 #'   function restore is the spare normal deviate cached by
 #'   `RNGkind(normal.kind = "Box-Muller")`, so with that non-default generator the
-#'   `rnorm()` value after the call can differ.
-#' @param n_cores Worker count. With `> 1` (and `future`/`furrr` installed) the
-#'   per-size work -- exact p-values and null draws -- runs in parallel, on at most one
-#'   worker per set size. The
-#'   package sets up the `future` plan itself (multicore where supported, else
-#'   multisession) and restores the caller's plan on exit; just pass `n_cores`.
+#'   `rnorm()` value after a call with `weight` can differ.
+#' @param n_cores Number of processes. With `> 1` the per-size work -- exact p-values and
+#'   null draws -- runs on that many R processes, at most one per set size, which are
+#'   started for the call and stopped after it. The results are identical.
 #'
 #' @return A tibble, one row per `(pathway[, direction])` with an eligible leading
 #'   edge (a tested pathway without one has `p_value = 1`, counts in the
@@ -191,7 +188,7 @@
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES. A value of 0 has no direction.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,
-#'       `"insufficient_perm"`, `"zero_null_median"` or `"nonfinite"`.}
+#'       `"insufficient_perm"`, `"zero_null"` or `"nonfinite"`.}
 #'     \item{`hits`}{List column: the leading-edge gene ids of each row, in rank
 #'       order from the tested end. For a flat file, join them, e.g.
 #'       `vapply(x$hits, paste, "", collapse = ";")`.}
@@ -232,12 +229,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   n_cores <- .check_count(n_cores, "n_cores")
   .check_fraction(max_cutoff_frac, "max_cutoff_frac")
   .check_seed(seed)
-  for (nm in c("robust_nles", "collapse_both")) {
-    x <- get(nm)
-    if (!is.logical(x) || length(x) != 1L || is.na(x)) {
-      stop(sprintf("`%s` must be TRUE or FALSE.", nm), call. = FALSE)
-    }
-  }
+  .check_flag(robust_nles, "robust_nles")
+  .check_flag(collapse_both, "collapse_both")
 
   v <- validate_inputs(ranked_genes, rank_stat, weight, p_adjust_method)
   N <- v$N
@@ -275,13 +268,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   collapse <- collapse_both && dir == "both"
   n_family <- if (collapse) length(sets) else n_tests
 
-  # Each direction reads the list from its own end. Tie blocks are kept as the kernels
-  # read them: first L ranks, NULL without ties.
-  ctxs <- lapply(dirs, function(d) {
-    ctx <- .run_context(v, d)
-    ctx$block_end <- .block_ends(ctx$boundaries, N)[seq_len(L)]
-    ctx
-  })
+  ctxs <- lapply(dirs, function(d) .run_context(v, d, L))
   groups <- .observed_groups(sets, ctxs, N, L, X)
 
   # No tested pathway had an eligible leading edge (no hit within the top L, fewer
@@ -309,75 +296,37 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     return(out)
   }
 
-  # The null draws of NLES, the only use of random numbers. seed = NULL: draw the base
-  # seed from the caller's RNG ONCE, before its state is saved below. The restore then
-  # leaves the caller's stream advanced by exactly that one draw, so consecutive calls get
-  # different draws while an outer set.seed() still makes them reproducible. From here on
-  # the run is seeded like any other: L'Ecuyer streams keyed to m, identical across
-  # n_cores. The jobs call set.seed(), here or in forked workers, and the parallel map
-  # advances the generator, so the caller's generator and state are restored on exit.
-  if (is.null(v$weight)) {
-    seed <- NULL
-  } else {
-    if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
-    restore_rng <- .use_lecuyer()
-    on.exit(restore_rng(), add = TRUE)
-  }
-  block_ends <- lapply(ctxs, `[[`, "block_end")
-  bundles <- .bundle_groups(groups, block_ends)
-  jobs <- .make_jobs(groups, bundles, N, L, X, seed, n_perm, robust_nles)
-
-  # Parallel backend: the package owns plan setup so callers only pass n_cores.
-  # Prefer multicore (fork) where supported -- it shares memory copy-on-write and
-  # forked workers inherit the loaded namespace; otherwise fall back to multisession
-  # (portable). The caller's own plan is restored on exit.
-  workers <- min(n_cores, length(jobs)) # a worker without a job only costs its start
-  use_par <- workers > 1L &&
-    requireNamespace("furrr", quietly = TRUE) &&
-    requireNamespace("future", quietly = TRUE)
-  if (workers > 1L && !use_par) {
-    warning(
-      "n_cores > 1 needs the 'future' and 'furrr' packages; running sequentially.",
-      call. = FALSE
-    )
-  }
-  map <- lapply
-  if (use_par) {
-    # parallelly (a dependency of future) answers the fork question; the
-    # future::supportsMulticore() wrapper is deprecated and warned on every call.
-    backend <- if (requireNamespace("parallelly", quietly = TRUE) &&
-      parallelly::supportsMulticore()) {
-      future::multicore
-    } else {
-      future::multisession
-    }
-    oplan <- future::plan(backend, workers = workers)
-    on.exit(future::plan(oplan), add = TRUE)
-    # The per-size streams are keyed to m inside the mapped function, so the results do
-    # not depend on where it runs.
-    map <- function(...) {
-      furrr::future_map(..., .options = furrr::furrr_options(seed = TRUE))
-    }
-  }
-
-  groups <- .score_groups(
-    groups, bundles, jobs, block_ends,
-    weights = if (!is.null(v$weight)) lapply(ctxs, `[[`, "w"), map = map,
-    workers = if (use_par) workers else 1L
+  run <- list(
+    N = N, L = L, X = X, n_perm = n_perm, robust = robust_nles,
+    min_perm_nles = min_perm_nles, block_ends = lapply(ctxs, `[[`, "block_end"),
+    weights = if (!is.null(v$weight)) lapply(ctxs, `[[`, "w")
   )
-  # One null summary per set size and direction, shared by its pathways, and one
-  # warning per run for the NLES gates of all of them.
-  summaries <- lapply(groups, function(g) {
-    if (!is.null(v$weight)) .nles_null_summary(g$E_b, robust_nles, min_perm_nles)
-  })
+  # The null draws of NLES, the only use of random numbers. seed = NULL: draw the seed from
+  # the caller's RNG ONCE, before its state is saved. The restore then leaves the caller's
+  # stream advanced by exactly that one draw, so consecutive calls get different draws while
+  # an outer set.seed() still makes them reproducible. Without weights the generator is not
+  # touched at all.
+  streams <- NULL
   if (!is.null(v$weight)) {
-    n_rows <- vapply(groups, function(g) length(g$pathway), integer(1))
-    msg <- .nles_gate_message(summaries, n_rows, robust_nles, min_perm_nles)
+    if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
+    restore_rng <- .save_rng()
+    on.exit(restore_rng(), add = TRUE)
+    streams <- .size_streams(seed, unique(vapply(groups, `[[`, integer(1), "m")))
+  }
+  jobs <- .make_jobs(groups, run$block_ends, streams)
+  # a worker without a job only costs its start
+  groups <- .score_groups(groups, jobs, run, workers = min(n_cores, length(jobs)))
+
+  if (!is.null(v$weight)) { # one warning per run for the NLES gates of all groups
+    msg <- .nles_gate_message(
+      lapply(groups, `[[`, "nles"), lengths(lapply(groups, `[[`, "pathway")),
+      robust_nles, min_perm_nles
+    )
     if (!is.null(msg)) warning(msg, call. = FALSE)
   }
-  out <- .bind_result_rows(unlist(Map(function(g, summ) {
-    .group_rows(g, ctxs[[g$d]], summ)
-  }, groups, summaries), recursive = FALSE))
+  out <- .bind_result_rows(unlist(lapply(groups, function(g) {
+    lapply(seq_along(g$p), function(i) .result_row(g, i, ctxs[[g$d]]))
+  }), recursive = FALSE))
 
   if (collapse) {
     fam <- .family_p(out$pathway, out$p_value, out$neg_log10_mHG, out$direction)
@@ -393,7 +342,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   out <- out[order(
     out$p_value, -out$neg_log10_mHG, out$pathway, out$direction,
     method = "radix"
-  ), names(.empty_result())]
+  ), .RESULT_COLS]
   # Resolved cutoff restriction, recorded as metadata (cutoff_rank never exceeds L).
   attr(out, "L_used") <- L
   attr(out, "X_used") <- X

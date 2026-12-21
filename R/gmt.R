@@ -43,7 +43,7 @@ read_gmt <- function(path) {
   }
 
   fields <- strsplit(lines, "\t", fixed = TRUE)
-  set_names <- vapply(fields, function(f) .trim_ws(f[[1L]]), character(1))
+  set_names <- .trim_ws(vapply(fields, `[[`, character(1), 1L))
   # A row needs a name, a description and at least one gene. Report malformed rows
   # by line number rather than letting them through as empty or misread sets.
   no_name <- .blank_id(set_names)
@@ -64,8 +64,8 @@ read_gmt <- function(path) {
     fields <- fields[!short]
     set_names <- set_names[!short]
   }
-  descriptions <- vapply(fields, function(f) .trim_ws(f[[2L]]), character(1))
-  genes <- lapply(fields, function(f) .clean_members(.trim_ws(f[-(1:2)])))
+  descriptions <- .trim_ws(vapply(fields, `[[`, character(1), 2L))
+  genes <- .clean_sets(lapply(fields, `[`, -(1:2)), trim = TRUE)
 
   names(genes) <- set_names
   names(descriptions) <- set_names

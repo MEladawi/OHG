@@ -23,13 +23,13 @@ ohg_enrichment(
 )
 }
 \arguments{
-\item{ranked_genes}{Character vector of unique gene ids; the universe is this
-list (no separate universe-size argument). When \code{rank_stat} is supplied OHG
+\item{ranked_genes}{Character vector of unique gene ids (whole-number ids become
+text); the universe is this list (no separate universe-size argument). When \code{rank_stat} is supplied OHG
 sorts the genes by it, so the order you pass does not matter; with
 \code{rank_stat = NULL} the given order is taken as the ranking (best first).}
 
-\item{gene_sets}{A named list of character vectors, a \code{.gmt} file path, or a
-\code{GSEABase::GeneSetCollection}.}
+\item{gene_sets}{A named list of gene-id vectors (text or whole numbers), a \code{.gmt}
+file path, or a \code{GSEABase::GeneSetCollection}. A blank set name is an error.}
 
 \item{rank_stat}{Numeric ordering statistic (ordering only -- never multiplied
 into the test); \code{NULL} assumes a fully-resolved order. Signed significance
@@ -80,21 +80,18 @@ Bonferroni penalty before adjustment.}
 
 \item{seed}{Integer RNG seed (a whole number within \verb{+/- .Machine$integer.max}) for the
 null draws of \code{NLES}, or \code{NULL} to draw one from the session's RNG. Without \code{weight}
-nothing is drawn. With \code{NULL} each call advances the session RNG by one draw, so
-repeated calls differ in \code{NLES}, and \code{set.seed()} before the call makes it
-reproducible. The streams of set sizes a few genes apart, and of seeds a few units
-apart, are not fully independent; to see how much \code{NLES} moves between seeds, take
-seeds far apart (e.g. 1, 1e6, 2e6). The session's
+nothing is drawn and the session's RNG is not touched. With \code{NULL} each call advances
+the session RNG by one draw, so repeated calls differ in \code{NLES}, and \code{set.seed()}
+before the call makes it reproducible. Each set size has its own random stream, so the
+draws of a pathway do not depend on which others are tested. The session's
 RNG kind and state are restored on exit; the one thing R does not let a
 function restore is the spare normal deviate cached by
 \code{RNGkind(normal.kind = "Box-Muller")}, so with that non-default generator the
-\code{rnorm()} value after the call can differ.}
+\code{rnorm()} value after a call with \code{weight} can differ.}
 
-\item{n_cores}{Worker count. With \verb{> 1} (and \code{future}/\code{furrr} installed) the
-per-size work -- exact p-values and null draws -- runs in parallel, on at most one
-worker per set size. The
-package sets up the \code{future} plan itself (multicore where supported, else
-multisession) and restores the caller's plan on exit; just pass \code{n_cores}.}
+\item{n_cores}{Number of processes. With \verb{> 1} the per-size work -- exact p-values and
+null draws -- runs on that many R processes, at most one per set size, which are
+started for the call and stopped after it. The results are identical.}
 }
 \value{
 A tibble, one row per \code{(pathway[, direction])} with an eligible leading
@@ -155,7 +152,7 @@ not independent of localization: it falls with \code{cutoff_rank} (rank correlat
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES. A value of 0 has no direction.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
-\code{"insufficient_perm"}, \code{"zero_null_median"} or \code{"nonfinite"}.}
+\code{"insufficient_perm"}, \code{"zero_null"} or \code{"nonfinite"}.}
 \item{\code{hits}}{List column: the leading-edge gene ids of each row, in rank
 order from the tested end. For a flat file, join them, e.g.
 \code{vapply(x$hits, paste, "", collapse = ";")}.}

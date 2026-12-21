@@ -51,7 +51,7 @@ test_that("NLES = E_obs / E_null", {
   le_idx_b <- make_null_le(N, m, 1500L)
   set.seed(3)
   w <- runif(N, 0.1, 5)
-  E_b <- .eb_from_leidx(le_idx_b, w, TRUE)
+  E_b <- eb_from_leidx(le_idx_b, w, TRUE)
   for (le in list(1:6, c(2L, 9L, 40L), which(w < 0.5)[1:3])) {
     res <- compute_effect(le, w, le_idx_b, -1, TRUE, 1000L)
     E_obs <- stats::median(w[le])
@@ -66,7 +66,7 @@ test_that("NLES is invariant to rescaling the weights", {
   le_idx_b <- make_null_le(100L, 8L, 1500L)
   set.seed(4)
   w <- runif(100, 0.1, 5)
-  for (c0 in c(1e-6, 0.37, 1e6)) {
+  for (c0 in c(1e-10, 1e-6, 0.37, 1e12)) {
     a <- compute_effect(1:6, w, le_idx_b, 1, TRUE, 1000L)
     b <- compute_effect(1:6, c0 * w, le_idx_b, 1, TRUE, 1000L)
     expect_equal(b$NLES, a$NLES, tolerance = 1e-12)
@@ -86,13 +86,13 @@ test_that("E_obs = 0 with a valid null gives NLES = 0", {
   expect_identical(res$NLES_status, "ok")
 })
 
-test_that("E_null = 0 gives NLES = NA with status zero_null_median", {
+test_that("E_null = 0 gives NLES = NA with status zero_null", {
   N <- 100L
   le_idx_b <- make_null_le(N, 8L, 1500L)
   w <- c(rep(5, 10), rep(0, N - 10)) # random leading edges have median 0
   res <- compute_effect(1:6, w, le_idx_b, 1, TRUE, 1000L)
   expect_true(is.na(res$NLES))
-  expect_identical(res$NLES_status, "zero_null_median")
+  expect_identical(res$NLES_status, "zero_null")
   expect_equal(res$E_obs, 5)
 })
 
@@ -119,7 +119,7 @@ test_that("NLES = NA when B < min_perm_nles", {
   expect_identical(r1$NLES_status, "insufficient_perm")
 })
 
-test_that("mean/SD path available behind robust = FALSE", {
+test_that("robust = FALSE gives the mean", {
   N <- 100L
   m <- 8L
   le_idx_b <- make_null_le(N, m, 1500L)
@@ -127,32 +127,6 @@ test_that("mean/SD path available behind robust = FALSE", {
   le_obs <- 1:6
   res <- compute_effect(le_obs, w, le_idx_b, 1, FALSE, 1000L)
   expect_equal(res$E_obs, mean(w[le_obs]))
-})
-
-test_that(".eb_from_leidx is the single E_b definition and abs's signed weights", {
-  set.seed(7)
-  null <- ohg_permutation_null(N = 120L, m = 8L, B = 200L)
-  w_signed <- rnorm(120)
-  # E_b computed via the helper ...
-  eb_helper <- .eb_from_leidx(null$le_idx_b, w_signed, robust = TRUE)
-  # ... must equal the explicit abs+median formula it replaces.
-  center <- stats::median
-  eb_manual <- vapply(null$le_idx_b, function(idx) center(abs(w_signed)[idx]), numeric(1))
-  expect_identical(eb_helper, eb_manual)
-})
-
-test_that("NLES does not depend on the scale of weight", {
-  N <- 100L
-  m <- 8L
-  le_idx_b <- make_null_le(N, m, 1500L)
-  set.seed(11)
-  w <- rexp(N)
-  ref <- compute_effect(1:6, w, le_idx_b, 1, TRUE, 1000L)
-  for (k in c(1e-9, 1e-300 * 1e290, 1e12)) {
-    res <- compute_effect(1:6, w * k, le_idx_b, 1, TRUE, 1000L)
-    expect_equal(res$NLES, ref$NLES, tolerance = 1e-12)
-    expect_false(is.na(res$NLES))
-  }
 })
 
 test_that("a run warns about the NLES gates once, naming groups and rows", {
@@ -168,7 +142,7 @@ test_that("a run warns about the NLES gates once, naming groups and rows", {
   nles <- grep("skipped", warns, value = TRUE)
   expect_length(nles, 1L)
   expect_match(nles, "NLES skipped for [0-9]+ pathway row\\(s\\) in [0-9]+ set-size")
-  expect_match(nles, "median leading-edge magnitude is not positive")
+  expect_match(nles, "median leading-edge magnitude of the null draws is not positive")
 })
 
 test_that("all-zero weights get one accurate input warning and one NLES warning", {
@@ -181,8 +155,8 @@ test_that("all-zero weights get one accurate input warning and one NLES warning"
   expect_true(any(grepl("`weight` is all zero; NLES will be NA", warns)))
   expect_false(any(grepl("NLES will be 1|>50%|unaffected", warns)))
   expect_length(grep("NLES skipped", warns), 1L)
-  expect_true(any(grepl("null's mean leading-edge magnitude", warns))) # not "median"
-  expect_true(all(r$NLES_status == "zero_null_median"))
+  expect_true(any(grepl("the mean leading-edge magnitude", warns))) # not "median"
+  expect_true(all(r$NLES_status == "zero_null"))
 })
 
 test_that("E_null is NA, not NaN, when no draw has a leading edge", {
@@ -215,9 +189,9 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   expect_identical(g$NLES_status, "insufficient_perm")
   # the null holds the usable draws among the n_perm made
   usable <- function(B) {
-    restore_rng <- .use_lecuyer()
+    restore_rng <- .save_rng()
     on.exit(restore_rng())
-    set.seed(.keyed_seed(2, 10))
+    assign(".Random.seed", .size_streams(2, 10L)[[1L]], envir = .GlobalEnv)
     ohg_permutation_null(N, 10L, B, L = 100L, X = 5L)$le_idx_b
   }
   expect_identical(g$n_perm_nles, sum(lengths(usable(500L)) > 0L))
@@ -225,7 +199,7 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   r <- run(weight = w, n_perm = 3000L)
   expect_identical(r$NLES_status, "ok")
   expect_identical(r$n_perm_nles, sum(lengths(usable(3000L)) > 0L))
-  expect_identical(r$E_null, stats::median(.eb_from_leidx(usable(3000L), w, TRUE)))
+  expect_identical(r$E_null, stats::median(eb_from_leidx(usable(3000L), w, TRUE)))
   # neither the weight nor the number of draws moves the p-value
   nw <- run(n_perm = 500L)
   for (x in list(g, r)) expect_identical(x$p_value, nw$p_value)
@@ -241,7 +215,7 @@ test_that("large finite weights do not overflow the magnitudes", {
       w <- rep(big, 4)
       e <- expect_no_warning(.eb_from_draws(edges, w, robust))
       expect_equal(e, rep(as.double(big), 2))
-      expect_identical(.eb_from_leidx(list(1:2, c(1L, 3L)), w, robust), e)
+      expect_identical(eb_from_leidx(list(1:2, c(1L, 3L)), w, robust), e)
       res <- .nles_from_summary(1:2, w, 1, .nles_null_summary(e, robust, 1L))
       expect_equal(res$NLES, 1)
       expect_identical(res$NLES_status, "ok")
@@ -253,5 +227,5 @@ test_that("a non-finite null center is nonfinite, not zero", {
   summ <- .nles_null_summary(c(1, Inf, Inf), TRUE, 1L)
   expect_identical(summ$status, "nonfinite")
   expect_identical(.nles_from_summary(1:2, c(1, 2), 1, summ)$NLES_status, "nonfinite")
-  expect_identical(.nles_null_summary(c(0, 0, 1), TRUE, 1L)$status, "zero_null_median")
+  expect_identical(.nles_null_summary(c(0, 0, 1), TRUE, 1L)$status, "zero_null")
 })

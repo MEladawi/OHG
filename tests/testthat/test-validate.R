@@ -106,7 +106,7 @@ test_that("seed must be a whole number within the integer range", {
   g <- paste0("g", 1:60)
   s <- list(A = g[1:5])
   run <- function(seed) {
-    ohg_enrichment_quiet(g, s, n_perm = 50L, seed = seed)
+    ohg_enrichment_quiet(g, s, seed = seed)
   }
   expect_error(run(1.1), "whole number")
   expect_error(run(2^40), "whole number")
@@ -155,12 +155,11 @@ test_that("read_gmt reports malformed rows by line number", {
   expect_error(read_gmt(f), "without a set name: 2")
 })
 
-test_that("ohg_statistic counts only list genes, once each", {
+test_that("a set counts only list genes, once each", {
   g <- paste0("g", 1:100)
-  ref <- ohg_statistic(g, g[1:3], 100L)
-  expect_identical(ohg_statistic(g, c(g[1:3], "g1"), 100L), ref)
-  expect_identical(ohg_statistic(g, c(g[1:3], "absent"), 100L), ref)
-  expect_error(ohg_statistic(g, g[1:3], 120L), "length\\(ranked_genes\\)")
+  run <- function(x) ohg_enrichment(g, list(S = x))
+  expect_identical(run(c(g[1:3], "g1")), run(g[1:3]))
+  expect_identical(run(c(g[1:3], "absent")), run(g[1:3]))
 })
 
 test_that("the duplicate warning names the copy actually kept", {
@@ -177,11 +176,10 @@ test_that("a matrix with more than one column is rejected wherever a vector is e
   ids <- matrix(c("a", "a", "a", letters[4:12]), nrow = 3L)
   expect_error(
     ohg_enrichment(ids, list(A = "a"),
-      min_set_size = 1L, seed = 1L, n_perm = 500L
+      min_set_size = 1L
     ),
     "`ranked_genes` must be a vector or a one-column matrix; its dimensions are 3 x 4"
   )
-  expect_error(ohg_statistic(ids, "a", N = 12L), "one-column matrix")
   g <- paste0("g", 1:20)
   wide <- matrix(as.numeric(20:1), 10)
   s <- list(A = g[1:4])
@@ -211,4 +209,33 @@ test_that("a one-column matrix is the same as the vector", {
     run(g, s, rank_stat = matrix(rs, dimnames = list(rev(g), NULL))), "is named"
   )
   expect_identical(as.vector(ohg_winsorize(matrix(rs))), as.vector(ohg_winsorize(rs)))
+})
+
+test_that("whole-number gene ids are the same as their text, logical values are not ids", {
+  ids <- c(100000, 200000, 1:58) # as.character(1e5) is "1e+05"
+  txt <- c("100000", "200000", as.character(1:58))
+  sets <- list(A = c(100000, 200000, 3, NA), B = c(5L, 9L, 40L))
+  sets_txt <- list(A = c("100000", "200000", "3"), B = c("5", "9", "40"))
+  ref <- ohg_enrichment(txt, sets_txt)
+  expect_identical(ohg_enrichment(ids, sets), ref)
+  expect_identical(ohg_enrichment(txt, sets), ref)
+  expect_identical(ohg_enrichment(ids, lapply(sets_txt, factor)), ref)
+  # a statistic passed in the place of the ids
+  expect_error(ohg_enrichment(c(1.5, 2, 3), sets), "non-empty character vector")
+  expect_error(ohg_enrichment(txt, list(A = c(0.5, 1))), "not: A")
+  expect_error(ohg_enrichment(txt, list(A = "1", B = c(TRUE, FALSE))), "not: B")
+  skip_if_not_installed("ggplot2")
+  p <- plot_ohg_leading_edge(ids, sets$A)
+  expect_identical(p$data, plot_ohg_leading_edge(txt, sets_txt$A)$data)
+  expect_match(p$labels$subtitle, "overlap = 3 of 3")
+  expect_error(plot_ohg_leading_edge(txt, c(TRUE, FALSE)), "`gene_set` must be")
+})
+
+test_that("a blank set name is an error for every kind of collection", {
+  expect_error(coerce_gene_sets(stats::setNames(list("g1", "g2"), c("A", " "))), "none blank")
+  skip_if_not_installed("GSEABase")
+  gsc <- GSEABase::GeneSetCollection(list(
+    GSEABase::GeneSet("g1", setName = "A"), GSEABase::GeneSet("g2", setName = "  ")
+  ))
+  expect_error(coerce_gene_sets(gsc), "none blank")
 })

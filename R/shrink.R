@@ -8,9 +8,8 @@
 #'
 #' @param lfc Numeric log-fold-changes, at least one. Names (gene ids) are kept.
 #' @param se Numeric standard errors, the same length as `lfc`; all positive. Matched to
-#'   `lfc` by position: if both are named and the names contradict each other, the call
-#'   is an error.
-#' @param method Currently only `"ashr"`.
+#'   `lfc` by position. If both are named, a name of `se` that belongs to another element of
+#'   `lfc` is an error; names that `lfc` does not have are ignored.
 #'
 #' @return Numeric vector of posterior-mean shrunken LFCs, with the names of `lfc`.
 #'
@@ -20,8 +19,7 @@
 #' }
 #'
 #' @export
-ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
-  method <- match.arg(method, "ashr")
+ohg_shrink_lfc <- function(lfc, se) {
   lfc <- .as_vector(lfc, "lfc")
   se <- .as_vector(se, "se")
   if (!is.numeric(lfc) || !is.numeric(se)) {

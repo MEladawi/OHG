@@ -2,7 +2,7 @@ test_that("log path stays finite where exp(log_stat) underflows to 0", {
   N <- 20000L
   ranked <- paste0("g", seq_len(N))
   T_eff <- ranked[1:200] # perfect top-200 enrichment: an extreme signal
-  res <- ohg_statistic(ranked, T_eff, N)
+  res <- ohg_statistic(ranked, T_eff)
 
   expect_true(is.finite(res$log_stat))
   expect_lt(res$log_stat, -745) # below log of the smallest positive double

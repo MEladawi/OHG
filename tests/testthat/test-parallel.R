@@ -1,99 +1,81 @@
-test_that("identical result for n_cores = 1 vs > 1 with the same seed", {
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
-  ranked <- paste0("g", 1:250)
-  sets <- list(
-    A = ranked[1:12],
-    B = ranked[c(2:9, 100, 150)],
-    C = ranked[c(1:6, 200:215)]
-  )
-
-  r1 <- ohg_enrichment_quiet(ranked, sets, n_perm = 600L, seed = 99, n_cores = 1L)
-  r2 <- ohg_enrichment_quiet(ranked, sets, n_perm = 600L, seed = 99, n_cores = 2L)
-
-  expect_equal(r1$pathway, r2$pathway)
-  expect_equal(r1$p_value, r2$p_value)
-  expect_equal(r1$neg_log10_mHG, r2$neg_log10_mHG)
-})
+# Workers load the installed package: run these against a fresh install after a change of
+# the engine.
 
 test_that("the whole result is identical for n_cores = 1 and 2", {
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   for (nm in names(exact_scenarios())) {
     expect_identical(run_exact_scenario(nm, n_cores = 2L), run_exact_scenario(nm), label = nm)
   }
 })
 
 test_that("no more workers than jobs are started", {
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   g <- paste0("g", 1:100)
   one_size <- list(A = g[1:10], B = g[21:30])
-  # one set size and one ranking without ties make one job, which needs no plan at all
+  # one set size and one ranking without ties make one job, which needs no second process
   seen <- NULL
-  testthat::local_mocked_bindings(
-    .score_groups = function(groups, bundles, jobs, ..., map = lapply, workers = 1L) {
-      seen <<- c(workers, length(jobs))
-      stop("stop here")
-    }
-  )
-  expect_error(ohg_enrichment(g, one_size, direction = "both", n_cores = 8L), "stop here")
-  expect_identical(seen, c(1L, 1L))
-  expect_error(
-    ohg_enrichment(g, c(one_size, list(C = g[1:12])), direction = "both", n_cores = 8L), "stop here"
-  )
-  expect_identical(seen, c(2L, 2L))
+  testthat::local_mocked_bindings(.on_workers = function(work, run) {
+    seen <<- lengths(work)
+    lapply(work, .score_jobs, run = run)
+  })
+  run <- function(sets, n_cores) ohg_enrichment(g, sets, direction = "both", n_cores = n_cores)
+  expect_identical(run(one_size, 8L), run(one_size, 1L))
+  expect_null(seen)
+  three <- c(one_size, list(C = g[1:12], D = g[1:14]))
+  expect_identical(run(three, 8L), run(three, 1L))
+  expect_identical(seen, c(1L, 1L, 1L))
+  expect_identical(run(three, 2L), run(three, 1L))
+  expect_identical(sort(seen), 1:2)
 })
 
-test_that("a job needs no state beyond its arguments and stays small", {
-  g <- list(m = 30L, d = 1L, pathway = c("a", "b"), stats = list(list(log_stat = -2), list(log_stat = -9)))
-  job <- .make_jobs(list(g), list(1L), 20000L, 5000L, 1L, 1L, 50L, TRUE)[[1L]]
-  expect_lt(length(serialize(job, NULL)), 2000)
-  out <- .score_job(job, list(NULL))
+test_that("a job needs no state beyond its arguments, and jobs and results stay small", {
+  g <- list(m = 30L, d = 1L, pathway = c("a", "b"), log_stat = c(-2, -9), le_idx = list(1:9, 1:20))
+  run <- list(
+    N = 20000L, L = 5000L, X = 1L, n_perm = 5000L, robust = TRUE, min_perm_nles = 100L,
+    block_ends = list(NULL), weights = NULL
+  )
+  job <- .make_jobs(list(g), run$block_ends)[[1L]]
+  out <- .score_job(job, run)
   expect_length(out, 1L)
   expect_length(out[[1L]]$p, 2L)
-  expect_null(out[[1L]]$E_b)
+  expect_null(out[[1L]]$nles)
+  # with weights the draws are summarized where they are made, and no function comes back
+  restore_rng <- .save_rng()
+  on.exit(restore_rng())
+  run$weights <- list(as.numeric(20000:1))
+  job <- .make_jobs(list(g), run$block_ends, .size_streams(1L, 30L))[[1L]]
+  expect_lt(length(serialize(job, NULL)), 2000)
+  out <- .score_job(job, run)
+  expect_identical(out[[1L]]$nles$status, "ok")
+  expect_false(any(vapply(out[[1L]]$nles, is.function, logical(1))))
+  expect_lt(length(serialize(out, NULL)), 2000)
   # the function sent to workers belongs to the namespace, not to a call frame
-  expect_identical(environment(.score_job), asNamespace("OHG"))
+  expect_identical(environment(.score_jobs), asNamespace("OHG"))
 })
 
-test_that("ohg_enrichment sets up and restores the caller's future plan", {
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
-  before <- future::plan() # default sequential in a clean session
-  ranked <- paste0("g", 1:150)
-  sets <- list(A = ranked[1:10], B = ranked[c(3:8, 90:95)])
-
-  res <- ohg_enrichment_quiet(ranked, sets, n_perm = 300L, seed = 5, n_cores = 2L)
-  after <- future::plan()
-
-  # the package owns plan setup internally and leaves the caller's plan untouched
-  expect_identical(class(before), class(after))
-  expect_true(all(res$p_value > 0))
-})
-
-test_that("a parallel run emits no warning of its own", {
-  # future::supportsMulticore() is deprecated and warned on every n_cores > 1
-  # call; the backend check goes through parallelly instead.
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
-  skip_if_not_installed("parallelly")
+test_that("a parallel run is silent and leaves the session as it was", {
   set.seed(3)
   ranked <- paste0("g", 1:200)
   sets <- list(R1 = sample(ranked, 10), R2 = sample(ranked, 14))
-  expect_no_warning(
-    ohg_enrichment(ranked, sets, n_perm = 300L, min_perm_nles = 100L, seed = 1, n_cores = 2L)
-  )
+  open <- nrow(showConnections())
+  state <- .Random.seed
+  expect_silent(ohg_enrichment(ranked, sets, n_cores = 2L))
+  expect_silent(ohg_enrichment(ranked, sets,
+    weight = 200:1, n_perm = 300L, min_perm_nles = 100L, seed = 1, n_cores = 2L
+  ))
+  expect_identical(.Random.seed, state)
+  expect_identical(nrow(showConnections()), open) # the workers are gone
 })
 
-test_that("jobs are dealt into equal chunks of similar cost", {
+test_that("jobs are dealt into bins of similar cost, one per worker", {
   cost <- c(1:40, 500) # sorted by size, as the engine produces them
-  o <- .balance_jobs(cost, 4L)
-  expect_setequal(o, seq_along(cost))
-  load <- tapply(cost[o], rep(1:4, c(11, 10, 10, 10)), sum)
-  expect_lt(max(load[-1]) - min(load[-1]), 15)
-  expect_identical(.balance_jobs(c(3, 1, 2), 8L), 1:3)
-  expect_identical(.balance_jobs(c(3, 1, 2), 1L), 1:3)
+  bins <- .balance_jobs(cost, 4L)
+  expect_setequal(unlist(bins), seq_along(cost))
+  load <- vapply(bins, function(b) sum(cost[b]), numeric(1))
+  expect_lt(diff(range(load[-1])), 25) # the largest job is in the first bin
+  # the most expensive jobs of a short list go to different workers
+  few <- .balance_jobs(c(1:7, 500), 4L)
+  expect_identical(anyDuplicated(rep(1:4, lengths(few))[match(5:8, unlist(few))]), 0L)
+  expect_identical(lengths(.balance_jobs(c(3, 1, 2), 3L)), c(1L, 1L, 1L))
+  expect_identical(.balance_jobs(c(3, 1, 2), 1L), list(c(1L, 3L, 2L)))
 })
 
 test_that("a dense gene set in a long list does not overflow and keeps chunks small", {
@@ -108,9 +90,6 @@ test_that("a dense gene set in a long list does not overflow and keeps chunks sm
   ref <- sum(log(45000 - 0:999) - log(50000 - 0:999))
   expect_equal(log(r$p_value), ref, tolerance = 1e-12)
   expect_identical(r$NLES, 1)
-  expect_identical(.null_chunk(N, 45000L, N), 44L) # about 2 million positions
-  expect_identical(.null_chunk(N, 20L, N), 50000L)
-  expect_identical(.null_chunk(4e6, 3e6, 4e6), 1L)
   expect_false(.is_count(.Machine$integer.max + 1))
   expect_true(.is_count(.Machine$integer.max))
 })

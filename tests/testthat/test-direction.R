@@ -17,7 +17,7 @@ test_that("inferred all-negative direction finds bottom enrichment by default", 
   ranked <- paste0("g", 1:200)
   rs <- seq(-1, -200) # strictly decreasing, all negative => default "down"
   sets <- list(TOP = ranked[1:12], BOTTOM = ranked[189:200])
-  res <- ohg_enrichment_quiet(ranked, sets, rank_stat = rs, n_perm = 500L, seed = 1)
+  res <- ohg_enrichment_quiet(ranked, sets, rank_stat = rs)
   # default inference must pick the down tail, where BOTTOM is strongly enriched
   expect_false("up" %in% res$direction)
   expect_lt(res$p_value[res$pathway == "BOTTOM"][1], 0.05)
@@ -29,30 +29,26 @@ test_that("explicit direction always overrides inference", {
 })
 
 test_that("down == up on the reversed list; both pools one adjustment", {
-  set.seed(3)
   ranked <- paste0("g", 1:200)
   rs <- seq(100, -99) # signed, strictly decreasing
   sets <- list(TOP = ranked[1:12], BOTTOM = ranked[189:200])
 
   dn <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "down",
-    n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "down"
   )
   # The down run is the up run on reversed inputs: BOTTOM is strongly enriched down.
   expect_lt(dn$p_value[dn$pathway == "BOTTOM"][1], 0.05)
 
   both <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "both",
-    n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "both"
   )
   expect_true(all(c("up", "down") %in% both$direction))
   # One pooled BH adjustment over BOTH tails, with the family counting every
-  # tested hypothesis (each kept pathway x each direction). TOP enriches up but
+  # tested hypothesis (each pathway x each direction). TOP enriches up but
   # not down, and BOTTOM the reverse, so the TOP-down and BOTTOM-up tails are
   # tested null results (p = 1) dropped from the output -- they still belong in
-  # the family, hence n = 2 * kept, not the emitted-row count.
-  kept <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L))
-  expect_equal(both$p_adjust, stats::p.adjust(both$p_value, "BH", n = 2L * kept))
+  # the family, hence n = 4, not the emitted-row count.
+  expect_equal(both$p_adjust, stats::p.adjust(both$p_value, "BH", n = 4L))
 })
 
 test_that("both-direction rows match separate up/down runs (shared-null safety)", {
@@ -87,17 +83,15 @@ test_that("both-direction rows match separate up/down runs (shared-null safety)"
 })
 
 test_that("collapse_both keeps the more significant direction with a x2 penalty", {
-  set.seed(8)
   ranked <- paste0("g", 1:200)
   rs <- seq(100, -99)
   sets <- list(TOP = ranked[1:12], BOTTOM = ranked[189:200])
 
   both <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "both", n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "both"
   )
   coll <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "both", collapse_both = TRUE,
-    n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "both", collapse_both = TRUE
   )
 
   # one row per pathway after collapsing
@@ -111,15 +105,14 @@ test_that("collapse_both keeps the more significant direction with a x2 penalty"
 })
 
 test_that("direction column is always present, naming the tested end", {
-  set.seed(5)
   ranked <- paste0("g", 1:120)
   res_both <- ohg_enrichment_quiet(ranked, list(S = ranked[1:10]),
-    rank_stat = seq(60, -59), n_perm = 300L, seed = 1
+    rank_stat = seq(60, -59)
   )
   expect_true("direction" %in% names(res_both))
 
   res_up <- ohg_enrichment_quiet(ranked, list(S = ranked[1:10]),
-    rank_stat = seq(120, 1), n_perm = 300L, seed = 1
+    rank_stat = seq(120, 1)
   )
   expect_true(all(res_up$direction == "up"))
 })
@@ -169,12 +162,10 @@ test_that("collapse_both picks the smaller raw p before clipping at 1", {
   # both tails weak (p > 0.5); down is the smaller one
   sets <- list(S = genes[c(13, 40, 48, 81, 89)])
   both <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "both",
-    n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1
+    rank_stat = rs, direction = "both", min_set_size = 1L, max_cutoff_frac = 1
   )
   coll <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "both",
-    n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1,
+    rank_stat = rs, direction = "both", min_set_size = 1L, max_cutoff_frac = 1,
     collapse_both = TRUE
   )
   best <- both[which.min(both$p_value), ]
@@ -191,7 +182,7 @@ test_that("hit sign counts show the genes' signs, whatever the tested end", {
   rs <- c(1, -(1:99))
   sets <- list(NEG_TOP = genes[2:9], MIXED = genes[c(1:4, 50)])
   r <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "up", n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "up"
   )
   nt <- r[r$pathway == "NEG_TOP", ]
   expect_identical(nt$direction, "up")
@@ -200,18 +191,17 @@ test_that("hit sign counts show the genes' signs, whatever the tested end", {
   expect_identical(lengths(r$hits), r$overlap)
   # zero rank_stat and no rank_stat
   r0 <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]),
-    rank_stat = c(rep(0, 10), -(1:90)), direction = "up", n_perm = 300L, seed = 1
+    rank_stat = c(rep(0, 10), -(1:90)), direction = "up"
   )
   expect_identical(r0$hits_zero, r0$overlap)
-  rn <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]), n_perm = 300L, seed = 1
-  )
+  rn <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]))
   expect_true(is.na(rn$hits_pos) && is.na(rn$hits_neg) && is.na(rn$hits_zero))
 })
 
 test_that("hits is a list column of ids in rank order from the tested end", {
   genes <- paste0("g", 1:60)
   r <- ohg_enrichment_quiet(genes, list(B = genes[c(60, 58, 57, 30)]),
-    direction = "down", n_perm = 300L, seed = 1
+    direction = "down"
   )
   expect_type(r$hits, "list")
   expect_identical(r$hits[[1]], c("g60", "g58", "g57"))

@@ -3,13 +3,14 @@
 #' Normalizes the three accepted `gene_sets` inputs at the package boundary: a
 #' named `list` of character vectors, a path to a `.gmt` file, or a
 #' `GSEABase::GeneSetCollection`. Each set is de-duplicated, and missing or blank
-#' members (white space only, Unicode included) are dropped. A data frame is
+#' members (white space only, Unicode included) are dropped. Whole-number ids become
+#' text. A blank set name is an error for all three. A data frame is
 #' rejected (split it into a list first), and so is a set given as a matrix with more
-#' than one column. The `.gmt` path is
+#' than one column or as logical values. The `.gmt` path is
 #' parsed by [read_gmt()]; the `GeneSetCollection` branch needs the suggested
 #' GSEABase package.
 #'
-#' @param gene_sets A named list of character vectors, a single `.gmt` file path,
+#' @param gene_sets A named list of id vectors, a single `.gmt` file path,
 #'   or a `GSEABase::GeneSetCollection`.
 #'
 #' @return A named list of unique character vectors.
@@ -40,26 +41,24 @@ coerce_gene_sets <- function(gene_sets) {
         call. = FALSE
       )
     }
-    ids <- GSEABase::geneIds(gene_sets)
-    return(.dedupe_set_names(lapply(ids, .clean_members)))
+    return(coerce_gene_sets(GSEABase::geneIds(gene_sets)))
   }
   if (is.list(gene_sets)) {
     nm <- names(gene_sets)
     if (is.null(nm) || any(.blank_id(nm))) {
-      stop("`gene_sets` list must be fully named (one name per gene set).", call. = FALSE)
+      stop("`gene_sets` must be fully named (one name per gene set, none blank).", call. = FALSE)
     }
     ok <- vapply(gene_sets, function(g) {
-      d <- dim(g)
-      is.null(g) || (is.atomic(g) && (length(d) < 2L || (length(d) == 2L && d[2L] == 1L)))
+      is.null(g) || (.is_ids(g) && .is_one_column(g))
     }, logical(1))
     if (!all(ok)) {
       stop(
-        "Every gene set must be a vector of gene ids; not: ",
+        "Every gene set must be a vector of gene ids (text or whole numbers); not: ",
         paste(nm[!ok], collapse = ", "), ".",
         call. = FALSE
       )
     }
-    return(.dedupe_set_names(lapply(gene_sets, .clean_members)))
+    return(.dedupe_set_names(.clean_sets(gene_sets)))
   }
   stop(
     "`gene_sets` must be a named list, a `.gmt` file path, or a ",
@@ -68,11 +67,17 @@ coerce_gene_sets <- function(gene_sets) {
   )
 }
 
-# One gene set as unique ids, without missing or blank members (they could only
-# match blank ids, which the ranking rejects). Internal.
-.clean_members <- function(g) {
-  g <- as.character(g)
-  unique(g[!.blank_id(g)])
+# Gene sets as unique ids without missing or blank members (they could only match blank
+# ids, which the ranking rejects); `trim` also removes white space around the ids. A
+# collection repeats most genes many times, so the patterns run once per id. Internal.
+.clean_sets <- function(sets, trim = FALSE) {
+  x <- as.character(unlist(lapply(sets, .as_ids), use.names = FALSE))
+  raw <- unique(x)
+  id <- if (trim) .trim_ws(raw) else raw
+  i <- match(x, raw)
+  keep <- !.blank_id(id)[i]
+  set <- factor(rep.int(seq_along(sets), lengths(sets)), levels = seq_along(sets))
+  stats::setNames(unname(lapply(split(id[i][keep], set[keep]), unique)), names(sets))
 }
 
 # Guard against duplicate gene-set names, which would otherwise silently collapse

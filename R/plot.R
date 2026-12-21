@@ -9,7 +9,7 @@
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
 #'   irrelevant (the plot sorts by it); with `rank_stat = NULL` it is the ranking.
-#' @param gene_set Character vector of pathway genes.
+#' @param gene_set Pathway genes: a character vector or whole-number ids.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
 #' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, as in
 #'   [ohg_enrichment()] (`L = ceil(max_cutoff_frac * N)`, `X = min_hits`); the
@@ -43,41 +43,46 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   }
   direction <- match.arg(direction)
   gene_set <- .as_vector(gene_set, "gene_set")
-  if (!is.character(gene_set) && !is.factor(gene_set)) {
-    stop("`gene_set` must be a character vector of gene ids.", call. = FALSE)
+  if (!.is_ids(gene_set)) {
+    stop("`gene_set` must be a vector of gene ids (text or whole numbers).", call. = FALSE)
   }
   .check_fraction(max_cutoff_frac, "max_cutoff_frac")
   min_hits <- .check_count(min_hits, "min_hits")
   # Same preprocessing as ohg_enrichment(): id checks, sort, de-duplication.
   v <- validate_inputs(ranked_genes, rank_stat, weight = NULL)
-  ctx <- .run_context(v, direction)
   N <- v$N
   L <- .cutoff_limit(max_cutoff_frac, N)
-  is_hit <- ctx$rg %in% .clean_members(gene_set)
+  ctx <- .run_context(v, direction, L)
+  is_hit <- ctx$rg %in% .clean_sets(list(gene_set))[[1L]]
   m <- sum(is_hit)
   stat <- .mhg_core(is_hit, m, N, ctx$boundaries, L = L, X = min_hits)
 
-  df <- tibble::tibble(rank = seq_len(N), cum_hits = cumsum(is_hit))
+  subtitle <- if (is.na(stat$cutoff)) {
+    sprintf("%s: no eligible cutoff within the top %d", direction, L)
+  } else {
+    sprintf("%s: cutoff = %d, overlap = %d of %d", direction, stat$cutoff, stat$overlap, m)
+  }
+  .leading_edge_plot(
+    tibble::tibble(rank = seq_len(N), cum_hits = cumsum(is_hit)), stat$cutoff,
+    sprintf("Rank position (from the %s end)", if (direction == "up") "top" else "bottom"),
+    subtitle
+  )
+}
+
+# Draws the curve. A ggplot keeps the frame it was made in, so it is made here, where the
+# frame holds nothing but what is drawn. Internal.
+.leading_edge_plot <- function(df, cutoff, x_label, subtitle) {
   p <- ggplot2::ggplot(df, ggplot2::aes(x = rank, y = cum_hits)) +
     ggplot2::geom_step()
-  if (!is.na(stat$cutoff)) {
+  if (!is.na(cutoff)) {
     p <- p + ggplot2::geom_vline(
-      xintercept = stat$cutoff, linetype = "dashed", colour = "firebrick"
+      xintercept = cutoff, linetype = "dashed", colour = "firebrick"
     )
   }
   p +
     ggplot2::labs(
-      x = sprintf("Rank position (from the %s end)", if (direction == "up") "top" else "bottom"),
-      y = "Cumulative pathway genes",
-      title = "OHG leading edge",
-      subtitle = if (is.na(stat$cutoff)) {
-        sprintf("%s: no eligible cutoff within the top %d", direction, L)
-      } else {
-        sprintf(
-          "%s: cutoff = %d, overlap = %d of %d", direction, stat$cutoff,
-          stat$overlap, m
-        )
-      }
+      x = x_label, y = "Cumulative pathway genes", title = "OHG leading edge",
+      subtitle = subtitle
     ) +
     ggplot2::theme_minimal()
 }
