@@ -2,7 +2,11 @@
 # that both analyse the same ranking and gene sets. Source it, then call
 # case_inputs(de_csv). Needs dplyr and msigdbr.
 #
-# de.csv needs columns gene, logFC, P.Value, one row per tested feature.
+# de.csv needs columns gene, logFC, P.Value, one row per tested feature. A gene with
+# several features (rows) is collapsed to one before ranking, by COLLAPSE_RULE: the feature
+# with the highest average expression (column AveExpr, as limma writes it), the first row on
+# a tie. The rule does not look at the contrast. Keeping the strongest row would favour
+# genes with more features (duplicate_stress.R), and OHG refuses duplicated ids.
 
 MIN_SIZE <- 15L
 MAX_SIZE <- 500L
@@ -15,6 +19,8 @@ CASE_ARGS <- list(
   min_set_size = MIN_SIZE, p_adjust_method = "BH", n_perm = 2000L, seed = 1L
 )
 
+COLLAPSE_RULE <- "one feature per gene: the highest average expression (AveExpr), the first row on a tie"
+
 # The seeds of repeated runs. The first one is the reported run.
 SEEDS <- 1L + 1000000L * 0:4
 
@@ -25,14 +31,22 @@ case_inputs <- function(de_csv) {
   if (!is.numeric(p) || anyNA(p) || any(p < 0 | p > 1)) {
     stop("P.Value must be a number between 0 and 1 in every row; drop or repair the others first.")
   }
-  ranked <- de |>
-    dplyr::filter(!is.na(gene), gene != "", is.finite(logFC)) |>
+  kept <- dplyr::filter(de, !is.na(gene), gene != "", is.finite(logFC))
+  dup <- unique(kept$gene[duplicated(kept$gene)])
+  n_features <- nrow(kept)
+  if (length(dup) > 0L) {
+    ave <- intersect(c("AveExpr", "AveExpr."), names(kept))[1]
+    if (is.na(ave)) {
+      stop(length(dup), " gene(s) have several rows; an AveExpr column is needed to keep one.")
+    }
+    kept <- dplyr::slice_max(kept, .data[[ave]], n = 1L, by = gene, with_ties = FALSE)
+  }
+  ranked <- kept |>
     dplyr::mutate(
       P.Value = pmax(P.Value, .Machine$double.xmin),
       rank_stat = sign(logFC) * -log10(P.Value), # signed significance
       weight = abs(as.numeric(OHG::ohg_winsorize(logFC))) # magnitude, feeds NLES only
     ) |>
-    dplyr::slice_max(abs(rank_stat), n = 1L, by = gene, with_ties = FALSE) |>
     dplyr::arrange(dplyr::desc(rank_stat))
   go <- msigdbr::msigdbr(species = "Homo sapiens", collection = "C5", subcollection = "GO:BP")
   sets <- go |>
@@ -45,6 +59,7 @@ case_inputs <- function(de_csv) {
     ranked = as.data.frame(ranked[c("gene", "rank_stat", "weight", "logFC", "P.Value")]),
     sets = stats::setNames(sets$genes, sets$gs_name),
     n_rows = nrow(de),
+    collapsed = list(rule = COLLAPSE_RULE, genes = sort(dup), rows_dropped = n_features - nrow(ranked)),
     n_sets_all = dplyr::n_distinct(go$gs_name),
     msigdb = paste(unique(go$db_version), collapse = ", "),
     # fingerprints: the DE table is not distributed, so these identify the run

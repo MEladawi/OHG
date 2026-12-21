@@ -52,5 +52,7 @@ also need `dplyr` (1.2.1 used) and `msigdbr` (26.2.0), and the permutation engin
 `future` and `furrr`; `case_study.R`
 needs `fgsea` (1.36.2, Bioconductor), `ggplot2` (4.0.5) and `stringr` (1.6.0). They read a
 differential-expression table with columns `gene`, `logFC` and `P.Value`, and stop if a
-`P.Value` is missing or outside 0 to 1. The contrast
+`P.Value` is missing or outside 0 to 1. A gene with several rows keeps the one with the
+highest average expression (`AveExpr`), a rule that does not look at the contrast; the
+number of rows dropped this way is recorded with the results. The contrast
 used for the README is not distributed; its checksum is recorded with the results.

@@ -138,6 +138,10 @@ cat("settings:", paste(names(cs$settings), vapply(cs$settings, function(x) paste
   sep = " = ", collapse = "; "), "; workers =", cs$workers, "\n")
 cat(sprintf("table rows %d; genes ranked %d; GO:BP sets %d, of which %d with %d-%d genes tested\n",
   cs$inputs$n_rows, nrow(ranked), cs$inputs$n_sets_all, length(sets), MIN_SIZE, MAX_SIZE))
+if (!is.null(cs$inputs$collapsed)) {
+  cat(sprintf("features collapsed: %d rows of %d genes dropped; rule: %s\n",
+    cs$inputs$collapsed$rows_dropped, length(cs$inputs$collapsed$genes), cs$inputs$collapsed$rule))
+}
 cat(sprintf("tested without an eligible leading edge (p = 1, not listed): %d\n", length(sets) - nrow(ohg)))
 cat(sprintf("time: OHG %.0f s on %d workers, fgsea %.0f s on 1\n", cs$time[["ohg"]], cs$workers, cs$time[["gsea"]]))
 cat(sprintf("significant (FDR <= %.2f): OHG %d, GSEA %d, both %d, OHG only %d, GSEA only %d; Jaccard %.2f\n",
