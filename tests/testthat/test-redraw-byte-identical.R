@@ -6,20 +6,22 @@
 # the gate used to accept-stop early now resolves normally. Regenerated again after
 # the multiple-testing fix: p_adjust now divides by the full tested family (4 sets x
 # 2 directions = 8, not the 6 emitted rows), so the two tails with no eligible
-# leading edge are counted; only p_adjust moved.)
+# leading edge are counted; only p_adjust moved. The goldens predate the
+# refinement columns, so they are compared on their own columns with refinement
+# switched off.)
 
 test_that("heterogeneous-group adaptive result is byte-identical to golden", {
   golden <- readRDS(test_path("fixtures", "redraw_golden_hetero.rds"))
-  got <- suppressWarnings(run_redraw_fixture(FALSE))
-  expect_equal(got, golden)
+  got <- suppressWarnings(run_redraw_fixture(FALSE, h_max = 10L))
+  expect_equal(got[names(golden)], golden)
   expect_identical(attr(got, "L_used"), attr(golden, "L_used"))
   expect_identical(attr(got, "X_used"), attr(golden, "X_used"))
 })
 
 test_that("signed-weight adaptive result is byte-identical to golden", {
   golden <- readRDS(test_path("fixtures", "redraw_golden_signed.rds"))
-  got <- suppressWarnings(run_redraw_fixture(TRUE))
-  expect_equal(got, golden)
+  got <- suppressWarnings(run_redraw_fixture(TRUE, h_max = 10L))
+  expect_equal(got[names(golden)], golden)
   expect_identical(attr(got, "L_used"), attr(golden, "L_used"))
   expect_identical(attr(got, "X_used"), attr(golden, "X_used"))
 })

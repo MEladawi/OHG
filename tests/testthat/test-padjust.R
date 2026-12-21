@@ -39,7 +39,9 @@ test_that("schema columns present; overlap>=1; no duplicate columns", {
   needed <- c(
     "pathway", "set_size", "cutoff_rank", "overlap",
     "leading_edge_fraction", "neg_log10_mHG", "mHG_stat", "p_value",
-    "p_adjust", "p_adjust_method", "E_obs", "E_null", "NLES", "NLES_signed",
+    "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
+    "resolution_limited", "h_final", "L_hit", "p_ci_low", "p_ci_high",
+    "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed",
     "NLES_z", "NLES_status", "hits"
   )
   expect_true(all(needed %in% names(res)))

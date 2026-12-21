@@ -23,7 +23,7 @@ redraw_inputs <- function(signed_weight = FALSE) {
 # Run the adaptive engine on a fixture. Small n_perm_max forces a cap cheaply;
 # both goldens MUST use identical run parameters on the current and refactored
 # builds so the diff varies only the implementation.
-run_redraw_fixture <- function(signed_weight = FALSE) {
+run_redraw_fixture <- function(signed_weight = FALSE, ...) {
   fx <- redraw_inputs(signed_weight)
   ohg_enrichment(
     fx$genes, fx$sets,
@@ -31,6 +31,6 @@ run_redraw_fixture <- function(signed_weight = FALSE) {
     direction = "both", method = "adaptive",
     n_perm = 50L, min_perm_nles = 20L,
     n_perm_max = 200L, target_hits = 10L,
-    seed = 99L, n_cores = 1L
+    seed = 99L, n_cores = 1L, ...
   )
 }

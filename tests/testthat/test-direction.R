@@ -60,15 +60,17 @@ test_that("both-direction rows match separate up/down runs (shared-null safety)"
   rs <- seq(100, -99) # distinct => up and down share boundaries
   sets <- list(TOP = ranked[1:12], BOTTOM = ranked[189:200])
 
-  both <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "both", weight = abs(rs), n_perm = 1200L, seed = 1
-  )
-  up <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "up", weight = abs(rs), n_perm = 1200L, seed = 1
-  )
-  dn <- ohg_enrichment_quiet(ranked, sets,
-    rank_stat = rs, direction = "down", weight = abs(rs), n_perm = 1200L, seed = 1
-  )
+  # p-values match only without refinement: with it, a pathway's p can depend on
+  # the rest of the family, which differs between a "both" run and one tail.
+  run <- function(direction) {
+    ohg_enrichment_quiet(ranked, sets,
+      rank_stat = rs, direction = direction, weight = abs(rs), n_perm = 1200L,
+      seed = 1, h_max = 10L
+    )
+  }
+  both <- run("both")
+  up <- run("up")
+  dn <- run("down")
 
   bu <- both[both$direction == "up", ]
   bd <- both[both$direction == "down", ]
@@ -77,6 +79,20 @@ test_that("both-direction rows match separate up/down runs (shared-null safety)"
   # effect axis too: null reuse must not corrupt direction-specific E_obs / NLES
   expect_equal(bd$E_obs[order(bd$pathway)], dn$E_obs[order(dn$pathway)])
   expect_equal(bd$NLES_signed[order(bd$pathway)], dn$NLES_signed[order(dn$pathway)])
+
+  # With refinement on, draws and the NLES axis still match the separate runs.
+  run_on <- function(direction) {
+    ohg_enrichment_quiet(ranked, sets,
+      rank_stat = rs, direction = direction, weight = abs(rs), n_perm = 1200L,
+      seed = 1
+    )
+  }
+  both_on <- run_on("both")
+  dn_on <- run_on("down")
+  bd_on <- both_on[both_on$direction == "down", ]
+  for (col in c("E_obs", "E_null", "NLES", "NLES_z")) {
+    expect_identical(bd_on[[col]][order(bd_on$pathway)], dn_on[[col]][order(dn_on$pathway)])
+  }
 })
 
 test_that("collapse_both keeps the more significant direction with a x2 penalty", {
