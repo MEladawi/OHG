@@ -173,3 +173,45 @@ test_that("the duplicate warning names the copy actually kept", {
     "largest \\|rank_stat\\|"
   )
 })
+
+test_that("a matrix with more than one column is rejected wherever a vector is expected", {
+  # As a 3-row matrix the repeated "a" passed the duplicate check (it compares rows) and
+  # was counted three times: a one-gene set was reported with 300% coverage.
+  ids <- matrix(c("a", "a", "a", letters[4:12]), nrow = 3L)
+  expect_error(
+    ohg_enrichment(ids, list(A = "a"),
+      min_set_size = 1L, seed = 1L, method = "permutation", n_perm = 500L
+    ),
+    "`ranked_genes` must be a vector or a one-column matrix; its dimensions are 3 x 4"
+  )
+  expect_error(ohg_statistic(ids, "a", N = 12L), "one-column matrix")
+  g <- paste0("g", 1:20)
+  wide <- matrix(as.numeric(20:1), 10)
+  s <- list(A = g[1:4])
+  expect_error(ohg_enrichment(g, s, rank_stat = wide), "`rank_stat` must be a vector")
+  expect_error(ohg_enrichment(g, s, weight = wide), "`weight` must be a vector")
+  expect_error(ohg_enrichment(g, s, rank_stat = array(20:1, c(5, 2, 2))), "5 x 2 x 2")
+  expect_error(ohg_enrichment(g, list(A = matrix(g[1:4], 2))), "must be a vector of gene ids")
+  expect_error(ohg_winsorize(wide), "`x` must be a vector")
+  expect_error(ohg_shrink_lfc(wide, wide), "`lfc` must be a vector")
+  skip_if_not_installed("ggplot2")
+  expect_error(plot_ohg_leading_edge(g, matrix(g[1:4], 2)), "`gene_set` must be a vector")
+})
+
+test_that("a one-column matrix is the same as the vector", {
+  g <- paste0("g", 1:40)
+  rs <- rnorm(40)
+  w <- abs(rnorm(40))
+  s <- list(A = g[1:6], B = g[c(3, 20:26)])
+  run <- function(...) ohg_enrichment_quiet(..., n_perm = 200L, method = "permutation", seed = 1)
+  ref <- run(g, s, rank_stat = rs, weight = w)
+  expect_identical(
+    run(matrix(g), lapply(s, matrix), rank_stat = matrix(rs), weight = matrix(w)), ref
+  )
+  expect_true(all(ref$overlap <= ref$set_size))
+  # row names are checked against the ranking like the names of a vector
+  expect_error(
+    run(g, s, rank_stat = matrix(rs, dimnames = list(rev(g), NULL))), "is named"
+  )
+  expect_identical(as.vector(ohg_winsorize(matrix(rs))), as.vector(ohg_winsorize(rs)))
+})

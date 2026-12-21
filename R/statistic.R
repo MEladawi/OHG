@@ -29,6 +29,7 @@
 #'
 #' @export
 ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
+  ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   if (!is.numeric(N) || length(N) != 1L || !identical(as.numeric(N), as.numeric(length(ranked_genes)))) {
     stop("`N` must equal length(ranked_genes).", call. = FALSE)
   }

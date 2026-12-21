@@ -42,6 +42,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
     )
   }
   direction <- match.arg(direction)
+  gene_set <- .as_vector(gene_set, "gene_set")
   if (!is.character(gene_set) && !is.factor(gene_set)) {
     stop("`gene_set` must be a character vector of gene ids.", call. = FALSE)
   }

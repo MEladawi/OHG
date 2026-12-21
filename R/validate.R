@@ -11,6 +11,24 @@
   trimws(enc2utf8(x), whitespace = "[\\h\\v]")
 }
 
+# A per-gene argument as a plain vector. A one-column matrix (what scale() returns) is
+# one, with its row names as names. Anything with more columns is rejected: a matrix
+# counts cells in length() and %in% but rows in duplicated(), so a repeated gene passed
+# the duplicate check and was counted once per copy. Internal.
+.as_vector <- function(x, arg) {
+  d <- dim(x)
+  if (is.null(d)) {
+    return(x)
+  }
+  if (length(d) > 2L || (length(d) == 2L && d[2L] != 1L)) {
+    stop(sprintf(
+      "`%s` must be a vector or a one-column matrix; its dimensions are %s.", arg,
+      paste(d, collapse = " x ")
+    ), call. = FALSE)
+  }
+  stats::setNames(as.vector(x), rownames(x))
+}
+
 # rank_stat and weight are aligned to ranked_genes by position. A vector that carries
 # gene names in another order would be misaligned without notice, so where a name is
 # itself one of the ranked genes it must be the gene at that position. Names that are
@@ -48,7 +66,8 @@
 #' direction; the copy given first when `rank_stat` is `NULL` or the absolute
 #' values tie). `rank_stat`
 #' and `weight` are matched to `ranked_genes` by position; if they carry gene names
-#' that contradict that order the call is an error, otherwise names are dropped.
+#' that contradict that order the call is an error, otherwise names are dropped. Each
+#' of the three can also be a one-column matrix; a wider one is an error.
 #' Every supplied value must be finite, also on a duplicate that is dropped.
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
@@ -65,6 +84,9 @@
 #'
 #' @export
 validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "BH") {
+  ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
+  rank_stat <- .as_vector(rank_stat, "rank_stat")
+  weight <- .as_vector(weight, "weight")
   if (!is.character(ranked_genes) || length(ranked_genes) == 0L) {
     stop("`ranked_genes` must be a non-empty character vector.", call. = FALSE)
   }

@@ -20,6 +20,8 @@
 #' @export
 ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
   method <- match.arg(method, "ashr")
+  lfc <- .as_vector(lfc, "lfc")
+  se <- .as_vector(se, "se")
   if (!is.numeric(lfc) || !is.numeric(se)) {
     stop("`lfc` and `se` must be numeric.", call. = FALSE)
   }
