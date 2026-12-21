@@ -162,23 +162,20 @@ test_that("a run warns about the NLES gates once, naming groups and rows", {
     D = genes[c(4, 60:68)], E = genes[c(5, 20, 30, 40, 80, 100, 110, 115)]
   )
   w <- rep(c(3, 0, 0, 0), 30) # random leading edges mostly zero: E_null = 0
-  for (meth in c("permutation", "adaptive")) {
-    warns <- capture_warnings(ohg_enrichment(genes, sets,
-      weight = w, method = meth, n_perm = 300L, min_perm_nles = 100L,
-      n_perm_max = 3000L, seed = 1
-    ))
-    nles <- grep("skipped", warns, value = TRUE)
-    expect_length(nles, 1L)
-    expect_match(nles, "NLES skipped for [0-9]+ pathway row\\(s\\) in [0-9]+ set-size")
-    expect_match(nles, "median leading-edge magnitude is not positive")
-  }
+  warns <- capture_warnings(ohg_enrichment(genes, sets,
+    weight = w, n_perm = 300L, min_perm_nles = 100L, seed = 1
+  ))
+  nles <- grep("skipped", warns, value = TRUE)
+  expect_length(nles, 1L)
+  expect_match(nles, "NLES skipped for [0-9]+ pathway row\\(s\\) in [0-9]+ set-size")
+  expect_match(nles, "median leading-edge magnitude is not positive")
 })
 
 test_that("all-zero weights get one accurate input warning and one NLES warning", {
   genes <- paste0("g", 1:80)
   sets <- list(A = genes[1:6], B = genes[c(3, 30:36)])
   warns <- capture_warnings(r <- ohg_enrichment(genes, sets,
-    weight = rep(0, 80), method = "permutation", n_perm = 300L,
+    weight = rep(0, 80), n_perm = 300L,
     min_perm_nles = 100L, seed = 1, robust_nles = FALSE
   ))
   expect_true(any(grepl("`weight` is all zero; NLES will be NA", warns)))
@@ -205,7 +202,7 @@ test_that("an overflowing ratio is nonfinite, not ok", {
 
 test_that("too few usable null draws gate NLES, never the p-value", {
   # Only draws with at least min_hits = 5 of the 10 genes in the top 100 of 400 have a
-  # leading edge: 8% of them, so 500 baseline draws leave about 38.
+  # leading edge: 8% of them, so 500 draws leave about 38.
   N <- 400L
   genes <- paste0("g", seq_len(N))
   set.seed(31)
@@ -216,7 +213,7 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   }
   expect_warning(g <- run(weight = w, n_perm = 500L), "as few as [0-9]+.*Raise `n_perm`")
   expect_identical(g$NLES_status, "insufficient_perm")
-  # the null holds the usable draws of the first round and nothing later
+  # the null holds the usable draws among the n_perm made
   usable <- function(B) {
     restore_rng <- .use_lecuyer()
     on.exit(restore_rng())
@@ -229,9 +226,9 @@ test_that("too few usable null draws gate NLES, never the p-value", {
   expect_identical(r$NLES_status, "ok")
   expect_identical(r$n_perm_nles, sum(lengths(usable(3000L)) > 0L))
   expect_identical(r$E_null, stats::median(.eb_from_leidx(usable(3000L), w, TRUE)))
-  # neither the weight nor the size of the baseline moves the p-value
+  # neither the weight nor the number of draws moves the p-value
   nw <- run(n_perm = 500L)
-  for (x in list(g, r)) expect_identical(x[c("p_value", "L_hit")], nw[c("p_value", "L_hit")])
+  for (x in list(g, r)) expect_identical(x$p_value, nw$p_value)
   expect_identical(nw$n_perm_nles, NA_integer_)
 })
 

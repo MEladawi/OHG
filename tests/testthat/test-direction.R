@@ -78,11 +78,11 @@ test_that("both-direction rows match separate up/down runs (shared-null safety)"
   expect_equal(bd$E_obs[order(bd$pathway)], dn$E_obs[order(dn$pathway)])
   expect_equal(bd$NLES_signed[order(bd$pathway)], dn$NLES_signed[order(dn$pathway)])
 
-  # Everything but the family-dependent columns is identical, not just close: the
-  # draws, the stopping rule and the NLES null never look at the other tail.
+  # Everything but p_adjust is identical, not just close: neither the p-values nor the
+  # NLES null look at the other tail.
   sep <- rbind(up, dn)
   ord <- function(x) x[order(x$pathway, x$direction), ]
-  cols <- setdiff(names(both), c("p_adjust", "decision_stable"))
+  cols <- setdiff(names(both), "p_adjust")
   expect_identical(ord(both)[cols], ord(sep)[cols])
 })
 
@@ -135,7 +135,7 @@ test_that("sign(NLES_signed) matches direction; down mirrors up on the reversed 
   sets <- list(T1 = top[1:10], T2 = top[c(1:5, 100:110)], B1 = bot[1:12],
                R1 = sample(genes, 15))
   both <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, weight = w, direction = "both", method = "permutation",
+    rank_stat = rs, weight = w, direction = "both",
     n_perm = 1500L, min_perm_nles = 500L, seed = 3
   )
   ok <- both$NLES_status == "ok" & both$NLES > 0
@@ -148,7 +148,7 @@ test_that("sign(NLES_signed) matches direction; down mirrors up on the reversed 
   # Reversing rank_stat swaps the ends: the down rows of the reversed run equal
   # the up rows of the original run, with the opposite sign.
   rev_run <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = -rs, weight = w, direction = "both", method = "permutation",
+    rank_stat = -rs, weight = w, direction = "both",
     n_perm = 1500L, min_perm_nles = 500L, seed = 3
   )
   up <- both[both$direction == "up", ]
@@ -169,11 +169,11 @@ test_that("collapse_both picks the smaller raw p before clipping at 1", {
   # both tails weak (p > 0.5); down is the smaller one
   sets <- list(S = genes[c(13, 40, 48, 81, 89)])
   both <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "both", method = "permutation",
+    rank_stat = rs, direction = "both",
     n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1
   )
   coll <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "both", method = "permutation",
+    rank_stat = rs, direction = "both",
     n_perm = 500L, min_set_size = 1L, max_cutoff_frac = 1, seed = 1,
     collapse_both = TRUE
   )
@@ -191,8 +191,7 @@ test_that("hit sign counts show the genes' signs, whatever the tested end", {
   rs <- c(1, -(1:99))
   sets <- list(NEG_TOP = genes[2:9], MIXED = genes[c(1:4, 50)])
   r <- ohg_enrichment_quiet(genes, sets,
-    rank_stat = rs, direction = "up",
-    method = "permutation", n_perm = 500L, seed = 1
+    rank_stat = rs, direction = "up", n_perm = 500L, seed = 1
   )
   nt <- r[r$pathway == "NEG_TOP", ]
   expect_identical(nt$direction, "up")
@@ -201,12 +200,10 @@ test_that("hit sign counts show the genes' signs, whatever the tested end", {
   expect_identical(lengths(r$hits), r$overlap)
   # zero rank_stat and no rank_stat
   r0 <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]),
-    rank_stat = c(rep(0, 10), -(1:90)), direction = "up",
-    method = "permutation", n_perm = 300L, seed = 1
+    rank_stat = c(rep(0, 10), -(1:90)), direction = "up", n_perm = 300L, seed = 1
   )
   expect_identical(r0$hits_zero, r0$overlap)
-  rn <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]),
-    method = "permutation", n_perm = 300L, seed = 1
+  rn <- ohg_enrichment_quiet(genes, list(Z = genes[1:6]), n_perm = 300L, seed = 1
   )
   expect_true(is.na(rn$hits_pos) && is.na(rn$hits_neg) && is.na(rn$hits_zero))
 })
@@ -214,7 +211,7 @@ test_that("hit sign counts show the genes' signs, whatever the tested end", {
 test_that("hits is a list column of ids in rank order from the tested end", {
   genes <- paste0("g", 1:60)
   r <- ohg_enrichment_quiet(genes, list(B = genes[c(60, 58, 57, 30)]),
-    direction = "down", method = "permutation", n_perm = 300L, seed = 1
+    direction = "down", n_perm = 300L, seed = 1
   )
   expect_type(r$hits, "list")
   expect_identical(r$hits[[1]], c("g60", "g58", "g57"))

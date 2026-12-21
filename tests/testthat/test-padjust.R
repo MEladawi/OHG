@@ -39,13 +39,12 @@ test_that("schema columns present; overlap>=1; no duplicate columns", {
   needed <- c(
     "pathway", "set_size", "cutoff_rank", "overlap",
     "leading_edge_fraction", "neg_log10_mHG", "p_value",
-    "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
-    "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
-    "decision_stable", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
+    "p_adjust", "p_adjust_method", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
     "NLES_status", "hits", "direction", "tied_tails", "hits_pos",
     "hits_neg", "hits_zero"
   )
-  expect_true(all(needed %in% names(res)))
+  expect_setequal(names(res), needed)
+  expect_identical(names(res), names(.empty_result()))
   expect_true(all(res$overlap >= 1L))
   expect_equal(res$leading_edge_fraction, res$overlap / res$set_size)
   # the removed duplicate columns must be gone
@@ -64,8 +63,7 @@ test_that("BH family counts tested pathways with no eligible leading edge", {
   sets[["TOP"]] <- ranked[1:12]
 
   res <- ohg_enrichment_quiet(
-    ranked, sets,
-    method = "permutation", n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
+    ranked, sets, n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
   )
   n_family <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L))
 
@@ -89,12 +87,10 @@ test_that("adding tested-but-null pathways makes survivors more conservative", {
     lapply(seq_len(200), function(i) sample(ranked[200:N], 10)), paste0("F", seq_len(200))
   )
   small <- ohg_enrichment_quiet(
-    ranked, base_sets,
-    method = "permutation", n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
+    ranked, base_sets, n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
   )
   big <- ohg_enrichment_quiet(
-    ranked, c(base_sets, filler),
-    method = "permutation", n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
+    ranked, c(base_sets, filler), n_perm = 800L, max_cutoff_frac = 0.05, seed = 1
   )
   # TOP's raw p-value is unchanged (null depends only on N, m, boundaries); only
   # the family size grew, so its adjusted p-value must rise.
@@ -119,8 +115,7 @@ test_that("collapse_both uses the pathway count as the BH family size", {
 
   res <- ohg_enrichment_quiet(
     ranked, sets,
-    rank_stat = rs, direction = "both", collapse_both = TRUE,
-    method = "permutation", n_perm = 600L, max_cutoff_frac = 0.1, seed = 1
+    rank_stat = rs, direction = "both", collapse_both = TRUE, n_perm = 600L, max_cutoff_frac = 0.1, seed = 1
   )
   n_family <- length(.match_sets(coerce_gene_sets(sets), ranked, 3L)) # collapse: one reported hypothesis per pathway
 
@@ -135,14 +130,14 @@ test_that("sets smaller than min_hits are not tested and leave the family", {
     MID = genes[c(4, 6, 7, 9, 30, 50)]
   )
   r5 <- ohg_enrichment_quiet(genes, sets,
-    min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
+    min_hits = 5L, n_perm = 500L, seed = 1, direction = "both"
   )
   expect_false("SMALL" %in% r5$pathway)
   # the family is the two testable pathways x two directions
   expect_equal(r5$p_adjust, p.adjust(r5$p_value, "BH", n = 4L))
   # dropping the untestable set changes nothing else
   r5b <- ohg_enrichment_quiet(genes, sets[c("BIG", "MID")],
-    min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
+    min_hits = 5L, n_perm = 500L, seed = 1, direction = "both"
   )
   expect_identical(r5, r5b)
   expect_error(
@@ -154,24 +149,18 @@ test_that("sets smaller than min_hits are not tested and leave the family", {
 test_that("no eligible leading edge gives a 0-row result with the full schema", {
   genes <- paste0("g", 1:100)
   sets <- list(A = genes[90:96], B = genes[c(60, 70, 80)])
-  full <- ohg_enrichment_quiet(genes, c(sets, list(T = genes[1:5])),
-    method = "permutation", n_perm = 200L, seed = 1, direction = "up",
+  full <- ohg_enrichment_quiet(genes, c(sets, list(T = genes[1:5])), n_perm = 200L, seed = 1, direction = "up",
     weight = runif(100)
   )
-  for (meth in c("permutation", "adaptive")) {
-    expect_warning(
-      e <- ohg_enrichment(genes, sets,
-        method = meth, n_perm = 200L, min_perm_nles = 100L, seed = 1,
-        direction = "up"
-      ),
-      "No pathway had an eligible leading edge .*top L = 25 ranks"
-    )
-    expect_identical(nrow(e), 0L)
-    expect_identical(names(e), names(full))
-    expect_identical(lapply(e, class), lapply(full, class))
-    expect_identical(attr(e, "L_used"), 25L)
-    expect_identical(attr(e, "X_used"), 1L)
-  }
+  expect_warning(
+    e <- ohg_enrichment(genes, sets, seed = 1, direction = "up"),
+    "No pathway had an eligible leading edge .*top L = 25 ranks"
+  )
+  expect_identical(nrow(e), 0L)
+  expect_identical(names(e), names(full))
+  expect_identical(lapply(e, class), lapply(full, class))
+  expect_identical(attr(e, "L_used"), 25L)
+  expect_identical(attr(e, "X_used"), 1L)
   # binds with a non-empty result
   expect_identical(nrow(rbind(e, full)), nrow(full))
 })

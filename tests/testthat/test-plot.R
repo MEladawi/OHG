@@ -7,7 +7,7 @@ test_that("plot marks the same cutoff and overlap as ohg_enrichment, both tails"
   bot <- genes[order(rs)]
   set <- c(bot[c(1:4, 9, 15)], sample(genes, 6))
   res <- suppressWarnings(ohg_enrichment(genes, list(S = set),
-    rank_stat = rs, direction = "both", method = "permutation",
+    rank_stat = rs, direction = "both",
     n_perm = 200L, seed = 1
   ))
   for (dir in c("up", "down")) {

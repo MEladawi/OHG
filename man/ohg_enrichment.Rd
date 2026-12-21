@@ -12,16 +12,12 @@ ohg_enrichment(
   direction = NULL,
   p_adjust_method = "BH",
   n_perm = 2000L,
-  target_hits = 50L,
-  n_perm_max = NULL,
   max_cutoff_frac = 0.25,
   min_hits = 1L,
-  alpha = 0.05,
   min_set_size = 3L,
   min_perm_nles = 1000L,
   robust_nles = TRUE,
   collapse_both = FALSE,
-  method = "adaptive",
   seed = NULL,
   n_cores = 1L
 )
@@ -50,47 +46,25 @@ recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]
 
 \item{p_adjust_method}{Any \code{stats::p.adjust.methods}; default \code{"BH"} (FDR).}
 
-\item{n_perm}{Baseline permutations per distinct set size; the first round draws
-\code{B0 = max(n_perm, min_perm_nles)}. Also the fixed permutation count when
-\code{method = "permutation"}.}
-
-\item{target_hits}{Exceedances (\code{h}) a pathway must accumulate before its
-sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}), \code{L} being
-the draw at which the \code{h}-th exceedance occurred. \code{h} is fixed before the run,
-which is what makes the p-value valid. The relative standard error of \code{h / L}
-is about \code{1 / sqrt(h)}: 32\% at \code{10}, 14\% at \code{50} (default), 10\% at \code{100}. A
-pathway with p-value \code{p} needs about \code{h / p} draws; one that reaches
-\code{n_perm_max} first is capped. See \emph{Choosing \code{target_hits} and \code{n_perm_max}}.
-Under \code{method = "permutation"} it only sets \code{resolution_limited}: a row with
-fewer exceedances among its \code{n_perm} draws is flagged.}
-
-\item{n_perm_max}{Permutation cap (\code{B_max}). \code{NULL} (default) uses
-\code{max(1e5, ceil(n_tests / alpha), B0)} with \code{B0 = max(n_perm, min_perm_nles)}
-the baseline draws and \code{n_tests} the tested pathways times directions, so a
-rank-1 pathway can still clear \code{alpha} after correction. Only used when
-\code{method = "adaptive"}.}
+\item{n_perm}{Null draws per distinct set size for \code{NLES}, used only when \code{weight} is
+given. The p-values are exact and never depend on it.}
 
 \item{max_cutoff_frac}{Largest cutoff the scan may reach, as a fraction of the
 list: \code{L = ceil(max_cutoff_frac * N)}. Keeps the optimal cutoff (and the
 leading edge) near the top instead of placing it deep in the list on a
 diffuse whole-list shift. Default \code{0.25} (top quarter); lower it (e.g. \code{0.10})
-to demand sharper signals, set \code{1} for the unrestricted scan. The same \code{L} is
-applied to the permutation null, so the p-value stays calibrated. The resolved
-\code{L} is attached to the result as \code{attr(x, "L_used")}.}
+to demand sharper signals, set \code{1} for the unrestricted scan. The p-value accounts
+for it. The resolved \code{L} is attached to the result as \code{attr(x, "L_used")}.}
 
 \item{min_hits}{Minimum leading-edge genes before a cutoff is eligible (XL-mHG
-\code{X}). Default \code{1} (off); \code{3}-\code{5} ignores "enrichment" resting on one or two top
-genes. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hits}
+\code{X}). Default \code{1} (off). \code{4} or \code{5} leaves out calls that rest on three or fewer top
+genes; choose it before the run. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hits}
 genes in the list can never reach an eligible cutoff, so it is not tested and
 is left out of the multiple-testing family, like a set below \code{min_set_size}.}
 
-\item{alpha}{Significance level used to set the default \code{n_perm_max} and as the
-threshold that \code{decision_stable} and the warning about cap-limited pathways
-refer to. Apart from that default cap it never changes a p-value.}
-
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
-\item{min_perm_nles}{Minimum permutations with a non-empty leading edge before
+\item{min_perm_nles}{Minimum null draws with a non-empty leading edge before
 \code{NLES} is reported (a stability gate). A small set, a high
 \code{min_hits} or a low \code{max_cutoff_frac} leaves many null draws without one
 (\code{n_perm_nles} counts the usable ones). \code{NLES_status} is then
@@ -104,22 +78,21 @@ the larger \code{neg_log10_mHG}, equal within a relative tolerance of \code{1e-1
 counting as a tie, and a remaining tie keeps \code{"up"}), then apply a x2
 Bonferroni penalty before adjustment.}
 
-\item{method}{One of \code{"adaptive"} (default; Besag-Clifford sequential
-Monte-Carlo, removing the \code{1/(n_perm + 1)} floor by spending extra
-permutations only on near-floor pathways) or \code{"permutation"} (fixed-\code{n_perm}
-empirical p-value).}
-
-\item{seed}{Integer RNG seed (a whole number within \verb{+/- .Machine$integer.max}),
-or \code{NULL} to draw one from the session's RNG.
-With \code{NULL} each call advances the session RNG by one draw, so repeated calls
-differ, and \code{set.seed()} before the call makes it reproducible. The session's
+\item{seed}{Integer RNG seed (a whole number within \verb{+/- .Machine$integer.max}) for the
+null draws of \code{NLES}, or \code{NULL} to draw one from the session's RNG. Without \code{weight}
+nothing is drawn. With \code{NULL} each call advances the session RNG by one draw, so
+repeated calls differ in \code{NLES}, and \code{set.seed()} before the call makes it
+reproducible. The streams of set sizes a few genes apart, and of seeds a few units
+apart, are not fully independent; to see how much \code{NLES} moves between seeds, take
+seeds far apart (e.g. 1, 1e6, 2e6). The session's
 RNG kind and state are restored on exit; the one thing R does not let a
 function restore is the spare normal deviate cached by
 \code{RNGkind(normal.kind = "Box-Muller")}, so with that non-default generator the
 \code{rnorm()} value after the call can differ.}
 
 \item{n_cores}{Worker count. With \verb{> 1} (and \code{future}/\code{furrr} installed) the
-per-size work -- null draws and pathway scoring -- runs in parallel. The
+per-size work -- exact p-values and null draws -- runs in parallel, on at most one
+worker per set size. The
 package sets up the \code{future} plan itself (multicore where supported, else
 multisession) and restores the caller's plan on exit; just pass \code{n_cores}.}
 }
@@ -156,55 +129,19 @@ negative and zero \code{rank_stat} (they sum to \code{overlap}). \code{NA} when
 \code{rank_stat} is \code{NULL}.}
 \item{\code{neg_log10_mHG}}{\code{-log10} of the mHG statistic, a minimum tail
 probability and not a p-value (larger = sharper).}
-\item{\code{p_value}}{Permutation-calibrated p-value (significance):
-\code{target_hits / L_hit} when resolved, \code{(n_exceed + 1) / (n_perm_used + 1)}
-when \code{resolution_limited} or under \code{method = "permutation"}. With
-\code{collapse_both} it is twice that value, capped at 1, while \code{L_hit},
-\code{n_exceed} and \code{n_perm_used} keep describing the reported tail alone (14
-exceedances of 200 draws at \code{method = "permutation"} give 15 / 201 for the
-tail and 30 / 201 here).}
+\item{\code{p_value}}{Exact p-value (significance): the probability of a statistic at
+least as extreme for a random gene set of the same size. With \code{collapse_both} it
+is twice that of the reported tail, capped at 1. A value below
+\code{.Machine$double.xmin} (about 2.2e-308) is reported as that number; the order of
+such pathways follows \code{neg_log10_mHG}.}
 \item{\code{p_adjust}}{Multiplicity-adjusted p-value.}
 \item{\code{p_adjust_method}}{The \code{stats::p.adjust} method used.}
-\item{\code{n_perm_used}}{Permutation draws spent on this set size and
-direction. For a resolved pathway it keeps counting after the pathway
-resolved, while its group draws on for a sibling that is still ramping;
-for a capped pathway it is \code{n_perm_max}.}
-\item{\code{n_exceed}}{Null draws at least as enriched as the observed statistic,
-over \code{n_perm_used} draws. A resolved pathway's reported \code{h / L} is fixed at
-its \code{target_hits}-th exceedance; exceedances its group draws later for a
-sibling add to \code{n_exceed} but do not change its \code{p_value}.}
-\item{\code{resolution_limited}}{\code{TRUE} when the p-value rests on fewer than
-\code{target_hits} exceedances: under \code{method = "adaptive"} the permutation cap
-was hit first; under \code{method = "permutation"} the \code{n_perm} draws held fewer.
-\code{p_value} is then \code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo
-p-value, slightly conservative on average, but imprecise. It is not a bound
-on the exact p-value and can sit on either side of it. It is common among the
-most significant pathways.}
-\item{\code{L_hit}}{The draw at which the \code{target_hits}-th exceedance occurred,
-so a resolved \code{p_value} is \code{target_hits / L_hit}. \code{NA} for capped pathways
-and under \code{method = "permutation"}.}
-\item{\code{p_ci_low}, \code{p_ci_high}}{Pointwise 95\% Monte-Carlo interval for
-\code{p_value}: exact negative-binomial interval from \verb{(target_hits, L_hit)} for
-resolved pathways, Clopper-Pearson from \verb{(n_exceed, n_perm_used)} for capped
-ones. It measures simulation precision only (where the p-value would settle
-with unlimited permutations), not biological or sampling uncertainty, and
-the intervals do not cover the whole family simultaneously. Under
-\code{collapse_both} it is twice the smaller tail bound at each end, capped at
-1. \code{NA} under \code{method = "permutation"}.}
-\item{\code{decision_stable}}{Sensitivity of the call \code{p_adjust <= alpha} to
-Monte-Carlo error: \code{TRUE} when it is the same with the p-values of all
-pathways at their lower interval ends and with all of them at their upper
-ends; \code{FALSE} marks a call that more permutations could change. \code{TRUE} does
-not say that the call agrees with the exact p-value: the intervals cover 95\%,
-so a stable call can still be on the wrong side. It never changes a p-value.
-\code{NA} under \code{method = "permutation"}.}
 \item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}
-\item{\code{E_null}}{Median (mean when \code{robust_nles = FALSE}) of the permutation
-null of leading-edge magnitudes for the same set size and direction. Under
-\code{method = "adaptive"} the null is the baseline draws only, so it does not
-depend on the stopping rule or on other pathways of the same size.}
+\item{\code{E_null}}{Median (mean when \code{robust_nles = FALSE}) of the leading-edge
+magnitudes of \code{n_perm} random gene sets of the same size, scanned from the same
+end. It does not depend on the other pathways.}
 \item{\code{n_perm_nles}}{Null draws with a non-empty leading edge, the number
 \code{E_null} rests on. \code{NA} when \code{weight} is \code{NULL}.}
 \item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
@@ -226,36 +163,35 @@ order from the tested end. For a flat file, join them, e.g.
 }
 \description{
 Runs the ordered / minimum-hypergeometric enrichment test for one ranked gene
-list against a collection of gene sets. The reported \code{p_value} is a
-permutation-calibrated p-value (significance); localization is reported by
+list against a collection of gene sets. The reported \code{p_value} is the exact
+p-value of the cutoff search (significance); localization is reported by
 \code{cutoff_rank} and \code{leading_edge_fraction}; magnitude by \code{NLES}. These three
 axes are kept separate and never pre-mixed -- the package emits no composite
 ranking column.
 }
-\section{Choosing \code{target_hits} and \code{n_perm_max}}{
+\section{What the p-value means}{
 
-Set both before the run; every choice gives valid p-values.\tabular{lll}{
-   Use \tab \code{target_hits} \tab \code{n_perm_max} \cr
-   Exploratory \tab \code{10} \tab \code{NULL} (automatic) \cr
-   Default \tab \code{50} \tab \code{NULL} (automatic) \cr
-   Higher precision (publication) \tab \code{100} \tab \code{5e5} \cr
-   Sensitivity check \tab \code{100} \tab \code{1e6} \cr
-}
+The p-value is the probability that a random gene set of the same size, scanned in the
+same way (tie blocks, \code{max_cutoff_frac}, \code{min_hits}), scores at least as well as the
+observed one. It is computed exactly, so it has no simulation error and does not depend
+on \code{seed}.
 
-
-The automatic cap is the larger of 100,000 and \code{n_tests / alpha} (and the baseline).
-In a large collection the most significant pathways often reach it before their
-\code{target_hits}-th exceedance; \code{n_perm_max} then sets their precision. \code{target_hits} sets
-the precision of pathways that resolve before the cap: those with larger p-values, and
-with a higher cap also those near the significance boundary. To make more calls stable,
-raise both.
+Exact refers to this null hypothesis, in which genes are exchangeable. The test is
+\emph{competitive}: it compares a pathway with random sets of genes, not samples with
+samples. Genes of one pathway are usually co-regulated, and then the p-values are too
+small. In a simulation with 20-gene pathways and no real effect, 8.2\% of the p-values
+fell at or below 0.05 at a within-pathway correlation of 0.05, and 10.8\% at 0.10. An
+exact calculation does not repair this, and neither does \code{p_adjust_method = "BY"}. Treat
+the result as a ranking of candidates, and confirm those that matter with a method that
+models the correlation, such as CAMERA (Wu and Smyth 2012,
+\doi{10.1093/nar/gks461}), or with sample permutation.
 }
 
 \examples{
 # Minimal: a fully-ordered list, no rank_stat/weight.
 ranked <- paste0("g", 1:200)
 sets <- list(HIT = ranked[1:12], MEH = sample(ranked, 15))
-ohg_enrichment(ranked, sets, n_perm = 500L, seed = 1)
+ohg_enrichment(ranked, sets)
 
 # Recommended recipe from a DE table: rank by signed significance
 # sign(log2FC) * -log10(p); clean the log-fold-change for the weight abs(clean_lfc).
@@ -268,7 +204,7 @@ ohg_enrichment(
   ranked, sets,
   rank_stat = sign(lfc) * -log10(p),
   weight = abs(clean_lfc),
-  n_perm = 500L, seed = 1
+  seed = 1
 )
 
 }

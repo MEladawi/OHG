@@ -40,20 +40,13 @@ test_that("the position kernels are identical to .mhg_core, tied and untied", {
     got <- lapply(draws, function(pos) .mhg_core_pos(sort(pos), m, N, be, L = L, X = X))
     expect_identical(got, ref)
     hits <- lapply(draws, function(p) p[p <= L])
-    all_at_once <- .mhg_draws(hits, m, N, be, L = L, X = X, edges = TRUE)
+    all_at_once <- .mhg_draws(hits, m, N, be, L = L, X = X)
     log_stat <- vapply(ref, `[[`, numeric(1), "log_stat")
     le_idx <- lapply(ref, `[[`, "le_idx")
     expect_identical(all_at_once, list(
       log_stat = log_stat, overlap = vapply(ref, `[[`, integer(1), "overlap"),
       pos = as.integer(unlist(le_idx)), draw = rep(1:4, lengths(le_idx))
     ))
-    # scoring only the draws at or below a cut changes no comparison with it, for a cut
-    # equal to an attained value, just beside one, and far away
-    same <- vapply(c(.log_cut(log_stat), log_stat * (1 + 1e-13), -0.5, -50), function(cut) {
-      got <- .mhg_draws(hits, m, N, be, L = L, X = X, cut = cut)$log_stat
-      identical(got <= cut, log_stat <= cut) && identical(got[got <= cut], log_stat[log_stat <= cut])
-    }, logical(1))
-    expect_true(all(same))
     # the magnitudes of all draws at once equal the definition, one draw at a time
     w <- rnorm(N) * sample(0:1, N, replace = TRUE)
     for (robust in c(TRUE, FALSE)) {
@@ -69,13 +62,20 @@ test_that("the position kernels are identical to .mhg_core, tied and untied", {
   )
 })
 
-test_that(".null_cutoffs finds the deepest cutoff of each overlap", {
-  for (cut in c(-1e-6, -0.7, -3, -30)) {
-    k <- .null_cutoffs(cut, 12L, 300L, 80L)
-    tail <- outer(1:12, 1:80, function(q, k) {
-      stats::phyper(q - 1L, 12L, 288L, k, lower.tail = FALSE, log.p = TRUE)
-    })
-    expect_identical(k, as.integer(rowSums(tail <= cut)))
+test_that(".critical_cutoffs finds the deepest eligible cutoff of each overlap", {
+  s <- c(-1e-6, -0.7, -3, -30, -200)
+  tail <- outer(1:12, 1:80, function(q, k) {
+    stats::phyper(q - 1L, 12L, 288L, k, lower.tail = FALSE, log.p = TRUE)
+  })
+  ends <- c(3L, 4L, 20L, 77L) # the block after 77 crosses L = 80
+  for (X in c(1L, 4L)) {
+    ref <- sapply(s, function(x) rowSums(tail <= .log_cut(x)))[X:12, ]
+    got <- .critical_cutoffs(s, 12L, 300L, 80L, X)
+    expect_equal(got, ref[seq_len(nrow(got)), ])
+    # the rows left out reach every score at L already, or there are none
+    if (nrow(got) < nrow(ref)) expect_true(all(got[nrow(got), ] == 80))
+    tied <- .critical_cutoffs(s, 12L, 300L, 80L, X, ends)
+    expect_equal(tied, apply(got, 2L, function(e) vapply(e, function(x) max(0L, ends[ends <= x]), 1L)))
   }
 })
 

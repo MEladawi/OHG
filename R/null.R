@@ -8,8 +8,9 @@
 #' eligible cutoff and returns `log_stat_b = 0` with an empty leading edge, exactly
 #' as an observed set would. The
 #' position draws depend only on `(N, m)`, and `log_stat_b` on
-#' `(N, m, boundaries, L, X)`: neither reads the genes or their weights; the per-permutation leading-edge indices are returned for the
-#' call-specific effect-size null.
+#' `(N, m, boundaries, L, X)`: neither reads the genes or their weights. This is the
+#' one-draw-at-a-time reference for .mhg_draws(), which ohg_enrichment() uses for the null
+#' of NLES; the p-values are exact (.exact_p()) and use no draws.
 #'
 #' @param N Universe size.
 #' @param m Number of hits (the set size).
@@ -17,7 +18,7 @@
 #' @param boundaries Integer tie-block boundaries; `NULL` or `seq_len(N)` for distinct
 #'   ranks.
 #' @param L,X XL-mHG restriction passed to the shared kernel (largest cutoff `L`,
-#'   minimum prefix hits `X`); must match the observed path for a valid p-value.
+#'   minimum prefix hits `X`); must match the observed path.
 #'
 #' @return A list with `log_stat_b` (length-`B` numeric), `overlap_b` (length-`B`
 #'   integer), and `le_idx_b` (length-`B` list of leading-edge position vectors).
@@ -77,7 +78,14 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
 # exceed .Machine$integer.max and silently overflow to NA, which then makes
 # set.seed(NA) abort ("supplied seed is not a valid integer") for large seeds.
 # Add in double precision and wrap into the valid integer range first; the wrap
-# is deterministic, so the per-m streams stay reproducible. Internal helper.
+# is deterministic, so the per-m streams stay reproducible.
+#
+# Known limitation: L'Ecuyer streams opened at neighboring seeds are not independent
+# (single uniforms of seeds 1 to 20 apart correlate up to about 0.6), so the NLES nulls of
+# neighboring set sizes, and of runs whose seeds differ by a few units, are related. Each
+# null by itself is a proper sample, and p-values use no random numbers.
+# parallel::nextRNGStream() would give independent streams, at the price of other draws
+# for a given seed. Internal helper.
 .keyed_seed <- function(seed, m) {
   as.integer((as.double(seed) + as.double(m)) %% .Machine$integer.max)
 }

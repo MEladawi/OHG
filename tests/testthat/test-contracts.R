@@ -13,7 +13,7 @@ test_that("TRUE is not accepted as the number 1", {
   g <- paste0("g", 1:20)
   s <- list(A = g[1:5])
   expect_error(ohg_enrichment(g, s, max_cutoff_frac = TRUE, seed = 1), "max_cutoff_frac")
-  expect_error(ohg_enrichment(g, s, alpha = TRUE, seed = 1), "alpha")
+  expect_error(ohg_enrichment(g, s, n_perm = TRUE, seed = 1), "n_perm")
   expect_error(ohg_winsorize(c(1, 2, 3), p = TRUE), "`p`")
   expect_error(ohg_shrink_lfc(c(TRUE, FALSE), c(1, 2)), "must be numeric")
   expect_error(ohg_shrink_lfc(c("1", "2"), c(1, 2)), "must be numeric")
@@ -97,14 +97,14 @@ test_that("read_gmt trims Unicode spaces and keeps repeated names", {
   expect_identical(names(y), c("A", "A.1"))
 })
 
-test_that("arguments keep the positions they had in 1.0.0", {
+test_that("the leading arguments keep their positions", {
   expect_identical(
     names(formals(plot_ohg_leading_edge)),
     c("ranked_genes", "gene_set", "rank_stat", "max_cutoff_frac", "min_hits", "direction")
   )
   expect_identical(names(formals(ohg_enrichment))[1:11], c(
     "ranked_genes", "gene_sets", "rank_stat", "weight", "direction",
-    "p_adjust_method", "n_perm", "target_hits", "n_perm_max", "max_cutoff_frac",
-    "min_hits"
+    "p_adjust_method", "n_perm", "max_cutoff_frac", "min_hits", "min_set_size",
+    "min_perm_nles"
   ))
 })

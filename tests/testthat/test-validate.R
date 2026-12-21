@@ -93,13 +93,9 @@ test_that("control knobs are validated up front", {
   sets <- list(S = ranked[1:5])
   run <- function(..., n_perm = 100L) ohg_enrichment(ranked, sets, n_perm = n_perm, ...)
   expect_error(run(n_perm = 0L), "`n_perm` must be a single integer")
-  expect_error(run(target_hits = 0L), "`target_hits` must be a single integer")
   expect_error(run(min_hits = 0L), "`min_hits` must be a single integer")
-  expect_error(run(alpha = 0), "`alpha` must be")
-  expect_error(run(alpha = 1), "`alpha` must be")
   expect_error(run(max_cutoff_frac = 0), "`max_cutoff_frac` must be")
   expect_error(run(max_cutoff_frac = 1.5), "`max_cutoff_frac` must be")
-  expect_error(run(method = "exact"), "should be one of")
   expect_error(run(seed = c(1, 2)), "`seed` must be NULL or a single whole number")
   expect_error(run(seed = NA), "`seed` must be NULL or a single whole number")
   expect_error(run(robust_nles = NA), "`robust_nles` must be TRUE or FALSE")
@@ -110,7 +106,7 @@ test_that("seed must be a whole number within the integer range", {
   g <- paste0("g", 1:60)
   s <- list(A = g[1:5])
   run <- function(seed) {
-    ohg_enrichment_quiet(g, s, method = "permutation", n_perm = 50L, seed = seed)
+    ohg_enrichment_quiet(g, s, n_perm = 50L, seed = seed)
   }
   expect_error(run(1.1), "whole number")
   expect_error(run(2^40), "whole number")
@@ -181,7 +177,7 @@ test_that("a matrix with more than one column is rejected wherever a vector is e
   ids <- matrix(c("a", "a", "a", letters[4:12]), nrow = 3L)
   expect_error(
     ohg_enrichment(ids, list(A = "a"),
-      min_set_size = 1L, seed = 1L, method = "permutation", n_perm = 500L
+      min_set_size = 1L, seed = 1L, n_perm = 500L
     ),
     "`ranked_genes` must be a vector or a one-column matrix; its dimensions are 3 x 4"
   )
@@ -204,7 +200,7 @@ test_that("a one-column matrix is the same as the vector", {
   rs <- rnorm(40)
   w <- abs(rnorm(40))
   s <- list(A = g[1:6], B = g[c(3, 20:26)])
-  run <- function(...) ohg_enrichment_quiet(..., n_perm = 200L, method = "permutation", seed = 1)
+  run <- function(...) ohg_enrichment_quiet(..., n_perm = 200L, seed = 1)
   ref <- run(g, s, rank_stat = rs, weight = w)
   expect_identical(
     run(matrix(g), lapply(s, matrix), rank_stat = matrix(rs), weight = matrix(w)), ref

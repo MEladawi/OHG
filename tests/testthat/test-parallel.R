@@ -16,26 +16,45 @@ test_that("identical result for n_cores = 1 vs > 1 with the same seed", {
   expect_equal(r1$neg_log10_mHG, r2$neg_log10_mHG)
 })
 
-test_that("NLES columns are identical for n_cores = 1 vs 2 (both methods)", {
+test_that("the whole result is identical for n_cores = 1 and 2", {
   skip_if_not_installed("furrr")
   skip_if_not_installed("future")
-  set.seed(8)
-  ranked <- paste0("g", 1:300)
-  rs <- rnorm(300)
-  w <- abs(rnorm(300))
-  top <- ranked[order(rs, decreasing = TRUE)]
-  sets <- list(A = top[1:12], B = top[c(2:9, 150:160)], C = sample(ranked, 20))
-  for (meth in c("permutation", "adaptive")) {
-    args <- list(ranked, sets,
-      rank_stat = rs, weight = w, direction = "both", method = meth,
-      n_perm = 1200L, min_perm_nles = 500L, n_perm_max = 5000L, seed = 5
-    )
-    r1 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 1L))
-    r2 <- do.call(ohg_enrichment_quiet, c(args, n_cores = 2L))
-    for (col in c("p_value", "E_null", "NLES", "NLES_signed", "NLES_status")) {
-      expect_identical(r2[[col]], r1[[col]], label = paste(meth, col))
-    }
+  for (nm in names(exact_scenarios())) {
+    expect_identical(run_exact_scenario(nm, n_cores = 2L), run_exact_scenario(nm), label = nm)
   }
+})
+
+test_that("no more workers than jobs are started", {
+  skip_if_not_installed("furrr")
+  skip_if_not_installed("future")
+  g <- paste0("g", 1:100)
+  one_size <- list(A = g[1:10], B = g[21:30])
+  # one set size and one ranking without ties make one job, which needs no plan at all
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    .score_groups = function(groups, bundles, jobs, ..., map = lapply, workers = 1L) {
+      seen <<- c(workers, length(jobs))
+      stop("stop here")
+    }
+  )
+  expect_error(ohg_enrichment(g, one_size, direction = "both", n_cores = 8L), "stop here")
+  expect_identical(seen, c(1L, 1L))
+  expect_error(
+    ohg_enrichment(g, c(one_size, list(C = g[1:12])), direction = "both", n_cores = 8L), "stop here"
+  )
+  expect_identical(seen, c(2L, 2L))
+})
+
+test_that("a job needs no state beyond its arguments and stays small", {
+  g <- list(m = 30L, d = 1L, pathway = c("a", "b"), stats = list(list(log_stat = -2), list(log_stat = -9)))
+  job <- .make_jobs(list(g), list(1L), 20000L, 5000L, 1L, 1L, 50L, TRUE)[[1L]]
+  expect_lt(length(serialize(job, NULL)), 2000)
+  out <- .score_job(job, list(NULL))
+  expect_length(out, 1L)
+  expect_length(out[[1L]]$p, 2L)
+  expect_null(out[[1L]]$E_b)
+  # the function sent to workers belongs to the namespace, not to a call frame
+  expect_identical(environment(.score_job), asNamespace("OHG"))
 })
 
 test_that("ohg_enrichment sets up and restores the caller's future plan", {
@@ -82,10 +101,13 @@ test_that("a dense gene set in a long list does not overflow and keeps chunks sm
   N <- 50000L
   g <- as.character(seq_len(N))
   r <- ohg_enrichment_quiet(g, list(S = g[seq_len(45000L)]),
-    max_cutoff_frac = 1, method = "permutation", n_perm = 2L, seed = 1
+    weight = rep(1, N), max_cutoff_frac = 0.02, n_perm = 2L, min_perm_nles = 1L, seed = 1
   )
-  expect_identical(r$overlap, 45000L)
-  expect_equal(r$p_value, 1 / 3)
+  # the top L = 1000 genes are all in the set, as in 0.9^1000 of the random sets
+  expect_identical(r$overlap, 1000L)
+  ref <- sum(log(45000 - 0:999) - log(50000 - 0:999))
+  expect_equal(log(r$p_value), ref, tolerance = 1e-12)
+  expect_identical(r$NLES, 1)
   expect_identical(.null_chunk(N, 45000L, N), 44L) # about 2 million positions
   expect_identical(.null_chunk(N, 20L, N), 50000L)
   expect_identical(.null_chunk(4e6, 3e6, 4e6), 1L)

@@ -26,8 +26,7 @@ test_that("reversing a tied block leaves the whole result unchanged", {
   sets <- list(A = genes[c(1:6, 40:44)], B = genes[c(3, 9, 30:38)])
   run <- function(o) {
     suppressWarnings(ohg_enrichment(genes[o], sets,
-      rank_stat = rs[o], weight = w[o], direction = "up",
-      method = "permutation", n_perm = 1000L, min_perm_nles = 200L, seed = 1
+      rank_stat = rs[o], weight = w[o], direction = "up", n_perm = 1000L, min_perm_nles = 200L, seed = 1
     ))
   }
   o_rev <- c(25:1, 26:N)
@@ -52,7 +51,7 @@ test_that("the cutoff limit snaps products within a few ulps of an integer", {
   # a set at ranks 6-8 needs L = 8 to reach three hits, so with L = 7 it has no
   # eligible cutoff and is not reported
   r <- ohg_enrichment_quiet(genes, list(S = genes[c(6:8, 90:95)], TOP = genes[1:5]),
-    min_hits = 3L, max_cutoff_frac = 0.07, method = "permutation",
+    min_hits = 3L, max_cutoff_frac = 0.07,
     n_perm = 200L, seed = 1, direction = "up"
   )
   expect_identical(attr(r, "L_used"), 7L)
@@ -66,27 +65,26 @@ test_that("rows tied on p_value are ordered by statistic, then pathway and direc
     Q = genes[c(55, 57, 59)]
   )
   r <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", method = "permutation",
+    direction = "both",
     n_perm = 50L, seed = 1
   )
   o <- order(r$p_value, -r$neg_log10_mHG, r$pathway, r$direction, method = "radix")
   expect_identical(o, seq_len(nrow(r)))
-  expect_true(anyDuplicated(r$p_value) > 0) # the floor ties several rows
+  # equally enriched sets of one size have the same p-value: here the names decide
+  s2 <- ohg_enrichment(genes, list(B = genes[c(1, 2, 50)], A = genes[c(1, 2, 49)]))
+  expect_identical(s2$p_value[1], s2$p_value[2])
+  expect_identical(s2$pathway, c("A", "B"))
 })
 
 test_that("p-value and count columns carry no names and counts are integers", {
   genes <- paste0("g", 1:80)
   sets <- list(A = genes[1:6], B = genes[seq(2, 80, 8)])
-  for (m in c("permutation", "adaptive")) {
-    r <- suppressWarnings(ohg_enrichment(genes, sets,
-      method = m, n_perm = 200, min_perm_nles = 100, target_hits = 5,
-      n_perm_max = 2000, seed = 2
-    ))
-    for (cn in c("p_value", "p_adjust", "n_exceed", "n_perm_used")) {
-      expect_null(names(r[[cn]]), label = paste(m, cn))
-    }
-    expect_type(r$n_perm_used, "integer")
-    expect_type(r$n_exceed, "integer")
+  r <- ohg_enrichment(genes, sets,
+    weight = 80:1, n_perm = 200, min_perm_nles = 100, seed = 2
+  )
+  for (cn in setdiff(names(r), "hits")) expect_null(names(r[[cn]]), label = cn)
+  for (cn in c("set_size", "cutoff_rank", "overlap", "n_perm_nles")) {
+    expect_type(r[[cn]], "integer")
   }
 })
 
@@ -95,11 +93,10 @@ test_that("collapse_both treats mirror-image tails as tied and keeps up", {
   # equal enrichment at both ends: the two tails are mathematically equal
   sets <- list(MIRROR = genes[c(1, 2, 4, 37, 39, 40)], TOP = genes[1:5])
   r <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", collapse_both = TRUE,
-    method = "permutation", n_perm = 200L, seed = 3
+    direction = "both", collapse_both = TRUE, n_perm = 200L, seed = 3
   )
   both <- ohg_enrichment_quiet(genes, sets,
-    direction = "both", method = "permutation", n_perm = 200L, seed = 3
+    direction = "both", n_perm = 200L, seed = 3
   )
   mb <- both[both$pathway == "MIRROR", ]
   expect_identical(mb$p_value[1], mb$p_value[2])
@@ -116,12 +113,11 @@ test_that("edge cases: equal tails from different ranks, ties blocking every cut
   g <- paste0("g", 1:48)
   # the two tails come from different rank patterns yet are mathematically equal
   ss <- list(equal = g[c(1:3, 19:25, 44, 45, 47, 48)])
-  z <- ohg_enrichment_quiet(g, ss, direction = "both", method = "permutation",
+  z <- ohg_enrichment_quiet(g, ss, direction = "both",
     n_perm = 500L, seed = 1)
   expect_true(.log_le(-z$neg_log10_mHG[1] * log(10), -z$neg_log10_mHG[2] * log(10)))
   expect_true(.log_le(-z$neg_log10_mHG[2] * log(10), -z$neg_log10_mHG[1] * log(10)))
-  zc <- ohg_enrichment_quiet(g, ss, direction = "both", collapse_both = TRUE,
-    method = "permutation", n_perm = 500L, seed = 1)
+  zc <- ohg_enrichment_quiet(g, ss, direction = "both", collapse_both = TRUE, n_perm = 500L, seed = 1)
   expect_identical(z$p_value[1], z$p_value[2]) # one null serves both tails
   expect_identical(zc$direction, "up")
   expect_true(zc$tied_tails)

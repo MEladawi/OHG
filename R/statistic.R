@@ -93,13 +93,12 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # tails that are mathematically EQUAL but computed from different (q, k) -- e.g.
 # P(3 of the first 3) and P(>= 4 of the first 5) -- come out of phyper() a few ulps
 # apart (~1e-15), and the exact sign of that error is platform-dependent. Exact `==`
-# / `<=` on them made the chosen cutoff and the permutation exceedance count hinge on
-# floating-point noise. Every log-probability comparison in the package goes through
+# / `<=` on them made the chosen cutoff and the p-value hinge on floating-point noise. Every log-probability comparison in the package goes through
 # .log_le(): values within the tolerance are a tie. The tolerance sits two orders
 # above the error of phyper() (at most 7e-15 against exact integer arithmetic for
 # lists of up to 20000 genes) and is negligible on the p-value scale; treating a
-# near-tie as an exceedance can only ADD null mass (the inclusive count never
-# shrinks), so the Monte-Carlo p-value stays valid. Internal kernel helper.
+# near-tie as at least as extreme can only ADD null mass, so the p-value stays valid.
+# Internal kernel helper.
 .LOG_TOL <- 1e-12
 
 # Tolerance-aware `x <= ref` for log probabilities. Internal.
@@ -126,10 +125,10 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # the upper-tail hypergeometric only at boundaries that add a new hit (constant q
 # with larger k can only worsen the tail) and returns the most-enriched prefix in
 # natural-log space. The single source of truth for the statistic. ohg_enrichment()
-# scores the observed sets and the null draws with the two O(m) twins below, which
+# scores the observed sets and the null draws of NLES with the two O(m) twins below, which
 # work on hit positions and are tested to be identical to this function on tied and
-# untied lists. The XL-mHG restriction (k <= L, q >= X) must be the same in all three
-# -- the calibration depends on that.
+# untied lists. The XL-mHG restriction (k <= L, q >= X) and the tie blocks must be the same
+# in all three and in .exact_p() -- the p-value depends on that.
 .mhg_core <- function(is_hit, m, N, boundaries, L = N, X = 1L) {
   pos <- which(is_hit)
   if (length(pos) == 0L) {
@@ -214,15 +213,10 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 
 # Statistics of many hit sets at once: `hits` is a list of (unsorted) hit positions,
 # already cut to the top L. One vectorized phyper() call replaces one call per set.
-# Identical to .mhg_core_pos() on each set. Returns `log_stat`; with `edges = TRUE` also
-# the leading edges, as `overlap` (their sizes) and the vectors `pos` (positions) and
-# `draw` (the set each one belongs to, ascending).
-#
-# With a finite `cut` only sets with log_stat <= cut are scored and the others return 0,
-# which saves most phyper() calls when only small values matter (see .null_cutoffs()).
-# Internal kernel.
-.mhg_draws <- function(hits, m, N, block_end = NULL, L = N, X = 1L, cut = Inf,
-                       edges = FALSE) {
+# Identical to .mhg_core_pos() on each set. Returns `log_stat` and the leading edges, as
+# `overlap` (their sizes) and the vectors `pos` (positions) and `draw` (the set each one
+# belongs to, ascending). Internal kernel.
+.mhg_draws <- function(hits, m, N, block_end = NULL, L = N, X = 1L) {
   log_stat <- numeric(length(hits))
   overlap <- integer(length(hits))
   n <- lengths(hits)
@@ -236,7 +230,6 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
     last <- length(k)
     keep <- keep & c(k[-1L] != k[-last] | draw[-1L] != draw[-last], rep(TRUE, last > 0L))
   }
-  if (cut < 0) keep <- keep & k <= .null_cutoffs(cut, m, N, L)[q]
   i <- which(keep)
   log_pv <- stats::phyper(
     q = q[i] - 1L, m = m, n = N - m, k = k[i],
@@ -245,33 +238,10 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   o <- order(draw[i], log_pv, method = "radix")
   first <- o[!duplicated(draw[i][o])]
   log_stat[draw[i][first]] <- log_pv[first]
-  if (!edges) {
-    return(list(log_stat = log_stat))
-  }
   # The candidates run from the shallowest to the deepest within a draw, so the last
   # assignment is the deepest (tolerance-)tied minimum.
   tied <- which(.log_le(log_pv, log_stat[draw[i]]))
   overlap[draw[i][tied]] <- q[i][tied]
   edge <- q <= overlap[draw]
   list(log_stat = log_stat, overlap = overlap, pos = pos[edge], draw = draw[edge])
-}
-
-# Deepest cutoff k <= L at which an overlap of q = 1, 2, ... has a log tail of at most
-# `cut` (0 where there is none): the tail grows with k, so a bisection finds it. A set
-# has log_stat <= cut exactly when one of its candidates (q, k) sits at or above that
-# cutoff, which decides the comparison without computing the tail. The margin keeps
-# candidates within rounding of `cut`; those are still compared by their tail.
-# Internal.
-.null_cutoffs <- function(cut, m, N, L) {
-  cut <- cut + 1e-9 * max(1, abs(cut))
-  q <- seq_len(min(m, L))
-  lo <- integer(length(q))
-  hi <- rep.int(as.integer(L), length(q))
-  while (any(lo < hi)) {
-    mid <- lo + (hi - lo + 1L) %/% 2L
-    ok <- stats::phyper(q - 1L, m, N - m, mid, lower.tail = FALSE, log.p = TRUE) <= cut
-    lo <- ifelse(ok, mid, lo)
-    hi <- ifelse(ok, hi, mid - 1L)
-  }
-  lo
 }
