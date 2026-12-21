@@ -255,52 +255,34 @@ test_that("an overflowing ratio is nonfinite, not ok", {
   expect_true(is.na(res$NLES) && is.na(res$NLES_signed) && is.na(res$NLES_z))
 })
 
-test_that("the baseline is sized so that enough null draws have a leading edge", {
+test_that("too few usable null draws gate NLES, never the p-value", {
+  # Only draws with at least min_hits = 5 of the 10 genes in the top 100 of 400 have a
+  # leading edge: 8% of them, so 500 baseline draws leave about 38.
   N <- 400L
   genes <- paste0("g", seq_len(N))
   set.seed(31)
   w <- abs(rnorm(N))
   sets <- list(S = genes[c(2, 5, 9, 20, 60, 150, 200, 250, 300, 390)])
   run <- function(...) {
-    suppressWarnings(ohg_enrichment(genes, sets,
-      weight = w, n_perm = 500L, min_perm_nles = 500L, min_hits = 5L, seed = 2, ...
-    ))
+    ohg_enrichment(genes, sets, min_perm_nles = 100L, min_hits = 5L, seed = 2, ...)
   }
-  rate <- stats::phyper(4, 10, N - 10, 100, lower.tail = FALSE) # P(>= 5 of 10 in top 100)
-  expect_lt(500 * rate, 60) # the plain baseline would leave NLES unreported
-  r <- run()
-  expect_identical(r$NLES_status, "ok")
-  expect_gte(r$n_perm_nles, 500L)
-  # every draw of the first round, and nothing later, is in the null
-  need <- .nles_draws_needed(500L, 10L, N, 100L, 5L, seq_len(N))
-  set.seed(.keyed_seed(2, 10), kind = "L'Ecuyer-CMRG")
-  nb <- ohg_permutation_null(N, 10L, need, L = 100L, X = 5L)
-  RNGkind("default")
-  expect_identical(r$n_perm_nles, sum(lengths(nb$le_idx_b) > 0L))
-  expect_identical(r$E_null, stats::median(.eb_from_leidx(nb$le_idx_b, w, TRUE)))
-  # sizing changes the number of draws, never the p-value
-  nw <- suppressWarnings(ohg_enrichment(genes, sets,
-    n_perm = 500L, min_perm_nles = 500L, min_hits = 5L, seed = 2
-  ))
-  expect_identical(nw$p_value, r$p_value)
-  expect_identical(nw$L_hit, r$L_hit)
-  expect_identical(nw$n_perm_nles, NA_integer_)
-  # no room under the cap: gated, and the warning names the argument that helps
-  expect_warning(
-    g <- ohg_enrichment(genes, sets,
-      weight = w, n_perm = 500L, min_perm_nles = 500L, min_hits = 5L, seed = 2,
-      n_perm_max = 2000L
-    ), "Increase `n_perm_max`"
-  )
+  expect_warning(g <- run(weight = w, n_perm = 500L), "as few as [0-9]+.*Raise `n_perm`")
   expect_identical(g$NLES_status, "insufficient_perm")
-  expect_lt(g$n_perm_nles, 500L)
-})
-
-test_that(".nles_draws_needed counts from the deepest reachable boundary", {
-  # distinct ranks: k = L; a tie block crossing L moves k up to the last boundary
-  need <- function(b, L) .nles_draws_needed(100L, 5L, 50L, L, 1L, b)
-  expect_identical(need(seq_len(50), 10), need(c(1:10, 50), 12))
-  expect_gt(need(c(4L, 50L), 10), need(seq_len(50), 10))
-  expect_identical(need(50L, 10), Inf) # one block: no eligible cutoff at all
-  expect_identical(need(50L, 50), 100) # every draw is usable
+  # the null holds the usable draws of the first round and nothing later
+  usable <- function(B) {
+    kind <- RNGkind("L'Ecuyer-CMRG")
+    on.exit(do.call(RNGkind, as.list(kind)))
+    set.seed(.keyed_seed(2, 10))
+    ohg_permutation_null(N, 10L, B, L = 100L, X = 5L)$le_idx_b
+  }
+  expect_identical(g$n_perm_nles, sum(lengths(usable(500L)) > 0L))
+  # raising n_perm is the remedy
+  r <- run(weight = w, n_perm = 3000L)
+  expect_identical(r$NLES_status, "ok")
+  expect_identical(r$n_perm_nles, sum(lengths(usable(3000L)) > 0L))
+  expect_identical(r$E_null, stats::median(.eb_from_leidx(usable(3000L), w, TRUE)))
+  # neither the weight nor the size of the baseline moves the p-value
+  nw <- run(n_perm = 500L)
+  for (x in list(g, r)) expect_identical(x[c("p_value", "L_hit")], nw[c("p_value", "L_hit")])
+  expect_identical(nw$n_perm_nles, NA_integer_)
 })

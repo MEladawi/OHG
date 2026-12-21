@@ -87,9 +87,9 @@
 #' @param direction `NULL` (inferred from the `rank_stat` sign), or one of
 #'   `"up"`, `"down"`, `"both"`.
 #' @param p_adjust_method Any `stats::p.adjust.methods`; default `"BH"` (FDR).
-#' @param n_perm Baseline permutations per distinct set size (`B0`), raised where the
-#'   `NLES` null needs more (see `min_perm_nles`). Also the fixed permutation count
-#'   when `method = "permutation"`.
+#' @param n_perm Baseline permutations per distinct set size; the first round draws
+#'   `B0 = max(n_perm, min_perm_nles)`. Also the fixed permutation count when
+#'   `method = "permutation"`.
 #' @param target_hits Exceedances (`h`) a pathway must accumulate before its
 #'   sequential p-value is resolved as `h / L` (`method = "adaptive"`), `L` being
 #'   the draw at which the `h`-th exceedance occurred. `h` is fixed before the run,
@@ -122,12 +122,9 @@
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
 #' @param min_perm_nles Minimum permutations with a non-empty leading edge before
 #'   `NLES` and `NLES_z` are reported (a stability gate). A small set, a high
-#'   `min_hits` or a low `max_cutoff_frac` leaves many null draws without one. Under
-#'   `method = "adaptive"` a run with `weight` therefore sizes the baseline of each
-#'   set size so that enough draws are usable, as long as that fits under
-#'   `n_perm_max`; if it does not, `NLES_status` is `"insufficient_perm"` and raising
-#'   `n_perm_max` is the remedy. Under `method = "permutation"` the draws are fixed,
-#'   so raise `n_perm`.
+#'   `min_hits` or a low `max_cutoff_frac` leaves many null draws without one
+#'   (`n_perm_nles` counts the usable ones). `NLES_status` is then
+#'   `"insufficient_perm"`; raise `n_perm`.
 #' @param min_nles_support Minimum distinct null magnitudes before `NLES_z` is
 #'   reported. Does not gate `NLES`.
 #' @param robust_nles Median/MAD (default) versus mean/SD for `E_obs`, `E_null`
@@ -531,26 +528,17 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     )
   }), recursive = FALSE)
 
-  # Tie blocks as the kernels read them (first L ranks; NULL without ties), weights,
-  # and the baseline draws of the first round. With a weight an adaptive baseline
-  # also has to give the NLES null enough non-empty leading edges, if the cap leaves
-  # room for that. method = "permutation" is one round of exactly n_perm draws.
+  # Tie blocks as the kernels read them: first L ranks, NULL without ties.
   block_ends <- lapply(dir_ctx, function(ctx) {
     b <- .block_ends(ctx$boundaries, v$N)
     if (is.null(b)) NULL else b[seq_len(L)]
   })
   groups <- lapply(groups, function(g) {
-    ctx <- dir_ctx[[g$d]]
-    b0 <- n_perm0
-    if (adaptive && !is.null(ctx$w)) {
-      need <- .nles_draws_needed(min_perm_nles, g$m, v$N, L, X, ctx$boundaries)
-      if (need <= b_max) b0 <- max(b0, as.integer(need))
-    }
-    c(g, list(block_end = block_ends[[g$d]], b0 = b0))
+    c(g, list(block_end = block_ends[[g$d]]))
   })
   groups <- .run_groups(
     groups, if (is.null(v$weight)) NULL else lapply(dir_ctx, `[[`, "w"),
-    v$N, L, X, seed, target_hits,
+    v$N, L, X, seed, target_hits, b0 = n_perm0,
     b_max = if (adaptive) b_max else n_perm, robust = robust_nles, map = map,
     workers = if (use_par) n_cores else 1L
   )
@@ -577,8 +565,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (length(gates) > 0L) {
     msg <- .nles_gate_message(
       lapply(gates, `[[`, "gate"), vapply(gates, `[[`, integer(1), "n"),
-      robust_nles, min_perm_nles, min_nles_support,
-      raise = if (adaptive) "`n_perm_max`" else "`n_perm`"
+      robust_nles, min_perm_nles, min_nles_support
     )
     if (!is.null(msg)) warning(msg, call. = FALSE)
   }

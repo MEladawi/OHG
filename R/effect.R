@@ -60,27 +60,6 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   .nles_from_summary(le_obs, weight, dir_sign, summary)
 }
 
-# Null draws needed so that at least `min_perm_nles` of them have a non-empty leading
-# edge. A draw has one when at least X of its m hits sit at or above the deepest
-# eligible cutoff k (the last tie boundary at or above L), which is a hypergeometric
-# event: with max_cutoff_frac = 0.25 it has probability 0.58 at m = 3, X = 1 and
-# 0.08 at m = 10, X = 5. The number of draws until the min_perm_nles-th such draw is
-# negative binomial, and its 1 - 1e-6 quantile is returned (Inf when the event is
-# impossible). Everything here is fixed before any draw is made and does not involve
-# gene-set membership, so the null stays independent of the results. Internal.
-.nles_draws_needed <- function(min_perm_nles, m, N, L, X, boundaries) {
-  k <- boundaries[boundaries <= L]
-  rate <- if (length(k) == 0L) {
-    0
-  } else {
-    stats::phyper(X - 1L, m, N - m, k[length(k)], lower.tail = FALSE)
-  }
-  if (rate <= 0) {
-    return(Inf)
-  }
-  min_perm_nles + stats::qnbinom(1e-6, min_perm_nles, min(rate, 1), lower.tail = FALSE)
-}
-
 # Single definition of E_b -- the per-permutation null leading-edge
 # magnitudes -- from leading-edge indices. `weight` (= ctx$w) is SIGNED, so
 # this helper owns the abs; the magnitude axis is always abs(weight). Both the
@@ -164,10 +143,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # (`gates`: gate records from .nles_summary_from_Eb; `n_rows`: pathway rows per
 # summary, or NULL for a single standalone summary). One sentence per gate, naming
 # how many set-size/direction groups and rows it hit; NULL when nothing fired.
-# `raise` names the argument that buys more usable draws. ohg_enrichment() calls it
-# once per run, so a run warns at most once. Internal.
-.nles_gate_message <- function(gates, n_rows, robust, min_perm_nles, min_nles_support,
-                               raise = "`n_perm`") {
+# ohg_enrichment() calls it once per run, so a run warns at most once. Internal.
+.nles_gate_message <- function(gates, n_rows, robust, min_perm_nles, min_nles_support) {
   where <- function(k) {
     if (is.null(n_rows)) {
       return("this null")
@@ -188,9 +165,9 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
       paste0(
         "NLES and NLES_z skipped for %s: fewer than min_perm_nles = %d permutations ",
         "had a non-empty leading edge (as few as %d), too few to size the effect ",
-        "reliably. Increase %s."
+        "reliably. Raise `n_perm`."
       ),
-      where(k), min_perm_nles, as.integer(min(B[k])), raise
+      where(k), min_perm_nles, as.integer(min(B[k]))
     ))
   }
   k <- status == "zero_null_median"

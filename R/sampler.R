@@ -110,7 +110,7 @@
     hit <- 0L
     for (bi in seq_along(bundles)) {
       h <- groups[[bundles[[bi]][1L]]]
-      if (h$m == g$m && h$b_used == g$b_used && h$b0 == g$b0 &&
+      if (h$m == g$m && h$b_used == g$b_used &&
         identical(h$block_end, g$block_end) && identical(h$rng_state, g$rng_state)) {
         hit <- bi
         break
@@ -142,14 +142,14 @@
 }
 
 # Run every group to its stopping point. `groups` are .prep_size() records with
-# `block_end` and the baseline `b0` added, `weights` holds one weight vector per
+# `block_end` added, `weights` holds one weight vector per
 # orientation (NULL without weights), and `map` is lapply() or its parallel twin on
 # `workers` processes. A group draws while one of its pathways is still short of
-# target_hits, first b0 draws, then doubling its total up to `b_max`. Which rounds
+# target_hits, first `b0` draws, then doubling its total up to `b_max`. Which rounds
 # are drawn never affects a pathway's stopping draw, only when it is found. The NLES
 # null E_b holds the first round only: its size must not depend on how long the
 # group kept drawing, i.e. on the results. Internal.
-.run_groups <- function(groups, weights, N, L, X, seed, target_hits, b_max, robust,
+.run_groups <- function(groups, weights, N, L, X, seed, target_hits, b0, b_max, robust,
                         map = lapply, workers = 1L) {
   groups <- lapply(groups, function(g) {
     k <- length(g$pathway)
@@ -167,7 +167,7 @@
     jobs <- lapply(bundles, function(b) {
       g1 <- groups[[b[1L]]]
       # in double arithmetic, so that doubling cannot overflow
-      target <- if (g1$b_used == 0L) g1$b0 else min(2 * as.double(g1$b_used), b_max)
+      target <- if (g1$b_used == 0L) b0 else min(2 * as.double(g1$b_used), b_max)
       list(
         N = N, m = g1$m, L = L, X = X, block_end = g1$block_end,
         seed = .keyed_seed(seed, g1$m), rng_state = g1$rng_state,
