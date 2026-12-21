@@ -80,6 +80,8 @@
 #' @param rank_stat Numeric ordering statistic (ordering only -- never multiplied
 #'   into the test); `NULL` assumes a fully-resolved order. Signed significance
 #'   `sign(log2FC) * -log10(p)` is recommended (continuous, so few ties).
+#'   Matched to `ranked_genes` by position, like `weight`; a named vector whose
+#'   gene names contradict that order is an error.
 #' @param weight Numeric effect magnitude (`abs()` is used; sign ignored); `NULL`
 #'   yields `NLES = NA` with overlap-based outputs still reported. `abs(log2FC)` is
 #'   recommended, ideally on a shrunken fold change (see [ohg_shrink_lfc()]).
@@ -115,9 +117,9 @@
 #'   genes. Attached as `attr(x, "X_used")`. A set with fewer than `min_hits`
 #'   genes in the list can never reach an eligible cutoff, so it is not tested and
 #'   is left out of the multiple-testing family, like a set below `min_set_size`.
-#' @param alpha Significance level used to set the default `n_perm_max`, to
-#'   decide whether to warn about cap-limited pathways, and as the threshold
-#'   `decision_stable` refers to. It never changes a p-value.
+#' @param alpha Significance level used to set the default `n_perm_max` and as the
+#'   threshold that `decision_stable` and the warning about cap-limited pathways
+#'   refer to. Apart from that default cap it never changes a p-value.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
 #' @param min_perm_nles Minimum permutations with a non-empty leading edge before
 #'   `NLES` and `NLES_z` are reported (a stability gate).
@@ -137,7 +139,11 @@
 #' @param seed Integer RNG seed (a whole number within `+/- .Machine$integer.max`),
 #'   or `NULL` to draw one from the session's RNG.
 #'   With `NULL` each call advances the session RNG by one draw, so repeated calls
-#'   differ, and `set.seed()` before the call makes it reproducible.
+#'   differ, and `set.seed()` before the call makes it reproducible. The session's
+#'   RNG kind and state are restored on exit; the one thing R does not let a
+#'   function restore is the spare normal deviate cached by
+#'   `RNGkind(normal.kind = "Box-Muller")`, so with that non-default generator the
+#'   `rnorm()` value after the call can differ.
 #' @param n_cores Worker count. With `> 1` (and `future`/`furrr` installed) the
 #'   per-size work -- null draws and pathway scoring -- runs in parallel. The
 #'   package sets up the `future` plan itself (multicore where supported, else
@@ -176,7 +182,13 @@
 #'     \item{`neg_log10_mHG`}{`-log10` of the mHG statistic (larger = sharper).}
 #'     \item{`mHG_stat`}{The raw mHG statistic (a minimum tail probability, not a
 #'       p-value).}
-#'     \item{`p_value`}{Permutation-calibrated p-value (significance).}
+#'     \item{`p_value`}{Permutation-calibrated p-value (significance):
+#'       `target_hits / L_hit` when resolved, `(n_exceed + 1) / (n_perm_used + 1)`
+#'       when `resolution_limited` or under `method = "permutation"`. With
+#'       `collapse_both` it is twice that value, capped at 1, while `L_hit`,
+#'       `n_exceed` and `n_perm_used` keep describing the reported tail alone (14
+#'       exceedances of 200 draws at `method = "permutation"` give 15 / 201 for the
+#'       tail and 30 / 201 here).}
 #'     \item{`p_adjust`}{Multiplicity-adjusted p-value.}
 #'     \item{`p_adjust_method`}{The `stats::p.adjust` method used.}
 #'     \item{`n_perm_used`}{Permutation draws spent on this set size and
@@ -298,7 +310,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     n_perm_max > .Machine$integer.max)) {
     stop("`n_perm_max` must be NULL or a single integer >= 1.", call. = FALSE)
   }
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
   }
   .check_seed(seed)
@@ -335,8 +347,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # `max_cutoff_frac` of the list (so a "leading edge" stays near the top, not a
   # diffuse whole-list shift), and needs at least X = min_hits genes. Applied
   # identically to the observed statistic and the permutation null (statistic.R).
-  if (length(max_cutoff_frac) != 1L || !is.finite(max_cutoff_frac) ||
-    max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
+  if (!is.numeric(max_cutoff_frac) || length(max_cutoff_frac) != 1L ||
+    !is.finite(max_cutoff_frac) || max_cutoff_frac <= 0 || max_cutoff_frac > 1) {
     stop("`max_cutoff_frac` must be a single number in (0, 1].", call. = FALSE)
   }
   L <- .cutoff_limit(max_cutoff_frac, v$N)
@@ -479,7 +491,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     gates_m <- list() # NLES gates per direction, for the one run-level warning
     for (ctx in dir_ctx) {
       stats <- lapply(sets_m, function(set) {
-        ohg_statistic(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
+        .observed_stat(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
       })
       # unname so imap() below indexes by position, not by pathway name
       keep <- unname(which(vapply(stats, function(s) s$overlap >= 1L, logical(1))))
@@ -540,7 +552,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
 
     prep_group <- function(sets_m, m, ctx) {
       stats <- lapply(sets_m, function(set) {
-        ohg_statistic(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
+        .observed_stat(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
       })
       keep <- unname(which(vapply(stats, function(s) s$overlap >= 1L, logical(1))))
       if (length(keep) == 0L) {
@@ -752,14 +764,20 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # results across contrasts keep working.
   if (nrow(out) == 0L) {
     warning(sprintf(
-      paste0(
-        "No pathway had an eligible leading edge (at least min_hits = %d hit(s) ",
-        "within the top L = %d ranks); returning an empty result."
-      ),
+      if (X > L) {
+        paste0(
+          "No cutoff is possible: min_hits = %d is larger than the deepest cutoff ",
+          "L = %d (ceil(max_cutoff_frac * N)); returning an empty result."
+        )
+      } else {
+        paste0(
+          "No pathway had an eligible leading edge (at least min_hits = %d hit(s) ",
+          "within the top L = %d ranks); returning an empty result."
+        )
+      },
       X, L
     ), call. = FALSE)
     out <- .empty_result()
-    out$p_adjust_method <- character(0)
     attr(out, "L_used") <- L
     attr(out, "X_used") <- X
     return(out)
@@ -787,39 +805,44 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   )
   out$p_adjust_method <- p_adjust_method
 
-  # Honesty flag: a pathway capped at b_max without reaching target_hits reports
-  # (c + 1)/(b_max + 1), a valid Monte-Carlo p-value resting on few exceedances. It
-  # is imprecise, not a bound: the exact p-value can lie on either side of it. Warn
-  # once if any such pathway is at or near significance -- there it matters. The
-  # fixed-B path flags the same condition among its n_perm draws.
-  near_sig <- out$resolution_limited & out$p_adjust <= alpha * 1.5
-  if (!adaptive && any(near_sig, na.rm = TRUE)) {
-    warning(sprintf(
-      paste0(
-        "%d pathway(s) rest on fewer than target_hits = %d exceedances among ",
-        "n_perm = %d draws and carry Monte-Carlo uncertainty. Raise n_perm, or use ",
-        "method = \"adaptive\"."
-      ),
-      sum(near_sig), target_hits, n_perm
-    ), call. = FALSE)
-  } else if (any(near_sig, na.rm = TRUE)) {
-    # Advice in double arithmetic (an integer product overflowed to NA), and a
-    # target only when it lies above the draws these rows already used.
-    advice <- ceiling(as.double(target_hits) * n_tests / alpha)
-    used <- max(out$n_perm_used[which(near_sig)])
-    warning(sprintf(
-      paste0(
-        "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
-        "their p-values rest on fewer than target_hits exceedances and carry ",
-        "Monte-Carlo uncertainty. Raise n_perm_max%s if you need them resolved."
-      ),
-      sum(near_sig), b_max,
-      if (advice > used) {
-        sprintf(" (toward ceil(target_hits * n_tests / alpha) = %.0f)", advice)
-      } else {
-        ""
-      }
-    ), call. = FALSE)
+  # A pathway whose p-value rests on fewer than target_hits exceedances has a valid
+  # but imprecise p-value, not a bound. Warn once, and only where the imprecision
+  # matters: an adaptive row stopped by the cap when its call is not stable (a
+  # pathway with no exceedance at all is capped too, and its call is clear); a
+  # fixed-B row, which has no interval, when it sits at or near significance.
+  if (adaptive) {
+    unclear <- out$resolution_limited & !out$decision_stable
+    if (any(unclear)) {
+      # Advice in double arithmetic (an integer product overflowed to NA), and a
+      # target only when it lies above the draws these rows already used.
+      advice <- ceiling(as.double(target_hits) * n_tests / alpha)
+      warning(sprintf(
+        paste0(
+          "%d pathway(s) hit the permutation cap (n_perm_max = %d) with fewer than ",
+          "target_hits = %d exceedances, and more permutations could change their ",
+          "significance call (decision_stable = FALSE). Raise n_perm_max%s to ",
+          "settle them."
+        ),
+        sum(unclear), b_max, target_hits,
+        if (advice > b_max) {
+          sprintf(" (toward ceil(target_hits * n_tests / alpha) = %.0f)", advice)
+        } else {
+          ""
+        }
+      ), call. = FALSE)
+    }
+  } else {
+    near_sig <- out$resolution_limited & out$p_adjust <= alpha * 1.5
+    if (any(near_sig)) {
+      warning(sprintf(
+        paste0(
+          "%d pathway(s) rest on fewer than target_hits = %d exceedances among ",
+          "n_perm = %d draws and carry Monte-Carlo uncertainty. Raise n_perm, or use ",
+          "method = \"adaptive\"."
+        ),
+        sum(near_sig), target_hits, n_perm
+      ), call. = FALSE)
+    }
   }
 
   col_order <- c(

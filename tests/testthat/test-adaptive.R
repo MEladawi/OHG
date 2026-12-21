@@ -262,23 +262,38 @@ test_that("orientations sharing their null draws give byte-identical rows", {
   expect_identical(run("both", n_cores = 2L), both)
 })
 
-test_that("cap advice uses double arithmetic and never points below the cap used", {
+test_that("the cap warning is limited to unstable calls and its advice is sane", {
   g <- paste0("g", 1:100)
-  sets <- list(one = g[1:3], two = g[1:4])
-  w <- capture_warnings(ohg_enrichment(g, sets,
-    target_hits = .Machine$integer.max,
-    n_perm_max = 1000L, n_perm = 1000L, min_perm_nles = 100L, seed = 1
-  ))
-  cap <- grep("hit the permutation cap", w, value = TRUE)
-  expect_length(cap, 1L)
-  expect_false(grepl("NA", cap))
-  expect_match(cap, "toward ceil")
-  w2 <- capture_warnings(ohg_enrichment(g, sets,
-    target_hits = 10L, n_perm_max = 8000L, n_perm = 1000L,
-    min_perm_nles = 100L, seed = 1, alpha = 0.5
-  ))
-  cap2 <- grep("hit the permutation cap", w2, value = TRUE)
-  if (length(cap2)) expect_false(grepl("toward", cap2)) # 10 * 4 / 0.5 = 80 < 8000
+  s <- list(one = g[c(4, 9, 60)])
+  run <- function(...) {
+    ohg_enrichment(g, s, n_perm_max = 1000L, n_perm = 1000L, min_perm_nles = 100L,
+      seed = 1, ...
+    )
+  }
+  cap_msg <- function(...) {
+    grep("hit the permutation cap", capture_warnings(run(...)), value = TRUE)
+  }
+  # target_hits out of reach: capped, with the count of exceedances in 1000 draws
+  r <- suppressWarnings(run(target_hits = .Machine$integer.max))
+  expect_true(r$resolution_limited)
+  n_exc <- r$n_exceed
+  expect_gt(n_exc, 20L)
+  # alpha at the estimate: the call is open, and the advice does not overflow
+  msg <- cap_msg(target_hits = .Machine$integer.max, alpha = r$p_value)
+  expect_length(msg, 1L)
+  expect_false(grepl("NA", msg))
+  expect_match(msg, "n_perm_max = 1000", fixed = TRUE)
+  expect_match(msg, "toward ceil", fixed = TRUE)
+  # one exceedance short of resolving, advice below the cap already used: no target
+  msg <- cap_msg(target_hits = n_exc + 1L, alpha = 1.05 * (n_exc + 1) / 1000)
+  expect_length(msg, 1L)
+  expect_false(grepl("toward", msg))
+  # capped but far from alpha on either side: nothing to warn about
+  expect_length(cap_msg(target_hits = .Machine$integer.max, alpha = 1e-6), 0L)
+  expect_no_warning(
+    x <- ohg_enrichment(g, list(top = g[1:10]), n_perm_max = 2000L, seed = 1)
+  )
+  expect_true(x$resolution_limited && x$n_exceed == 0L && x$decision_stable)
 })
 
 test_that("the adaptive NLES null does not depend on same-size siblings", {

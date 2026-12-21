@@ -7,12 +7,13 @@
 #' ranks this is one evaluation per hit. Raw probabilities are never formed, so
 #' the path is underflow-safe.
 #'
-#' @param ranked_genes Character vector, most important first (length `N`).
+#' @param ranked_genes Vector of unique gene ids, most important first (length `N`).
 #' @param T_eff Character vector of pathway genes. `m` is the number of list genes
 #'   in it, so duplicated or absent members do not count.
 #' @param N Universe size (equal to `length(ranked_genes)`).
 #' @param boundaries Optional integer tie-block boundaries from [tie_boundaries()].
 #'   When `NULL`, distinct ranks are assumed (every position is a boundary).
+#'   Otherwise strictly increasing positions ending at `N`.
 #' @param L Largest cutoff considered (XL-mHG `L`): boundaries deeper than `L` are
 #'   not eligible for the optimum, so `cutoff` never exceeds `L`. Default `N` (no
 #'   restriction). A set with no hits at or above rank `L` returns `log_stat = 0`.
@@ -28,15 +29,54 @@
 #'
 #' @export
 ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
-  if (N != length(ranked_genes)) {
+  if (!is.numeric(N) || length(N) != 1L || !identical(as.numeric(N), as.numeric(length(ranked_genes)))) {
     stop("`N` must equal length(ranked_genes).", call. = FALSE)
   }
+  if (anyDuplicated(ranked_genes)) {
+    stop("`ranked_genes` must be unique (a repeated gene would count as two hits).",
+      call. = FALSE
+    )
+  }
+  .check_kernel_args(N, boundaries, L, X)
+  .observed_stat(ranked_genes, T_eff, N, boundaries, L, X)
+}
+
+# ohg_statistic() without the argument checks, for callers that scan many sets
+# against one list they have already validated. Internal.
+.observed_stat <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L) {
   is_hit <- ranked_genes %in% T_eff
   # m counts the set's genes in the list: a duplicated or absent member of T_eff
-  # must not inflate it (the ranked ids are unique after validate_inputs()).
+  # must not inflate it.
   m <- sum(is_hit)
   if (is.null(boundaries)) boundaries <- seq_len(N) # distinct ranks
   .mhg_core(is_hit, m, N, boundaries, L = L, X = X)
+}
+
+# TRUE for one finite whole number >= `min`. Internal.
+.is_count <- function(x, min = 1) {
+  is.numeric(x) && length(x) == 1L && is.finite(x) && x >= min && x == round(x)
+}
+
+# Contract of the exported kernel entry points. Out-of-range values did not fail:
+# L = 0 or empty boundaries hid every hit and returned "no enrichment". Internal.
+.check_kernel_args <- function(N, boundaries, L, X) {
+  for (nm in c("L", "X")) {
+    if (!.is_count(get(nm))) {
+      stop(sprintf("`%s` must be a single whole number >= 1.", nm), call. = FALSE)
+    }
+  }
+  if (!is.null(boundaries)) {
+    n_b <- length(boundaries)
+    if (!is.numeric(boundaries) || n_b == 0L || anyNA(boundaries) ||
+      boundaries[1L] < 1 || boundaries[n_b] != N || any(boundaries != round(boundaries)) ||
+      is.unsorted(boundaries, strictly = TRUE)) {
+      stop("`boundaries` must be strictly increasing positions ending at N; see ",
+        "tie_boundaries().",
+        call. = FALSE
+      )
+    }
+  }
+  invisible(NULL)
 }
 
 # Relative tolerance for comparing natural-log tail probabilities. Hypergeometric
@@ -59,13 +99,14 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
 # Largest eligible cutoff L = ceiling(max_cutoff_frac * N). The product is
 # snapped to the nearest integer first when it sits within a few ulps of one:
 # 0.07 * 100 is 7.000000000000001 in double precision, and a bare ceiling() made
-# that L = 8. One helper for ohg_enrichment() and plot_ohg_leading_edge() so the
+# that L = 8. A positive fraction always allows at least the first rank (1e-18 * 20
+# would snap to L = 0, which hides every hit). One helper for ohg_enrichment() and plot_ohg_leading_edge() so the
 # plotted cutoff always matches the result. Internal.
 .cutoff_limit <- function(max_cutoff_frac, N) {
   x <- max_cutoff_frac * N
   r <- round(x)
   if (abs(x - r) <= 8 * .Machine$double.eps * max(1, abs(x))) x <- r
-  as.integer(ceiling(x))
+  max(1L, as.integer(ceiling(x)))
 }
 
 # Internal mHG kernel shared by ohg_statistic() and ohg_permutation_null().

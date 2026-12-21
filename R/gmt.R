@@ -3,7 +3,10 @@
 #' Parses an MSigDB / Enrichr / g:Profiler `.gmt` file in which each line is
 #' `set_name <tab> description <tab> gene1 <tab> gene2 ...`. The description
 #' field is read and dropped from the values, but retained on the
-#' `"descriptions"` attribute of the returned list. Base R only.
+#' `"descriptions"` attribute of the returned list. White space around names and genes
+#' is trimmed, Unicode spaces included. Repeated set names are kept as they are;
+#' [coerce_gene_sets()] and [ohg_enrichment()] make them unique with a warning.
+#' Base R only.
 #'
 #' @param path Path to a `.gmt` file.
 #'
@@ -31,7 +34,7 @@ read_gmt <- function(path) {
   }
 
   fields <- strsplit(lines, "\t", fixed = TRUE)
-  set_names <- vapply(fields, function(f) trimws(f[[1L]]), character(1))
+  set_names <- vapply(fields, function(f) .trim_ws(f[[1L]]), character(1))
   # A row needs a name, a description and at least one gene. Report malformed rows
   # by line number rather than letting them through as empty or misread sets.
   no_name <- .blank_id(set_names)
@@ -54,10 +57,10 @@ read_gmt <- function(path) {
   }
   descriptions <- vapply(
     fields,
-    function(f) if (length(f) >= 2L) trimws(f[[2L]]) else "",
+    function(f) if (length(f) >= 2L) .trim_ws(f[[2L]]) else "",
     character(1)
   )
-  genes <- lapply(fields, function(f) .clean_members(trimws(f[-(1:2)])))
+  genes <- lapply(fields, function(f) .clean_members(.trim_ws(f[-(1:2)])))
 
   names(genes) <- set_names
   names(descriptions) <- set_names

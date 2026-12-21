@@ -6,9 +6,9 @@
 #' the universe, so it has exactly `m` hits; but with the cutoff restriction a draw
 #' whose hits all fall below rank `L` (or that has fewer than `X` hits there) has no
 #' eligible cutoff and returns `log_stat_b = 0` with an empty leading edge, exactly
-#' as an observed set would. Position draws and
-#' `log_stat_b` depend only on `(N, m, boundaries)` and so are portable across
-#' datasets; the per-permutation leading-edge indices are returned for the
+#' as an observed set would. The
+#' position draws depend only on `(N, m)`, and `log_stat_b` on
+#' `(N, m, boundaries, L, X)`: neither reads the genes or their weights; the per-permutation leading-edge indices are returned for the
 #' call-specific effect-size null.
 #'
 #' @param N Universe size.
@@ -26,6 +26,10 @@
 #'
 #' @export
 ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L) {
+  if (!.is_count(N) || !.is_count(B) || !.is_count(m) || m > N) {
+    stop("`N`, `m` and `B` must be whole numbers >= 1, with `m` <= `N`.", call. = FALSE)
+  }
+  .check_kernel_args(N, boundaries, L, X)
   # Tie-free (continuous metric): the sampled hit positions ARE the eligible
   # cutoffs, so the O(m) kernel takes them directly -- never building the length-N
   # is_hit. Decided once here, not per draw. Tied metrics fall back to .mhg_core.

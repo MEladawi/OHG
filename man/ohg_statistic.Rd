@@ -7,7 +7,7 @@
 ohg_statistic(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 1L)
 }
 \arguments{
-\item{ranked_genes}{Character vector, most important first (length \code{N}).}
+\item{ranked_genes}{Vector of unique gene ids, most important first (length \code{N}).}
 
 \item{T_eff}{Character vector of pathway genes. \code{m} is the number of list genes
 in it, so duplicated or absent members do not count.}
@@ -15,7 +15,8 @@ in it, so duplicated or absent members do not count.}
 \item{N}{Universe size (equal to \code{length(ranked_genes)}).}
 
 \item{boundaries}{Optional integer tie-block boundaries from \code{\link[=tie_boundaries]{tie_boundaries()}}.
-When \code{NULL}, distinct ranks are assumed (every position is a boundary).}
+When \code{NULL}, distinct ranks are assumed (every position is a boundary).
+Otherwise strictly increasing positions ending at \code{N}.}
 
 \item{L}{Largest cutoff considered (XL-mHG \code{L}): boundaries deeper than \code{L} are
 not eligible for the optimum, so \code{cutoff} never exceeds \code{L}. Default \code{N} (no

@@ -30,8 +30,10 @@ so callers need not pre-sort; genes tied on \code{rank_stat} are put in id order
 whitespace-only gene ids are an error. De-duplicates \code{ranked_genes}, keeping the
 copy with the largest \code{abs(rank_stat)} (the strongest evidence in either
 direction; the copy given first when \code{rank_stat} is \code{NULL} or the absolute
-values tie). Names on the
-inputs are dropped.
+values tie). \code{rank_stat}
+and \code{weight} are matched to \code{ranked_genes} by position; if they carry gene names
+that contradict that order the call is an error, otherwise names are dropped.
+Every supplied value must be finite, also on a duplicate that is dropped.
 }
 \examples{
 validate_inputs(c("g1", "g2", "g3"), rank_stat = c(3, 2, 1), weight = NULL)

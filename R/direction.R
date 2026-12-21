@@ -5,8 +5,9 @@
 #' tie block is included whole or not at all (within a tie block, gene order is
 #' arbitrary). With distinct ranks this reduces to `seq_len(n)`.
 #'
-#' @param rank_stat Numeric ordering statistic (already sorted non-increasing),
-#'   or `NULL` for a fully-resolved order.
+#' @param rank_stat Finite numeric ordering statistic, already sorted (in either
+#'   direction, so that equal values are adjacent), or `NULL` for a fully-resolved
+#'   order.
 #' @param n Length of the ranked list; used when `rank_stat` is `NULL`.
 #'
 #' @return Integer vector of boundary positions, strictly increasing, ending at `n`.
@@ -23,7 +24,16 @@ tie_boundaries <- function(rank_stat, n = length(rank_stat)) {
     if (missing(n)) {
       stop("`n` is required when `rank_stat` is NULL.", call. = FALSE)
     }
+    if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 0 || n != round(n)) {
+      stop("`n` must be a single whole number >= 0.", call. = FALSE)
+    }
     return(seq_len(n))
+  }
+  if (!is.numeric(rank_stat) || any(!is.finite(rank_stat))) {
+    stop("`rank_stat` must be finite numeric or NULL.", call. = FALSE)
+  }
+  if (is.unsorted(rank_stat) && is.unsorted(-rank_stat)) {
+    stop("`rank_stat` must be sorted, so that equal values are adjacent.", call. = FALSE)
   }
   n <- length(rank_stat)
   if (n == 0L) {

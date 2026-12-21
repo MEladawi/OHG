@@ -20,6 +20,9 @@
 #' @export
 ohg_shrink_lfc <- function(lfc, se, method = "ashr") {
   method <- match.arg(method, "ashr")
+  if (!is.numeric(lfc) || !is.numeric(se)) {
+    stop("`lfc` and `se` must be numeric.", call. = FALSE)
+  }
   if (length(lfc) != length(se)) {
     stop("`lfc` and `se` must be the same length.", call. = FALSE)
   }

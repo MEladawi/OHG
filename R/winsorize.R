@@ -28,7 +28,7 @@ ohg_winsorize <- function(x, p = 0.99) {
   if (!is.numeric(x)) {
     stop("`x` must be a numeric vector.", call. = FALSE)
   }
-  if (length(p) != 1L || !is.finite(p) || p <= 0 || p > 1) {
+  if (!is.numeric(p) || length(p) != 1L || !is.finite(p) || p <= 0 || p > 1) {
     stop("`p` must be a single number in (0, 1].", call. = FALSE)
   }
   ax <- abs(x)

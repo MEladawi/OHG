@@ -11,11 +11,11 @@
 #'   irrelevant (the plot sorts by it); with `rank_stat = NULL` it is the ranking.
 #' @param gene_set Character vector of pathway genes.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
-#' @param direction `"up"` (scan from the top of the list) or `"down"` (scan from
-#'   the bottom). Use the `direction` of the result row you are plotting.
 #' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, as in
 #'   [ohg_enrichment()] (`L = ceil(max_cutoff_frac * N)`, `X = min_hits`); the
 #'   defaults match its defaults. Pass the values used for the analysis.
+#' @param direction `"up"` (scan from the top of the list) or `"down"` (scan from
+#'   the bottom). Use the `direction` of the result row you are plotting.
 #'
 #' @return A `ggplot` object.
 #'
@@ -33,8 +33,8 @@
 #'
 #' @export
 plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
-                                  direction = c("up", "down"),
-                                  max_cutoff_frac = 0.25, min_hits = 1L) {
+                                  max_cutoff_frac = 0.25, min_hits = 1L,
+                                  direction = c("up", "down")) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop(
       "`plot_ohg_leading_edge()` needs the 'ggplot2' package (in Suggests).",
@@ -64,7 +64,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   N <- v$N
   L <- .cutoff_limit(max_cutoff_frac, N)
   t_eff <- intersect(.clean_members(gene_set), rg)
-  stat <- ohg_statistic(
+  stat <- .observed_stat(
     rg, t_eff, N,
     boundaries = tie_boundaries(rs, n = N), L = L, X = as.integer(min_hits)
   )

@@ -4,7 +4,7 @@
 #' named `list` of character vectors, a path to a `.gmt` file, or a
 #' `GSEABase::GeneSetCollection`. Each set is de-duplicated, and missing or blank
 #' members (white space only, Unicode included) are dropped. A data frame is
-#' rejected (split it into a list first). The `.gmt` path is
+#' rejected (split it into a list first), and so is a matrix as a set. The `.gmt` path is
 #' parsed by [read_gmt()]; the `GeneSetCollection` branch needs the suggested
 #' GSEABase package.
 #'
@@ -50,7 +50,9 @@ coerce_gene_sets <- function(gene_sets) {
     if (is.null(nm) || any(.blank_id(nm))) {
       stop("`gene_sets` list must be fully named (one name per gene set).", call. = FALSE)
     }
-    ok <- vapply(gene_sets, function(g) is.null(g) || is.atomic(g), logical(1))
+    ok <- vapply(gene_sets, function(g) {
+      is.null(g) || (is.atomic(g) && is.null(dim(g)))
+    }, logical(1))
     if (!all(ok)) {
       stop(
         "Every gene set must be a vector of gene ids; not: ",

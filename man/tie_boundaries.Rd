@@ -7,8 +7,9 @@
 tie_boundaries(rank_stat, n = length(rank_stat))
 }
 \arguments{
-\item{rank_stat}{Numeric ordering statistic (already sorted non-increasing),
-or \code{NULL} for a fully-resolved order.}
+\item{rank_stat}{Finite numeric ordering statistic, already sorted (in either
+direction, so that equal values are adjacent), or \code{NULL} for a fully-resolved
+order.}
 
 \item{n}{Length of the ranked list; used when \code{rank_stat} is \code{NULL}.}
 }

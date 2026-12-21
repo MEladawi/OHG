@@ -18,7 +18,7 @@ Normalizes the three accepted \code{gene_sets} inputs at the package boundary: a
 named \code{list} of character vectors, a path to a \code{.gmt} file, or a
 \code{GSEABase::GeneSetCollection}. Each set is de-duplicated, and missing or blank
 members (white space only, Unicode included) are dropped. A data frame is
-rejected (split it into a list first). The \code{.gmt} path is
+rejected (split it into a list first), and so is a matrix as a set. The \code{.gmt} path is
 parsed by \code{\link[=read_gmt]{read_gmt()}}; the \code{GeneSetCollection} branch needs the suggested
 GSEABase package.
 }

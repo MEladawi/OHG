@@ -38,7 +38,9 @@ sorts the genes by it, so the order you pass does not matter; with
 
 \item{rank_stat}{Numeric ordering statistic (ordering only -- never multiplied
 into the test); \code{NULL} assumes a fully-resolved order. Signed significance
-\code{sign(log2FC) * -log10(p)} is recommended (continuous, so few ties).}
+\code{sign(log2FC) * -log10(p)} is recommended (continuous, so few ties).
+Matched to \code{ranked_genes} by position, like \code{weight}; a named vector whose
+gene names contradict that order is an error.}
 
 \item{weight}{Numeric effect magnitude (\code{abs()} is used; sign ignored); \code{NULL}
 yields \code{NLES = NA} with overlap-based outputs still reported. \code{abs(log2FC)} is
@@ -83,9 +85,9 @@ genes. Attached as \code{attr(x, "X_used")}. A set with fewer than \code{min_hit
 genes in the list can never reach an eligible cutoff, so it is not tested and
 is left out of the multiple-testing family, like a set below \code{min_set_size}.}
 
-\item{alpha}{Significance level used to set the default \code{n_perm_max}, to
-decide whether to warn about cap-limited pathways, and as the threshold
-\code{decision_stable} refers to. It never changes a p-value.}
+\item{alpha}{Significance level used to set the default \code{n_perm_max} and as the
+threshold that \code{decision_stable} and the warning about cap-limited pathways
+refer to. Apart from that default cap it never changes a p-value.}
 
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
@@ -112,7 +114,11 @@ empirical p-value).}
 \item{seed}{Integer RNG seed (a whole number within \verb{+/- .Machine$integer.max}),
 or \code{NULL} to draw one from the session's RNG.
 With \code{NULL} each call advances the session RNG by one draw, so repeated calls
-differ, and \code{set.seed()} before the call makes it reproducible.}
+differ, and \code{set.seed()} before the call makes it reproducible. The session's
+RNG kind and state are restored on exit; the one thing R does not let a
+function restore is the spare normal deviate cached by
+\code{RNGkind(normal.kind = "Box-Muller")}, so with that non-default generator the
+\code{rnorm()} value after the call can differ.}
 
 \item{n_cores}{Worker count. With \verb{> 1} (and \code{future}/\code{furrr} installed) the
 per-size work -- null draws and pathway scoring -- runs in parallel. The
@@ -153,7 +159,13 @@ negative and zero \code{rank_stat} (they sum to \code{overlap}). \code{NA} when
 \item{\code{neg_log10_mHG}}{\code{-log10} of the mHG statistic (larger = sharper).}
 \item{\code{mHG_stat}}{The raw mHG statistic (a minimum tail probability, not a
 p-value).}
-\item{\code{p_value}}{Permutation-calibrated p-value (significance).}
+\item{\code{p_value}}{Permutation-calibrated p-value (significance):
+\code{target_hits / L_hit} when resolved, \code{(n_exceed + 1) / (n_perm_used + 1)}
+when \code{resolution_limited} or under \code{method = "permutation"}. With
+\code{collapse_both} it is twice that value, capped at 1, while \code{L_hit},
+\code{n_exceed} and \code{n_perm_used} keep describing the reported tail alone (14
+exceedances of 200 draws at \code{method = "permutation"} give 15 / 201 for the
+tail and 30 / 201 here).}
 \item{\code{p_adjust}}{Multiplicity-adjusted p-value.}
 \item{\code{p_adjust_method}}{The \code{stats::p.adjust} method used.}
 \item{\code{n_perm_used}}{Permutation draws spent on this set size and

@@ -5,6 +5,36 @@
   is.na(x) | grepl("^[\\h\\v]*$", enc2utf8(as.character(x)), perl = TRUE)
 }
 
+# White space trimmed from both ends, Unicode included (the same classes .blank_id()
+# uses; the trimws() default leaves a no-break space in place). Internal.
+.trim_ws <- function(x) {
+  trimws(enc2utf8(x), whitespace = "[\\h\\v]")
+}
+
+# rank_stat and weight are aligned to ranked_genes by position. A vector that carries
+# gene names in another order would be misaligned without notice, so where a name is
+# itself one of the ranked genes it must be the gene at that position. Names that are
+# not gene ids of this list (probe ids, row numbers) say nothing and are ignored.
+# Internal.
+.check_names_align <- function(x, ranked_genes, arg) {
+  nm <- names(x)
+  if (is.null(nm) || length(x) != length(ranked_genes)) {
+    return(invisible(NULL))
+  }
+  off <- nm != ranked_genes & nm %in% ranked_genes
+  if (any(off, na.rm = TRUE)) {
+    stop(sprintf(
+      paste0(
+        "`%s` is named, and %d name(s) differ from the gene at the same position of ",
+        "`ranked_genes`. Values are matched by position: reorder with ",
+        "%s[ranked_genes], or drop the names with unname()."
+      ),
+      arg, sum(off, na.rm = TRUE), arg
+    ), call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 #' Validate and normalize OHG inputs
 #'
 #' Enforces the input contract: a non-empty character ranking, an aligned finite
@@ -16,8 +46,10 @@
 #' whitespace-only gene ids are an error. De-duplicates `ranked_genes`, keeping the
 #' copy with the largest `abs(rank_stat)` (the strongest evidence in either
 #' direction; the copy given first when `rank_stat` is `NULL` or the absolute
-#' values tie). Names on the
-#' inputs are dropped.
+#' values tie). `rank_stat`
+#' and `weight` are matched to `ranked_genes` by position; if they carry gene names
+#' that contradict that order the call is an error, otherwise names are dropped.
+#' Every supplied value must be finite, also on a duplicate that is dropped.
 #'
 #' @param ranked_genes Character vector. When `rank_stat` is supplied the order is
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
@@ -50,6 +82,8 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   # Names would ride along into the tie boundaries and defeat the identical()
   # check that selects the tie-free fast path; they carry no information here.
   ranked_genes <- unname(ranked_genes)
+  .check_names_align(rank_stat, ranked_genes, "rank_stat")
+  .check_names_align(weight, ranked_genes, "weight")
   if (!is.null(rank_stat)) rank_stat <- unname(rank_stat)
   if (!is.null(weight)) weight <- unname(weight)
   if (!is.character(p_adjust_method) || length(p_adjust_method) != 1L ||
@@ -68,6 +102,15 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   }
   if (!is.null(weight) && (!is.numeric(weight) || length(weight) != n0)) {
     stop("`weight` must be numeric aligned to `ranked_genes`.", call. = FALSE)
+  }
+  # Before de-duplication, like rank_stat: a bad value on a dropped copy still means
+  # the input table is broken.
+  if (any(!is.finite(weight))) {
+    stop(
+      "`weight` has non-finite values (NA/NaN/Inf). Build any -log10(p) term ",
+      "in log space from the finite log-p, never as -log10(0).",
+      call. = FALSE
+    )
   }
 
   # De-duplicate first, on the input order. Keep the copy with the largest
@@ -127,13 +170,6 @@ validate_inputs <- function(ranked_genes, rank_stat, weight, p_adjust_method = "
   }
 
   if (!is.null(weight)) {
-    if (any(!is.finite(weight))) {
-      stop(
-        "`weight` has non-finite values (NA/NaN/Inf). Build any -log10(p) term ",
-        "in log space from the finite log-p, never as -log10(0).",
-        call. = FALSE
-      )
-    }
     aw <- abs(weight)
     pos <- aw[aw > 0]
     med <- if (length(pos)) stats::median(pos) else 0

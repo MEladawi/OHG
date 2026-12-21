@@ -29,9 +29,9 @@ the identical tie-aware mHG statistic on each. Every draw is a size-\code{m} sub
 the universe, so it has exactly \code{m} hits; but with the cutoff restriction a draw
 whose hits all fall below rank \code{L} (or that has fewer than \code{X} hits there) has no
 eligible cutoff and returns \code{log_stat_b = 0} with an empty leading edge, exactly
-as an observed set would. Position draws and
-\code{log_stat_b} depend only on \verb{(N, m, boundaries)} and so are portable across
-datasets; the per-permutation leading-edge indices are returned for the
+as an observed set would. The
+position draws depend only on \verb{(N, m)}, and \code{log_stat_b} on
+\verb{(N, m, boundaries, L, X)}: neither reads the genes or their weights; the per-permutation leading-edge indices are returned for the
 call-specific effect-size null.
 }
 \examples{
