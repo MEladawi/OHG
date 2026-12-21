@@ -1,4 +1,5 @@
-# Helpers for the decision-aware refinement of adaptive p-values. Internal.
+# Monte-Carlo intervals of the adaptive p-values, the reported test family and the
+# stability of its significance calls. Internal.
 
 # Exact interval for a resolved Besag-Clifford p-value h / L. The h-th exceedance
 # at draw L is an inverse-sampling (negative-binomial) observation, whose exact
@@ -23,9 +24,8 @@
 # end, capped at 1. The stronger tail has the smaller raw p; on equal p, the
 # smaller log statistic, compared through .log_le() so that mathematically equal
 # tails (which differ by ulps) count as tied. Tails still tied keep "up" and are
-# reported as tied. Shared by the refinement decisions and the final output so the
-# two agree. Returns the kept row indices, the family p-values and interval bounds,
-# and `tied` (NA without collapsing).
+# reported as tied. Returns the kept row indices, the family p-values and interval
+# bounds, and `tied` (NA without collapsing).
 .family_p <- function(pathway, p, lo, hi, nl10, collapse, direction) {
   if (!collapse) {
     return(list(keep = seq_along(p), p = p, lo = lo, hi = hi, tied = rep(NA, length(p))))
@@ -51,26 +51,19 @@
   )
 }
 
-# Whether each hypothesis's significance call (adjusted p <= alpha) could flip
-# inside its Monte-Carlo interval: its adjusted p is recomputed with its own p at
-# the lower and at the upper end of the interval, every other p at its point
-# value, and the call straddles when the two land on opposite sides of alpha.
-# For every p.adjust method the adjusted p is at least the raw p and at most n
-# times it (times the harmonic sum for BY), so most hypotheses are settled without
-# recomputing. NA where the interval is NA.
-.straddles <- function(p, lo, hi, method, n, alpha) {
-  out <- rep(NA, length(p))
-  ok <- !is.na(lo) & !is.na(hi)
-  out[ok] <- FALSE
-  k <- if (method == "BY") sum(1 / seq_len(n)) else 1
-  todo <- which(ok & lo <= alpha & hi * n * k > alpha)
-  for (j in todo) {
-    pp <- p
-    pp[j] <- lo[j]
-    sig_lo <- stats::p.adjust(pp, method = method, n = n)[j] <= alpha
-    pp[j] <- hi[j]
-    sig_hi <- stats::p.adjust(pp, method = method, n = n)[j] <= alpha
-    out[j] <- sig_lo != sig_hi
+# Whether each hypothesis's significance call (adjusted p <= alpha) is the same
+# wherever the family's p-values sit inside their Monte-Carlo intervals. The
+# adjustments are step procedures: a call can depend on the other p-values, and
+# rows of one set size share their null draws, so their estimates move together.
+# Every p.adjust method is monotone (lowering any p never raises an adjusted p),
+# so the two extremes are the whole family at its lower and at its upper bounds. A
+# call that agrees at both agrees everywhere between them. NA where the interval is
+# NA (method = "permutation" has none).
+.decision_stable <- function(lo, hi, method, n, alpha) {
+  if (anyNA(lo) || anyNA(hi)) {
+    return(rep(NA, length(lo)))
   }
-  out
+  sig_lo <- stats::p.adjust(lo, method = method, n = n) <= alpha
+  sig_hi <- stats::p.adjust(hi, method = method, n = n) <= alpha
+  sig_lo == sig_hi
 }

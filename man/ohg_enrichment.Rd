@@ -14,8 +14,6 @@ ohg_enrichment(
   n_perm = 2000L,
   target_hits = 10L,
   n_perm_max = NULL,
-  h_max = 100L,
-  n_perm_refine_max = NULL,
   max_cutoff_frac = 0.25,
   min_hits = 1L,
   alpha = 0.05,
@@ -55,7 +53,13 @@ recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]
 fixed permutation count when \code{method = "permutation"}.}
 
 \item{target_hits}{Exceedances (\code{h}) a pathway must accumulate before its
-sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}). Under
+sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}), \code{L} being
+the draw at which the \code{h}-th exceedance occurred. \code{h} is fixed before the run,
+which is what makes the p-value valid. The relative standard error of \code{h / L}
+is about \code{1 / sqrt(h)}: 32\% at \code{10}, 20\% at \code{25}, 10\% at \code{100}. A pathway with
+p-value \code{p} needs about \code{h / p} draws, so a high \code{target_hits} needs a higher
+\code{n_perm_max} too; a pathway stopped by the cap still has a valid p-value, and
+\code{p_ci_low}/\code{p_ci_high} and \code{decision_stable} show its precision. Under
 \code{method = "permutation"} it only sets \code{resolution_limited}: a row with fewer
 exceedances among its \code{n_perm} draws is flagged.}
 
@@ -64,27 +68,6 @@ exceedances among its \code{n_perm} draws is flagged.}
 the baseline draws and \code{n_tests} the tested pathways times directions, so a
 rank-1 pathway can still clear \code{alpha} after correction. Only used when
 \code{method = "adaptive"}.}
-
-\item{h_max}{Top of the refinement ladder. After every pathway has resolved at
-\code{target_hits} exceedances (or hit the cap), a pathway whose significance
-call (\code{p_adjust <= alpha}) could flip within its 95\% Monte-Carlo interval is
-refined: a resolved pathway's \code{h} doubles (\code{target_hits}, \code{2 * target_hits},
-..., \code{h_max}), and a capped pathway's draw horizon doubles past \code{n_perm_max}
-until it resolves (then its \code{h} climbs in turn), until the call no longer
-depends on the interval, \code{h_max} is reached, or \code{n_perm_refine_max} stops it. The relative standard error of
-\code{h / L} is about \code{1 / sqrt(h)}: 32\% at \code{h = 10}, 10\% at the default
-\code{h_max = 100L}. \code{h_max = target_hits} turns refinement off. Only used when
-\code{method = "adaptive"}. With refinement on, a pathway's \code{p_value} can depend on
-the rest of the collection, on \code{alpha} and on \code{p_adjust_method} (the decision
-it refines towards), so a \code{direction = "both"} run need not repeat the
-p-values of separate up and down runs; the null draws and \code{NLES} still match.}
-
-\item{n_perm_refine_max}{Draw ceiling for refinement: a group of pathways of one
-set size and direction may draw up to this many permutations while one of its
-pathways is refined. \code{NULL} (default) uses \code{max(1e6, n_perm_max)}; an explicit
-value must be at least \code{n_perm_max}, and \code{n_perm_refine_max = n_perm_max}
-keeps capped pathways at the cap. The ramp itself (before refinement) still
-stops at \code{n_perm_max}.}
 
 \item{max_cutoff_frac}{Largest cutoff the scan may reach, as a fraction of the
 list: \code{L = ceil(max_cutoff_frac * N)}. Keeps the optimal cutoff (and the
@@ -101,8 +84,8 @@ genes in the list can never reach an eligible cutoff, so it is not tested and
 is left out of the multiple-testing family, like a set below \code{min_set_size}.}
 
 \item{alpha}{Significance level used to set the default \code{n_perm_max}, to
-decide whether to warn about cap-limited pathways, and as the threshold that
-refinement (\code{h_max}) and \code{decision_stable} refer to.}
+decide whether to warn about cap-limited pathways, and as the threshold
+\code{decision_stable} refers to. It never changes a p-value.}
 
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
@@ -175,35 +158,34 @@ p-value).}
 \item{\code{p_adjust_method}}{The \code{stats::p.adjust} method used.}
 \item{\code{n_perm_used}}{Permutation draws spent on this set size and
 direction. For a resolved pathway it keeps counting after the pathway
-resolved, while its group draws on for a sibling that is still ramping or
-refining; for a capped pathway it is the draws its p-value rests on
-(\code{n_perm_max}, or more if refinement extended it).}
+resolved, while its group draws on for a sibling that is still ramping;
+for a capped pathway it is \code{n_perm_max}.}
 \item{\code{n_exceed}}{Null draws at least as enriched as the observed statistic,
-over \code{n_perm_used} draws. A resolved pathway's reported \code{h / L} is fixed when
-it stops climbing; exceedances its group draws later for a sibling add to
-\code{n_exceed} but do not change its \code{p_value}.}
+over \code{n_perm_used} draws. A resolved pathway's reported \code{h / L} is fixed at
+its \code{target_hits}-th exceedance; exceedances its group draws later for a
+sibling add to \code{n_exceed} but do not change its \code{p_value}.}
 \item{\code{resolution_limited}}{\code{TRUE} when the p-value rests on fewer than
 \code{target_hits} exceedances: under \code{method = "adaptive"} the permutation cap
-was hit first (and refinement, if it extended the pathway, did not resolve
-it either); under \code{method = "permutation"} the \code{n_perm} draws held fewer.
+was hit first; under \code{method = "permutation"} the \code{n_perm} draws held fewer.
 \code{p_value} is then \code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo
 p-value, but imprecise. It is not a bound on the exact p-value and can sit
 on either side of it.}
-\item{\code{h_final}}{Exceedances the resolved \code{p_value = h_final / L_hit} rests
-on: \code{target_hits}, or the last rung refinement reached. \code{NA} for capped
-pathways and under \code{method = "permutation"}.}
-\item{\code{L_hit}}{The draw at which the \code{h_final}-th exceedance occurred.
-\code{NA} for capped pathways and under \code{method = "permutation"}.}
-\item{\code{p_ci_low}, \code{p_ci_high}}{95\% Monte-Carlo interval for \code{p_value}:
-exact negative-binomial interval from \verb{(h_final, L_hit)} for resolved
-pathways, Clopper-Pearson from \verb{(n_exceed, n_perm_used)} for capped ones.
-Under \code{collapse_both} it is twice the smaller tail bound at each end,
-capped at 1. \code{NA} under \code{method = "permutation"}.}
+\item{\code{L_hit}}{The draw at which the \code{target_hits}-th exceedance occurred,
+so a resolved \code{p_value} is \code{target_hits / L_hit}. \code{NA} for capped pathways
+and under \code{method = "permutation"}.}
+\item{\code{p_ci_low}, \code{p_ci_high}}{Pointwise 95\% Monte-Carlo interval for
+\code{p_value}: exact negative-binomial interval from \verb{(target_hits, L_hit)} for
+resolved pathways, Clopper-Pearson from \verb{(n_exceed, n_perm_used)} for capped
+ones. It measures simulation precision only (where the p-value would settle
+with unlimited permutations), not biological or sampling uncertainty, and
+the intervals do not cover the whole family simultaneously. Under
+\code{collapse_both} it is twice the smaller tail bound at each end, capped at
+1. \code{NA} under \code{method = "permutation"}.}
 \item{\code{decision_stable}}{\code{TRUE} when the call \code{p_adjust <= alpha} is the
-same with this row's p-value at either end of its interval (the others at
-their point values); \code{FALSE} when the interval straddles the call (still
-uncertain after refinement reached \code{h_max} or \code{n_perm_refine_max}). \code{NA}
-under \code{method = "permutation"}.}
+same with the p-values of all pathways at their lower interval ends and with
+all of them at their upper ends; \code{FALSE} marks a borderline call that more
+permutations could change. It never changes a p-value. \code{NA} under
+\code{method = "permutation"}.}
 \item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}

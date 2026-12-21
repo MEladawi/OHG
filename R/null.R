@@ -165,15 +165,11 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
 # to recover leading edges. Returns each pathway's exceedance increment `delta_c`,
 # the global draw index at which it first reaches `target_hits` (`L_hit`, given the
 # carried `c_prev`/`b_used_prev`, NA if not yet), and the advanced `rng_state`.
-# With `pos_quota` (one non-negative count per pathway) it also returns `pos`: the
-# global draw indices of each pathway's first `pos_quota[i]` new exceedances, so the
-# caller can keep the first exceedance positions without redrawing. All payloads
-# are small integer vectors, so a worker ships them back cheaply. Internal.
+# All payloads are small vectors, so a worker ships them back cheaply. Internal.
 .adaptive_draw_increment <- function(obs_log_stats, m, N, boundaries, n_new,
                                      rng_state, c_prev, b_used_prev, seed,
                                      target_hits, L = N, X = 1L,
-                                     weight = NULL, robust = TRUE,
-                                     pos_quota = NULL) {
+                                     weight = NULL, robust = TRUE) {
   if (is.null(rng_state)) {
     set.seed(.keyed_seed(seed, m)) # first draw: open the stream keyed to m
   } else {
@@ -183,7 +179,7 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
   .adaptive_score_increment(
     nb, get(".Random.seed", envir = .GlobalEnv), obs_log_stats, c_prev,
     b_used_prev, target_hits,
-    weight = weight, robust = robust, pos_quota = pos_quota
+    weight = weight, robust = robust
   )
 }
 
@@ -194,21 +190,15 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
 # `rng_state` is the stream state after the block, returned unchanged. Internal.
 .adaptive_score_increment <- function(nb, rng_state, obs_log_stats, c_prev,
                                       b_used_prev, target_hits,
-                                      weight = NULL, robust = TRUE,
-                                      pos_quota = NULL) {
+                                      weight = NULL, robust = TRUE) {
   lsb <- nb$log_stat_b
   delta_c <- integer(length(obs_log_stats))
   L_hit <- rep(NA_integer_, length(obs_log_stats))
-  pos <- if (is.null(pos_quota)) NULL else vector("list", length(obs_log_stats))
   for (i in seq_along(obs_log_stats)) {
     hits <- .log_le(lsb, obs_log_stats[i])
     delta_c[i] <- sum(hits)
     w <- which(c_prev[i] + cumsum(hits) >= target_hits)[1L]
     if (!is.na(w)) L_hit[i] <- as.integer(b_used_prev + w)
-    if (!is.null(pos)) {
-      idx <- which(hits)
-      pos[[i]] <- as.integer(b_used_prev + idx[seq_len(min(pos_quota[i], length(idx)))])
-    }
   }
   # Group-level NLES null increment: center(abs(weight)[le_idx]) per fresh draw,
   # via the single shared E_b definition. NULL weight -> no NLES, skip the work.
@@ -218,7 +208,6 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
     .eb_from_leidx(nb$le_idx_b, weight, robust)
   }
   list(
-    delta_c = delta_c, L_hit = L_hit, rng_state = rng_state,
-    delta_E_b = delta_E_b, pos = pos
+    delta_c = delta_c, L_hit = L_hit, rng_state = rng_state, delta_E_b = delta_E_b
   )
 }

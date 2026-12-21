@@ -7,7 +7,7 @@
 # Internal helper.
 .result_row <- function(pathway, direction, set_m, st, rg, rs, eff,
                         p_value, n_perm_used, n_exceed, resolution_limited,
-                        h_final = NA_integer_, L_hit = NA_integer_,
+                        L_hit = NA_integer_,
                         p_ci_low = NA_real_, p_ci_high = NA_real_) {
   list(
     pathway = pathway, direction = direction, set_size = set_m,
@@ -20,7 +20,7 @@
     p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
     n_exceed = as.integer(unname(n_exceed)),
     resolution_limited = unname(resolution_limited),
-    h_final = h_final, L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
+    L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
     decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
     NLES_signed = eff$NLES_signed, NLES_z = eff$NLES_z, NLES_status = eff$NLES_status,
@@ -54,7 +54,7 @@
     hits_neg = integer(0), hits_zero = integer(0), neg_log10_mHG = numeric(0),
     mHG_stat = numeric(0), p_value = numeric(0), p_adjust = numeric(0),
     p_adjust_method = character(0), n_perm_used = integer(0),
-    n_exceed = integer(0), resolution_limited = logical(0), h_final = integer(0),
+    n_exceed = integer(0), resolution_limited = logical(0),
     L_hit = integer(0), p_ci_low = numeric(0), p_ci_high = numeric(0),
     decision_stable = logical(0), E_obs = numeric(0), E_null = numeric(0),
     NLES = numeric(0), NLES_signed = numeric(0), NLES_z = numeric(0),
@@ -89,7 +89,13 @@
 #' @param n_perm Baseline permutations per distinct set size (`B0`). Also the
 #'   fixed permutation count when `method = "permutation"`.
 #' @param target_hits Exceedances (`h`) a pathway must accumulate before its
-#'   sequential p-value is resolved as `h / L` (`method = "adaptive"`). Under
+#'   sequential p-value is resolved as `h / L` (`method = "adaptive"`), `L` being
+#'   the draw at which the `h`-th exceedance occurred. `h` is fixed before the run,
+#'   which is what makes the p-value valid. The relative standard error of `h / L`
+#'   is about `1 / sqrt(h)`: 32% at `10`, 20% at `25`, 10% at `100`. A pathway with
+#'   p-value `p` needs about `h / p` draws, so a high `target_hits` needs a higher
+#'   `n_perm_max` too; a pathway stopped by the cap still has a valid p-value, and
+#'   `p_ci_low`/`p_ci_high` and `decision_stable` show its precision. Under
 #'   `method = "permutation"` it only sets `resolution_limited`: a row with fewer
 #'   exceedances among its `n_perm` draws is flagged.
 #' @param n_perm_max Permutation cap (`B_max`). `NULL` (default) uses
@@ -97,25 +103,6 @@
 #'   the baseline draws and `n_tests` the tested pathways times directions, so a
 #'   rank-1 pathway can still clear `alpha` after correction. Only used when
 #'   `method = "adaptive"`.
-#' @param h_max Top of the refinement ladder. After every pathway has resolved at
-#'   `target_hits` exceedances (or hit the cap), a pathway whose significance
-#'   call (`p_adjust <= alpha`) could flip within its 95% Monte-Carlo interval is
-#'   refined: a resolved pathway's `h` doubles (`target_hits`, `2 * target_hits`,
-#'   ..., `h_max`), and a capped pathway's draw horizon doubles past `n_perm_max`
-#'   until it resolves (then its `h` climbs in turn), until the call no longer
-#'   depends on the interval, `h_max` is reached, or `n_perm_refine_max` stops it. The relative standard error of
-#'   `h / L` is about `1 / sqrt(h)`: 32% at `h = 10`, 10% at the default
-#'   `h_max = 100L`. `h_max = target_hits` turns refinement off. Only used when
-#'   `method = "adaptive"`. With refinement on, a pathway's `p_value` can depend on
-#'   the rest of the collection, on `alpha` and on `p_adjust_method` (the decision
-#'   it refines towards), so a `direction = "both"` run need not repeat the
-#'   p-values of separate up and down runs; the null draws and `NLES` still match.
-#' @param n_perm_refine_max Draw ceiling for refinement: a group of pathways of one
-#'   set size and direction may draw up to this many permutations while one of its
-#'   pathways is refined. `NULL` (default) uses `max(1e6, n_perm_max)`; an explicit
-#'   value must be at least `n_perm_max`, and `n_perm_refine_max = n_perm_max`
-#'   keeps capped pathways at the cap. The ramp itself (before refinement) still
-#'   stops at `n_perm_max`.
 #' @param max_cutoff_frac Largest cutoff the scan may reach, as a fraction of the
 #'   list: `L = ceil(max_cutoff_frac * N)`. Keeps the optimal cutoff (and the
 #'   leading edge) near the top instead of placing it deep in the list on a
@@ -129,8 +116,8 @@
 #'   genes in the list can never reach an eligible cutoff, so it is not tested and
 #'   is left out of the multiple-testing family, like a set below `min_set_size`.
 #' @param alpha Significance level used to set the default `n_perm_max`, to
-#'   decide whether to warn about cap-limited pathways, and as the threshold that
-#'   refinement (`h_max`) and `decision_stable` refer to.
+#'   decide whether to warn about cap-limited pathways, and as the threshold
+#'   `decision_stable` refers to. It never changes a p-value.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
 #' @param min_perm_nles Minimum permutations with a non-empty leading edge before
 #'   `NLES` and `NLES_z` are reported (a stability gate).
@@ -194,35 +181,34 @@
 #'     \item{`p_adjust_method`}{The `stats::p.adjust` method used.}
 #'     \item{`n_perm_used`}{Permutation draws spent on this set size and
 #'       direction. For a resolved pathway it keeps counting after the pathway
-#'       resolved, while its group draws on for a sibling that is still ramping or
-#'       refining; for a capped pathway it is the draws its p-value rests on
-#'       (`n_perm_max`, or more if refinement extended it).}
+#'       resolved, while its group draws on for a sibling that is still ramping;
+#'       for a capped pathway it is `n_perm_max`.}
 #'     \item{`n_exceed`}{Null draws at least as enriched as the observed statistic,
-#'       over `n_perm_used` draws. A resolved pathway's reported `h / L` is fixed when
-#'       it stops climbing; exceedances its group draws later for a sibling add to
-#'       `n_exceed` but do not change its `p_value`.}
+#'       over `n_perm_used` draws. A resolved pathway's reported `h / L` is fixed at
+#'       its `target_hits`-th exceedance; exceedances its group draws later for a
+#'       sibling add to `n_exceed` but do not change its `p_value`.}
 #'     \item{`resolution_limited`}{`TRUE` when the p-value rests on fewer than
 #'       `target_hits` exceedances: under `method = "adaptive"` the permutation cap
-#'       was hit first (and refinement, if it extended the pathway, did not resolve
-#'       it either); under `method = "permutation"` the `n_perm` draws held fewer.
+#'       was hit first; under `method = "permutation"` the `n_perm` draws held fewer.
 #'       `p_value` is then `(n_exceed + 1) / (n_perm_used + 1)`: a valid Monte-Carlo
 #'       p-value, but imprecise. It is not a bound on the exact p-value and can sit
 #'       on either side of it.}
-#'     \item{`h_final`}{Exceedances the resolved `p_value = h_final / L_hit` rests
-#'       on: `target_hits`, or the last rung refinement reached. `NA` for capped
-#'       pathways and under `method = "permutation"`.}
-#'     \item{`L_hit`}{The draw at which the `h_final`-th exceedance occurred.
-#'       `NA` for capped pathways and under `method = "permutation"`.}
-#'     \item{`p_ci_low`, `p_ci_high`}{95% Monte-Carlo interval for `p_value`:
-#'       exact negative-binomial interval from `(h_final, L_hit)` for resolved
-#'       pathways, Clopper-Pearson from `(n_exceed, n_perm_used)` for capped ones.
-#'       Under `collapse_both` it is twice the smaller tail bound at each end,
-#'       capped at 1. `NA` under `method = "permutation"`.}
+#'     \item{`L_hit`}{The draw at which the `target_hits`-th exceedance occurred,
+#'       so a resolved `p_value` is `target_hits / L_hit`. `NA` for capped pathways
+#'       and under `method = "permutation"`.}
+#'     \item{`p_ci_low`, `p_ci_high`}{Pointwise 95% Monte-Carlo interval for
+#'       `p_value`: exact negative-binomial interval from `(target_hits, L_hit)` for
+#'       resolved pathways, Clopper-Pearson from `(n_exceed, n_perm_used)` for capped
+#'       ones. It measures simulation precision only (where the p-value would settle
+#'       with unlimited permutations), not biological or sampling uncertainty, and
+#'       the intervals do not cover the whole family simultaneously. Under
+#'       `collapse_both` it is twice the smaller tail bound at each end, capped at
+#'       1. `NA` under `method = "permutation"`.}
 #'     \item{`decision_stable`}{`TRUE` when the call `p_adjust <= alpha` is the
-#'       same with this row's p-value at either end of its interval (the others at
-#'       their point values); `FALSE` when the interval straddles the call (still
-#'       uncertain after refinement reached `h_max` or `n_perm_refine_max`). `NA`
-#'       under `method = "permutation"`.}
+#'       same with the p-values of all pathways at their lower interval ends and with
+#'       all of them at their upper ends; `FALSE` marks a borderline call that more
+#'       permutations could change. It never changes a p-value. `NA` under
+#'       `method = "permutation"`.}
 #'     \item{`E_obs`}{Observed leading-edge magnitude: median of `abs(weight)` over
 #'       the leading-edge genes (mean when `robust_nles = FALSE`); `NA` when
 #'       `weight` is `NULL`.}
@@ -274,7 +260,6 @@
 ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = NULL,
                            direction = NULL, p_adjust_method = "BH", n_perm = 2000L,
                            target_hits = 10L, n_perm_max = NULL,
-                           h_max = 100L, n_perm_refine_max = NULL,
                            max_cutoff_frac = 0.25, min_hits = 1L,
                            alpha = 0.05,
                            min_set_size = 3L, min_perm_nles = 1000L,
@@ -312,16 +297,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     !is.finite(n_perm_max) || n_perm_max < 1 || n_perm_max != round(n_perm_max) ||
     n_perm_max > .Machine$integer.max)) {
     stop("`n_perm_max` must be NULL or a single integer >= 1.", call. = FALSE)
-  }
-  if (length(h_max) != 1L || !is.numeric(h_max) || !is.finite(h_max) ||
-    h_max < target_hits || h_max != round(h_max) || h_max > .Machine$integer.max) {
-    stop("`h_max` must be a single integer >= `target_hits`.", call. = FALSE)
-  }
-  if (!is.null(n_perm_refine_max) && (length(n_perm_refine_max) != 1L ||
-    !is.numeric(n_perm_refine_max) || !is.finite(n_perm_refine_max) ||
-    n_perm_refine_max < 1 || n_perm_refine_max != round(n_perm_refine_max) ||
-    n_perm_refine_max > .Machine$integer.max)) {
-    stop("`n_perm_refine_max` must be NULL or a single integer >= 1.", call. = FALSE)
   }
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
@@ -413,22 +388,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       b_max, n_perm0
     ), call. = FALSE)
   }
-  # Refinement ceiling: how far a group may draw while one of its already resolved
-  # pathways climbs the h ladder. It never applies to pathways still ramping (they
-  # cap at b_max), so it cannot sit below b_max.
-  refine_cap <- if (is.null(n_perm_refine_max)) {
-    as.integer(min(max(1e6, b_max), .Machine$integer.max))
-  } else {
-    as.integer(n_perm_refine_max)
-  }
-  if (adaptive && refine_cap < b_max) {
-    stop(sprintf(
-      "`n_perm_refine_max` (%d) must be >= the permutation cap n_perm_max = %d.",
-      refine_cap, b_max
-    ), call. = FALSE)
-  }
-  h_max <- as.integer(h_max)
-
   # seed = NULL: draw the base seed from the caller's RNG ONCE, before its state is
   # saved below. The restore then leaves the caller's stream advanced by exactly
   # that one draw, so consecutive calls get different draws while an outer
@@ -598,10 +557,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         c = stats::setNames(integer(length(keep)), names(obs_named)),
         L_hit = rep(NA_integer_, length(keep)), rng_state = NULL,
         E_b = NULL,
-        # Global draw indices of each pathway's first exceedances (at most
-        # h_max of them), so h / L can later be read at a higher h without
-        # redrawing. ex_pos[[i]][target_hits] is the locked L_hit[i].
-        ex_pos = replicate(length(keep), integer(0), simplify = FALSE),
         status = rep("ramping", length(keep)) # ramping|resolved|capped
       )
     }
@@ -639,7 +594,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       # stream and advance it in lockstep, so while they hold the same stream
       # state (always in the first round) their next block of draws is identical:
       # draw it once and score it for each of them. Each group keeps its own
-      # counts, positions and NLES null (weights are direction-specific), so the
+      # counts and NLES null (weights are direction-specific), so the
       # result is byte-identical to drawing per group, at about half the cost for
       # direction = "both" on an untied ranking.
       bundles <- list()
@@ -679,8 +634,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
             # denominator must not depend on how long the group kept ramping,
             # i.e. on the stopping rule or on other pathways of the same size.
             weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
-            robust = robust_nles,
-            pos_quota = pmax(0L, h_max - lengths(g$ex_pos))
+            robust = robust_nles
           )
         })
       }
@@ -700,7 +654,6 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         groups[[gi]]$c <- groups[[gi]]$c + d$delta_c
         groups[[gi]]$E_b <- c(groups[[gi]]$E_b, d$delta_E_b)
         groups[[gi]]$rng_state <- d$rng_state
-        groups[[gi]]$ex_pos <- Map(c, groups[[gi]]$ex_pos, d$pos)
         groups[[gi]]$b_used <- b_target
         # lock L_hit and resolve only pathways crossing target_hits this round
         newly <- groups[[gi]]$status == "ramping" & !is.na(d$L_hit)
@@ -718,171 +671,22 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       b_target <- as.integer(min(2 * as.double(b_target), b_max)) # no int overflow
     }
 
-    # The recorded positions must reproduce the locked stopping draws exactly.
-    for (g in groups) {
-      res <- which(g$status == "resolved")
-      if (length(res) > 0L) {
-        stopifnot(identical(
-          vapply(g$ex_pos[res], `[`, integer(1), target_hits), g$L_hit[res]
-        ))
-      }
-    }
-
-    # Phase 2: decision-aware refinement (only when h_max > target_hits). Every
-    # row is now resolved at h = target_hits or capped. A row whose significance
-    # call could flip inside its Monte-Carlo interval (see .straddles) is refined:
-    # a resolved row climbs the ladder target_hits, 2 * target_hits, ..., h_max;
-    # a capped row doubles its own horizon b_cap (b_max, 2 * b_max, ...,
-    # refine_cap) and resolves at the first draw where it reaches target_hits,
-    # after which it climbs like any resolved row. Treating both kinds alike keeps
-    # refinement from moving calls one way only: a capped row near the threshold
-    # can lose its call as a resolved row can gain one. A step is read off the
-    # recorded exceedance positions when the group has already drawn far enough,
-    # else the group draws more (doubling, up to refine_cap) from its carried RNG
-    # stream. Decisions are taken here, between rounds, from deterministic state,
-    # so the result does not depend on n_cores. A capped row that is not refined
-    # stays at its own horizon even when its group draws further for a sibling.
-    # The NLES null is untouched (no weights are passed after the first round).
-    for (gi in seq_along(groups)) {
-      g <- groups[[gi]]
-      capped <- g$status == "capped"
-      groups[[gi]]$h_cur <- ifelse(g$status == "resolved", as.integer(target_hits), NA_integer_)
-      c_cap <- g$c # keeps the pathway names that n_exceed has always carried
-      c_cap[!capped] <- NA_integer_
-      groups[[gi]]$c_cap <- c_cap
-      groups[[gi]]$b_cap <- ifelse(capped, g$b_used, NA_integer_)
-      groups[[gi]]$stopped <- logical(g$n)
-    }
-    # Point estimate and interval of every row from the current group state.
-    row_state <- function(g) {
-      res <- g$status == "resolved"
-      cap <- !res
-      L_now <- rep(NA_integer_, g$n)
-      L_now[res] <- vapply(which(res), function(i) g$ex_pos[[i]][g$h_cur[i]], integer(1))
-      p <- numeric(g$n)
-      ci <- matrix(NA_real_, g$n, 2L)
-      p[res] <- g$h_cur[res] / L_now[res]
-      ci[res, ] <- .nb_interval(g$h_cur[res], L_now[res])
-      p[cap] <- (g$c_cap[cap] + 1) / (g$b_cap[cap] + 1)
-      ci[cap, ] <- .cp_interval(g$c_cap[cap], g$b_cap[cap])
-      list(L_now = L_now, p = unname(p), lo = unname(ci[, 1]), hi = unname(ci[, 2]))
-    }
-    chunk <- 50000L # bounds the memory of one null draw
-    refine_draw <- function(g) {
-      n_left <- min(g$b_used, refine_cap - g$b_used)
-      while (n_left > 0L) {
-        n_new <- min(n_left, chunk)
-        d <- .adaptive_draw_increment(
-          g$obs, g$m, v$N, g$ctx$boundaries,
-          n_new = n_new, rng_state = g$rng_state,
-          c_prev = g$c, b_used_prev = g$b_used, seed = aseed,
-          target_hits = target_hits, L = L, X = X,
-          weight = NULL, robust = robust_nles,
-          pos_quota = pmax(0L, h_max - lengths(g$ex_pos))
-        )
-        g$c <- g$c + d$delta_c
-        g$ex_pos <- Map(c, g$ex_pos, d$pos)
-        g$rng_state <- d$rng_state
-        g$b_used <- g$b_used + n_new
-        n_left <- n_left - n_new
-      }
-      g[c("c", "ex_pos", "rng_state", "b_used")]
-    }
-    if (h_max > target_hits) {
-      repeat {
-        rs <- lapply(groups, row_state)
-        gi_row <- rep(seq_along(groups), vapply(groups, `[[`, integer(1), "n"))
-        i_row <- unlist(lapply(groups, function(g) seq_len(g$n)))
-        pw <- unlist(lapply(groups, function(g) names(g$sets_m)[g$keep]))
-        fam <- .family_p(
-          pw, unlist(lapply(rs, `[[`, "p")), unlist(lapply(rs, `[[`, "lo")),
-          unlist(lapply(rs, `[[`, "hi")),
-          unlist(lapply(groups, function(g) -unname(g$obs) / log(10))),
-          collapse, unlist(lapply(groups, function(g) rep(g$ctx$label, g$n)))
-        )
-        st <- .straddles(fam$p, fam$lo, fam$hi, p_adjust_method, n_family, alpha)
-        unsure <- if (collapse) {
-          which(pw %in% pw[fam$keep][st]) # both tails of a straddling pathway
-        } else {
-          fam$keep[st]
-        }
-        h_now <- unlist(lapply(groups, `[[`, "h_cur"))
-        b_cap_now <- unlist(lapply(groups, `[[`, "b_cap"))
-        is_res <- !is.na(h_now)
-        open <- ifelse(is_res, h_now < h_max, b_cap_now < refine_cap)
-        cand <- unsure[open[unsure] & !unlist(lapply(groups, `[[`, "stopped"))[unsure]]
-        if (length(cand) == 0L) break
-        res_c <- is_res[cand]
-        h_next <- ifelse(res_c, pmin(2L * h_now[cand], h_max), NA_integer_)
-        b_next <- ifelse(res_c, NA_integer_,
-          as.integer(pmin(2 * as.double(b_cap_now[cand]), refine_cap)))
-        n_pos <- unlist(lapply(groups, function(g) lengths(g$ex_pos)))[cand]
-        b_grp <- vapply(groups, `[[`, integer(1), "b_used")[gi_row[cand]]
-        free <- ifelse(res_c, n_pos >= h_next, b_grp >= b_next)
-        if (any(free)) {
-          # take one step from what the group has already drawn, then re-decide
-          for (k in which(free)) {
-            gi <- gi_row[cand[k]]
-            i <- i_row[cand[k]]
-            if (res_c[k]) {
-              groups[[gi]]$h_cur[i] <- h_next[k]
-            } else {
-              # count of the first exceedances within the new horizon (fewer than
-              # target_hits <= h_max so far, so all of them are recorded)
-              pos <- groups[[gi]]$ex_pos[[i]]
-              if (length(pos) >= target_hits && pos[target_hits] <= b_next[k]) {
-                groups[[gi]]$status[i] <- "resolved"
-                groups[[gi]]$h_cur[i] <- as.integer(target_hits)
-                groups[[gi]]$L_hit[i] <- pos[target_hits]
-                groups[[gi]]$c_cap[i] <- NA_integer_
-                groups[[gi]]$b_cap[i] <- NA_integer_
-              } else {
-                groups[[gi]]$c_cap[i] <- sum(pos <= b_next[k])
-                groups[[gi]]$b_cap[i] <- b_next[k]
-              }
-            }
-          }
-          next
-        }
-        need <- unique(gi_row[cand])
-        at_ceiling <- need[vapply(groups[need], function(g) g$b_used >= refine_cap, logical(1))]
-        for (k in seq_along(cand)) {
-          if (gi_row[cand[k]] %in% at_ceiling) {
-            groups[[gi_row[cand[k]]]]$stopped[i_row[cand[k]]] <- TRUE
-          }
-        }
-        need <- setdiff(need, at_ceiling)
-        if (length(need) == 0L) next
-        drawn <- if (use_par) {
-          furrr::future_map(
-            groups[need], refine_draw,
-            .options = furrr::furrr_options(seed = TRUE)
-          )
-        } else {
-          lapply(groups[need], refine_draw)
-        }
-        for (k in seq_along(need)) {
-          groups[[need[k]]][names(drawn[[k]])] <- drawn[[k]]
-        }
-      }
-    }
-
     # Finalize each group from state accumulated during the rounds -- NO redraw.
-    # resolved -> h/L at the last rung reached (h_cur, L read from ex_pos; without
-    # refinement h_cur = target_hits and L = the locked L_hit); capped ->
-    # (c_cap + 1)/(b_cap + 1) at the row's own horizon (b_max unless refined),
-    # resolution_limited. For resolved rows n_exceed =
-    # g$c counts exceedances over the group's full b_used (it keeps accumulating
-    # after a pathway resolves, while the group stays alive for a deeper or
-    # refining sibling); capped rows keep the count and draws at the cap. The NLES
-    # null summary comes from g$E_b, which holds the baseline B0 draws only.
+    # resolved -> target_hits / L_hit; capped -> (c + 1)/(b_max + 1),
+    # resolution_limited. For resolved rows n_exceed = g$c counts exceedances over
+    # the group's full b_used (it keeps accumulating after a pathway resolves, while
+    # the group stays alive for a deeper sibling). A group that still holds a capped
+    # row has drawn exactly b_max. The NLES null summary comes from g$E_b, which
+    # holds the baseline B0 draws only.
     finalize_group <- function(g) {
       resolved <- g$status == "resolved"
       capped <- g$status == "capped"
-      rs <- row_state(g)
       p_val <- numeric(g$n)
-      p_val[resolved] <- rs$p[resolved]
-      p_val[capped] <- rs$p[capped]
+      ci <- matrix(NA_real_, g$n, 2L)
+      p_val[resolved] <- target_hits / g$L_hit[resolved]
+      ci[resolved, ] <- .nb_interval(target_hits, g$L_hit[resolved])
+      p_val[capped] <- (g$c[capped] + 1) / (g$b_used + 1)
+      ci[capped, ] <- .cp_interval(g$c[capped], g$b_used)
 
       summ <- if (is.null(v$weight)) {
         NULL
@@ -900,11 +704,9 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         .result_row(
           names(g$sets_m)[j], g$ctx$label, set$m, st, g$ctx$rg, g$ctx$rs, eff,
           p_value = p_val[i],
-          n_perm_used = if (capped[i]) g$b_cap[i] else g$b_used,
-          n_exceed = if (capped[i]) g$c_cap[i] else g$c[i],
-          resolution_limited = capped[i],
-          h_final = g$h_cur[i], L_hit = rs$L_now[i],
-          p_ci_low = rs$lo[i], p_ci_high = rs$hi[i]
+          n_perm_used = g$b_used, n_exceed = g$c[i],
+          resolution_limited = capped[i], L_hit = g$L_hit[i],
+          p_ci_low = ci[i, 1L], p_ci_high = ci[i, 2L]
         )
       })
       list(
@@ -965,9 +767,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
 
   # Pick the stronger tail on the RAW p-value first, then apply the x2 penalty:
   # clipping first turns every p >= 0.5 into 1 and the first row would win. A
-  # p-value tie goes to the sharper statistic (larger neg_log10_mHG). The same
-  # helper forms the family inside the refinement phase, so its decisions match
-  # the reported p_adjust.
+  # p-value tie goes to the sharper statistic (larger neg_log10_mHG).
   fam <- .family_p(
     out$pathway, out$p_value, out$p_ci_low, out$p_ci_high, out$neg_log10_mHG,
     collapse, out$direction
@@ -980,10 +780,10 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     out$tied_tails <- fam$tied
   }
   out$p_adjust <- stats::p.adjust(out$p_value, method = p_adjust_method, n = n_family)
-  # Stable unless the call (p_adjust <= alpha) could flip within the row's
-  # Monte-Carlo interval; NA where there is no interval (method = "permutation").
-  out$decision_stable <- !.straddles(
-    out$p_value, out$p_ci_low, out$p_ci_high, p_adjust_method, n_family, alpha
+  # Whether the call p_adjust <= alpha survives the family moving to either end of
+  # its Monte-Carlo intervals; NA where there is no interval (method = "permutation").
+  out$decision_stable <- .decision_stable(
+    out$p_ci_low, out$p_ci_high, p_adjust_method, n_family, alpha
   )
   out$p_adjust_method <- p_adjust_method
 
@@ -1011,16 +811,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       paste0(
         "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
         "their p-values rest on fewer than target_hits exceedances and carry ",
-        "Monte-Carlo uncertainty. Raise n_perm_max%s%s if you need them resolved."
+        "Monte-Carlo uncertainty. Raise n_perm_max%s if you need them resolved."
       ),
       sum(near_sig), b_max,
       if (advice > used) {
         sprintf(" (toward ceil(target_hits * n_tests / alpha) = %.0f)", advice)
-      } else {
-        ""
-      },
-      if (h_max > target_hits) {
-        " and n_perm_refine_max (refinement extends capped pathways up to it)"
       } else {
         ""
       }
@@ -1032,7 +827,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     "overlap", "leading_edge_fraction", "hits_pos", "hits_neg", "hits_zero",
     "neg_log10_mHG", "mHG_stat",
     "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
-    "resolution_limited", "h_final", "L_hit", "p_ci_low", "p_ci_high",
+    "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
     "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",
     "NLES_status", "hits"
   )

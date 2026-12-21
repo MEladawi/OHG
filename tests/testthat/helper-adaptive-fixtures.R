@@ -1,14 +1,11 @@
-# Deterministic fixtures for the decision-aware refinement tests. The golden
-# (fixtures/refine_off_golden.rds) was first generated on the build before
-# refinement existed, so refinement switched off (h_max = target_hits) had to
-# reproduce the earlier columns exactly. It was regenerated once, when genes tied
-# on rank_stat were put in id order (inst/validation/make_goldens.R records the
-# check); test-refine.R requires those columns to match it exactly.
+# Deterministic fixtures for the adaptive engine. The golden
+# (fixtures/adaptive_golden.rds) is described in inst/validation/make_goldens.R;
+# test-intervals.R requires the output to match it exactly.
 
 # A ranking with a graded mix of planted signals, so that some pathways land near
-# the significance threshold (where refinement acts), some far below it, some far
+# the significance threshold, some far below it, some far
 # above it and some cap. `ties = TRUE` rounds the ranking statistic into tie blocks.
-refine_inputs <- function(ties = FALSE) {
+adaptive_inputs <- function(ties = FALSE) {
   set.seed(20261220L)
   N <- 300L
   genes <- paste0("g", seq_len(N))
@@ -37,7 +34,7 @@ refine_inputs <- function(ties = FALSE) {
 }
 
 # Named scenarios: the argument lists passed to ohg_enrichment() besides the data.
-refine_scenarios <- function() {
+adaptive_scenarios <- function() {
   base <- list(
     method = "adaptive", n_perm = 200L, min_perm_nles = 100L,
     n_perm_max = 20000L, target_hits = 10L, seed = 7L
@@ -55,10 +52,10 @@ refine_scenarios <- function() {
   )
 }
 
-# Run one scenario; `...` adds arguments (e.g. h_max) on builds that have them.
-run_refine_scenario <- function(name, ...) {
-  sc <- refine_scenarios()[[name]]
-  fx <- refine_inputs(ties = sc$ties)
+# Run one scenario; `...` adds further arguments.
+run_adaptive_scenario <- function(name, ...) {
+  sc <- adaptive_scenarios()[[name]]
+  fx <- adaptive_inputs(ties = sc$ties)
   use_w <- sc$weight
   sc$ties <- NULL
   sc$weight <- NULL
@@ -73,17 +70,8 @@ run_refine_scenario <- function(name, ...) {
   do.call(run, args)
 }
 
-# The columns that existed before refinement; the off switch must leave them unchanged.
-refine_old_columns <- c(
-  "pathway", "direction", "set_size", "cutoff_rank",
-  "overlap", "leading_edge_fraction", "neg_log10_mHG", "mHG_stat",
-  "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
-  "resolution_limited", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",
-  "NLES_status", "hits"
-)
-
-# The goldens predate `hits` as a list column and store the ids joined by spaces;
-# compare either form through this view. Attributes (L_used, X_used) are kept.
+# The redraw goldens predate `hits` as a list column and store the ids joined by
+# spaces; compare either form through this view. Attributes (L_used, X_used) are kept.
 golden_view <- function(x) {
   if (is.list(x$hits)) x$hits <- vapply(x$hits, paste, "", collapse = " ")
   x

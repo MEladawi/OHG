@@ -248,7 +248,7 @@ test_that("orientations sharing their null draws give byte-identical rows", {
     ohg_enrichment_quiet(genes, sets,
       rank_stat = rs, weight = w, direction = direction,
       n_perm = 200L, min_perm_nles = 100L, n_perm_max = 20000L,
-      h_max = 10L, seed = 5, n_cores = n_cores
+      seed = 5, n_cores = n_cores
     )
   }
   both <- run("both")
@@ -266,7 +266,7 @@ test_that("cap advice uses double arithmetic and never points below the cap used
   g <- paste0("g", 1:100)
   sets <- list(one = g[1:3], two = g[1:4])
   w <- capture_warnings(ohg_enrichment(g, sets,
-    target_hits = .Machine$integer.max, h_max = .Machine$integer.max,
+    target_hits = .Machine$integer.max,
     n_perm_max = 1000L, n_perm = 1000L, min_perm_nles = 100L, seed = 1
   ))
   cap <- grep("hit the permutation cap", w, value = TRUE)
@@ -274,7 +274,7 @@ test_that("cap advice uses double arithmetic and never points below the cap used
   expect_false(grepl("NA", cap))
   expect_match(cap, "toward ceil")
   w2 <- capture_warnings(ohg_enrichment(g, sets,
-    target_hits = 10L, h_max = 10L, n_perm_max = 8000L, n_perm = 1000L,
+    target_hits = 10L, n_perm_max = 8000L, n_perm = 1000L,
     min_perm_nles = 100L, seed = 1, alpha = 0.5
   ))
   cap2 <- grep("hit the permutation cap", w2, value = TRUE)
