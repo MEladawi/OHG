@@ -51,7 +51,7 @@ test_that("the cutoff limit snaps products within a few ulps of an integer", {
   genes <- paste0("g", 1:100)
   # a set at ranks 6-8 needs L = 8 to reach three hits, so with L = 7 it has no
   # eligible cutoff and is not reported
-  r <- ohg_enrichment(genes, list(S = genes[c(6:8, 90:95)], TOP = genes[1:5]),
+  r <- ohg_enrichment_quiet(genes, list(S = genes[c(6:8, 90:95)], TOP = genes[1:5]),
     min_hits = 3L, max_cutoff_frac = 0.07, method = "permutation",
     n_perm = 200L, seed = 1, direction = "up"
   )
@@ -65,7 +65,7 @@ test_that("rows tied on p_value are ordered by statistic, then pathway and direc
     Z = genes[c(1, 3, 5)], A = genes[c(2, 4, 6)], M = genes[c(1, 2, 4)],
     Q = genes[c(55, 57, 59)]
   )
-  r <- ohg_enrichment(genes, sets,
+  r <- ohg_enrichment_quiet(genes, sets,
     direction = "both", method = "permutation",
     n_perm = 50L, seed = 1
   )
@@ -94,11 +94,11 @@ test_that("collapse_both treats mirror-image tails as tied and keeps up", {
   genes <- paste0("g", 1:40)
   # equal enrichment at both ends: the two tails are mathematically equal
   sets <- list(MIRROR = genes[c(1, 2, 4, 37, 39, 40)], TOP = genes[1:5])
-  r <- ohg_enrichment(genes, sets,
+  r <- ohg_enrichment_quiet(genes, sets,
     direction = "both", collapse_both = TRUE,
     method = "permutation", n_perm = 200L, seed = 3
   )
-  both <- ohg_enrichment(genes, sets,
+  both <- ohg_enrichment_quiet(genes, sets,
     direction = "both", method = "permutation", n_perm = 200L, seed = 3
   )
   mb <- both[both$pathway == "MIRROR", ]

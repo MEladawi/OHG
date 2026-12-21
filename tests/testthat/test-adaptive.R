@@ -46,7 +46,7 @@ test_that("adaptive removes the 1/(B0+1) floor for a strong pathway", {
   )
   sets <- c(list(STRONG = ranked[1:15]), fillers) # STRONG = exact top block
 
-  fixed <- ohg_enrichment(ranked, sets, n_perm = 2000L, method = "permutation", seed = 1)
+  fixed <- ohg_enrichment_quiet(ranked, sets, n_perm = 2000L, method = "permutation", seed = 1)
   adap <- suppressWarnings(ohg_enrichment(ranked, sets,
     n_perm = 2000L, method = "adaptive",
     target_hits = 10L, n_perm_max = 20000L, seed = 1
@@ -175,10 +175,33 @@ test_that("adaptive rejects a cap below the baseline B0 (no p-value > 1)", {
 test_that("method 'permutation' reproduces the fixed-B p-value exactly", {
   ranked <- paste0("g", 1:250)
   sets <- list(A = ranked[1:12], B = ranked[c(2:9, 100, 150)])
-  off <- ohg_enrichment(ranked, sets, method = "permutation", n_perm = 600L, seed = 99)
+  off <- suppressWarnings(
+    ohg_enrichment(ranked, sets, method = "permutation", n_perm = 600L, seed = 99)
+  )
   expect_true(all(off$n_perm_used == 600L))
-  expect_true(all(!off$resolution_limited))
   expect_equal(off$p_value, (1 + off$n_exceed) / (1 + 600L))
+})
+
+test_that("method 'permutation' flags rows with fewer than target_hits exceedances", {
+  ranked <- paste0("g", 1:250)
+  set.seed(2)
+  sets <- list(A = ranked[1:12], R = sample(ranked, 12))
+  expect_warning(
+    off <- ohg_enrichment(ranked, sets,
+      method = "permutation", n_perm = 100L, seed = 99, direction = "up"
+    ),
+    "fewer than target_hits = 10 exceedances among n_perm = 100"
+  )
+  expect_identical(off$resolution_limited, off$n_exceed < 10L)
+  a <- off[off$pathway == "A", ]
+  expect_true(a$resolution_limited)
+  expect_identical(a$p_value, 1 / 101)
+  expect_false(off$resolution_limited[off$pathway == "R"])
+  off5 <- suppressWarnings(ohg_enrichment(ranked, sets,
+    method = "permutation", n_perm = 100L, seed = 99, direction = "up",
+    target_hits = 1L
+  ))
+  expect_identical(off5$resolution_limited, off5$n_exceed < 1L)
 })
 
 test_that("a tiny alpha does not overflow the default permutation cap", {

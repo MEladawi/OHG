@@ -138,14 +138,14 @@ test_that("sets smaller than min_hits are not tested and leave the family", {
   pr <- prune_gene_sets(coerce_gene_sets(sets), genes, 3L, 60L, min_hits = 5L)
   expect_named(pr$kept, c("BIG", "MID"))
   expect_identical(pr$dropped$reason, "m=3 < min_hits=5")
-  r5 <- ohg_enrichment(genes, sets,
+  r5 <- ohg_enrichment_quiet(genes, sets,
     min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
   )
   expect_false("SMALL" %in% r5$pathway)
   # the family is the two testable pathways x two directions
   expect_equal(r5$p_adjust, p.adjust(r5$p_value, "BH", n = 4L))
   # dropping the untestable set changes nothing else
-  r5b <- ohg_enrichment(genes, sets[c("BIG", "MID")],
+  r5b <- ohg_enrichment_quiet(genes, sets[c("BIG", "MID")],
     min_hits = 5L, method = "permutation", n_perm = 500L, seed = 1, direction = "both"
   )
   expect_identical(r5, r5b)

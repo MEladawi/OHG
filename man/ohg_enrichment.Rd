@@ -55,8 +55,9 @@ recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]
 fixed permutation count when \code{method = "permutation"}.}
 
 \item{target_hits}{Exceedances (\code{h}) a pathway must accumulate before its
-sequential p-value is resolved as \code{h / L}. Only used when
-\code{method = "adaptive"}.}
+sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}). Under
+\code{method = "permutation"} it only sets \code{resolution_limited}: a row with fewer
+exceedances among its \code{n_perm} draws is flagged.}
 
 \item{n_perm_max}{Permutation cap (\code{B_max}). \code{NULL} (default) uses
 \code{max(1e5, ceil(n_tests / alpha))} so a rank-1 pathway can still clear \code{alpha}
@@ -167,12 +168,13 @@ refining; for a capped pathway it is the draws its p-value rests on
 over \code{n_perm_used} draws. A resolved pathway's reported \code{h / L} is fixed when
 it stops climbing; exceedances its group draws later for a sibling add to
 \code{n_exceed} but do not change its \code{p_value}.}
-\item{\code{resolution_limited}}{\code{TRUE} when the permutation cap was hit before
-reaching \code{target_hits} exceedances (and refinement, if it extended the
-pathway, did not resolve it either). \code{p_value} is then
-\code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo p-value, but resting
-on fewer than \code{target_hits} exceedances, so imprecise. It is not a bound on
-the exact p-value and can sit on either side of it.}
+\item{\code{resolution_limited}}{\code{TRUE} when the p-value rests on fewer than
+\code{target_hits} exceedances: under \code{method = "adaptive"} the permutation cap
+was hit first (and refinement, if it extended the pathway, did not resolve
+it either); under \code{method = "permutation"} the \code{n_perm} draws held fewer.
+\code{p_value} is then \code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo
+p-value, but imprecise. It is not a bound on the exact p-value and can sit
+on either side of it.}
 \item{\code{h_final}}{Exceedances the resolved \code{p_value = h_final / L_hit} rests
 on: \code{target_hits}, or the last rung refinement reached. \code{NA} for capped
 pathways and under \code{method = "permutation"}.}

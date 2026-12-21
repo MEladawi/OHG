@@ -12,7 +12,8 @@
     overlap = st$overlap, leading_edge_fraction = st$overlap / set_m,
     neg_log10_mHG = -st$log_stat / log(10), mHG_stat = exp(st$log_stat),
     p_value = unname(p_value), n_perm_used = as.integer(n_perm_used),
-    n_exceed = as.integer(unname(n_exceed)), resolution_limited = resolution_limited,
+    n_exceed = as.integer(unname(n_exceed)),
+    resolution_limited = unname(resolution_limited),
     h_final = h_final, L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
     decision_stable = NA,
     E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
@@ -48,8 +49,9 @@
 #' @param n_perm Baseline permutations per distinct set size (`B0`). Also the
 #'   fixed permutation count when `method = "permutation"`.
 #' @param target_hits Exceedances (`h`) a pathway must accumulate before its
-#'   sequential p-value is resolved as `h / L`. Only used when
-#'   `method = "adaptive"`.
+#'   sequential p-value is resolved as `h / L` (`method = "adaptive"`). Under
+#'   `method = "permutation"` it only sets `resolution_limited`: a row with fewer
+#'   exceedances among its `n_perm` draws is flagged.
 #' @param n_perm_max Permutation cap (`B_max`). `NULL` (default) uses
 #'   `max(1e5, ceil(n_tests / alpha))` so a rank-1 pathway can still clear `alpha`
 #'   after correction. Only used when `method = "adaptive"`.
@@ -145,12 +147,13 @@
 #'       over `n_perm_used` draws. A resolved pathway's reported `h / L` is fixed when
 #'       it stops climbing; exceedances its group draws later for a sibling add to
 #'       `n_exceed` but do not change its `p_value`.}
-#'     \item{`resolution_limited`}{`TRUE` when the permutation cap was hit before
-#'       reaching `target_hits` exceedances (and refinement, if it extended the
-#'       pathway, did not resolve it either). `p_value` is then
-#'       `(n_exceed + 1) / (n_perm_used + 1)`: a valid Monte-Carlo p-value, but resting
-#'       on fewer than `target_hits` exceedances, so imprecise. It is not a bound on
-#'       the exact p-value and can sit on either side of it.}
+#'     \item{`resolution_limited`}{`TRUE` when the p-value rests on fewer than
+#'       `target_hits` exceedances: under `method = "adaptive"` the permutation cap
+#'       was hit first (and refinement, if it extended the pathway, did not resolve
+#'       it either); under `method = "permutation"` the `n_perm` draws held fewer.
+#'       `p_value` is then `(n_exceed + 1) / (n_perm_used + 1)`: a valid Monte-Carlo
+#'       p-value, but imprecise. It is not a bound on the exact p-value and can sit
+#'       on either side of it.}
 #'     \item{`h_final`}{Exceedances the resolved `p_value = h_final / L_hit` rests
 #'       on: `target_hits`, or the last rung refinement reached. `NA` for capped
 #'       pathways and under `method = "permutation"`.}
@@ -500,7 +503,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         .result_row(
           names(sets_m)[j], ctx$label, set$m, st, ctx$rg, eff,
           p_value = (1 + c_exc[i]) / (1 + n_perm), n_perm_used = n_perm,
-          n_exceed = c_exc[i], resolution_limited = FALSE
+          n_exceed = c_exc[i], resolution_limited = c_exc[i] < target_hits
         )
       }))
     }
@@ -859,9 +862,19 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # Honesty flag: a pathway capped at b_max without reaching target_hits reports
   # (c + 1)/(b_max + 1), a valid Monte-Carlo p-value resting on few exceedances. It
   # is imprecise, not a bound: the exact p-value can lie on either side of it. Warn
-  # once if any such pathway is at or near significance -- there it matters.
+  # once if any such pathway is at or near significance -- there it matters. The
+  # fixed-B path flags the same condition among its n_perm draws.
   near_sig <- out$resolution_limited & out$p_adjust <= alpha * 1.5
-  if (any(near_sig, na.rm = TRUE)) {
+  if (!adaptive && any(near_sig, na.rm = TRUE)) {
+    warning(sprintf(
+      paste0(
+        "%d pathway(s) rest on fewer than target_hits = %d exceedances among ",
+        "n_perm = %d draws and carry Monte-Carlo uncertainty. Raise n_perm, or use ",
+        "method = \"adaptive\"."
+      ),
+      sum(near_sig), target_hits, n_perm
+    ), call. = FALSE)
+  } else if (any(near_sig, na.rm = TRUE)) {
     warning(sprintf(
       paste0(
         "%d pathway(s) hit the permutation cap (n_perm_max = %d) before resolving; ",
