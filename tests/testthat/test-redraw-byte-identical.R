@@ -41,7 +41,7 @@ test_that("the engine equals one continuous stream scored by hand", {
     TOP = ids$ranked_genes[1:8])
   r <- suppressWarnings(ohg_enrichment(genes, sets,
     rank_stat = rs, weight = w, direction = "up", n_perm = 100L, min_perm_nles = 50L,
-    n_perm_max = 3000L, seed = 9
+    n_perm_max = 3000L, target_hits = 10L, seed = 9
   ))
   expect_setequal(r$resolution_limited, c(TRUE, FALSE))
   expect_identical(unique(r$n_perm_used), 3000L)

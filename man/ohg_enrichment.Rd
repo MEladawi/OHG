@@ -12,7 +12,7 @@ ohg_enrichment(
   direction = NULL,
   p_adjust_method = "BH",
   n_perm = 2000L,
-  target_hits = 10L,
+  target_hits = 50L,
   n_perm_max = NULL,
   max_cutoff_frac = 0.25,
   min_hits = 1L,
@@ -59,12 +59,11 @@ when \code{method = "permutation"}.}
 sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}), \code{L} being
 the draw at which the \code{h}-th exceedance occurred. \code{h} is fixed before the run,
 which is what makes the p-value valid. The relative standard error of \code{h / L}
-is about \code{1 / sqrt(h)}: 32\% at \code{10}, 20\% at \code{25}, 10\% at \code{100}. A pathway with
-p-value \code{p} needs about \code{h / p} draws, so a high \code{target_hits} needs a higher
-\code{n_perm_max} too; a pathway stopped by the cap still has a valid p-value, and
-\code{p_ci_low}/\code{p_ci_high} and \code{decision_stable} show its precision. Under
-\code{method = "permutation"} it only sets \code{resolution_limited}: a row with fewer
-exceedances among its \code{n_perm} draws is flagged.}
+is about \code{1 / sqrt(h)}: 32\% at \code{10}, 14\% at \code{50} (default), 10\% at \code{100}. A
+pathway with p-value \code{p} needs about \code{h / p} draws; one that reaches
+\code{n_perm_max} first is capped. See \emph{Choosing \code{target_hits} and \code{n_perm_max}}.
+Under \code{method = "permutation"} it only sets \code{resolution_limited}: a row with
+fewer exceedances among its \code{n_perm} draws is flagged.}
 
 \item{n_perm_max}{Permutation cap (\code{B_max}). \code{NULL} (default) uses
 \code{max(1e5, ceil(n_tests / alpha), B0)} with \code{B0 = max(n_perm, min_perm_nles)}
@@ -187,8 +186,11 @@ sibling add to \code{n_exceed} but do not change its \code{p_value}.}
 \code{target_hits} exceedances: under \code{method = "adaptive"} the permutation cap
 was hit first; under \code{method = "permutation"} the \code{n_perm} draws held fewer.
 \code{p_value} is then \code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo
-p-value, but imprecise. It is not a bound on the exact p-value and can sit
-on either side of it.}
+p-value, slightly conservative on average, but imprecise. It is not a bound
+on the exact p-value and can sit on either side of it. It does not question
+the call: with \code{decision_stable = TRUE} the call is settled and only the
+p-value is limited by the cap. At the default cap this is the usual state of
+a significant pathway.}
 \item{\code{L_hit}}{The draw at which the \code{target_hits}-th exceedance occurred,
 so a resolved \code{p_value} is \code{target_hits / L_hit}. \code{NA} for capped pathways
 and under \code{method = "permutation"}.}
@@ -244,6 +246,26 @@ permutation-calibrated p-value (significance); localization is reported by
 axes are kept separate and never pre-mixed -- the package emits no composite
 ranking column.
 }
+\section{Choosing \code{target_hits} and \code{n_perm_max}}{
+
+Set both before the run; every choice gives valid p-values.\tabular{lll}{
+   Use \tab \code{target_hits} \tab \code{n_perm_max} \cr
+   Exploratory \tab \code{10} \tab \code{NULL} (automatic) \cr
+   Default \tab \code{50} \tab \code{NULL} (automatic) \cr
+   Publication \tab \code{100} \tab \code{5e5} \cr
+   Sensitivity check \tab \code{100} \tab \code{1e6} \cr
+}
+
+
+The automatic cap is about \code{n_tests / alpha}. At that cap a pathway sitting on the
+Benjamini-Hochberg threshold at rank \code{R} expects about \code{R} exceedances, and one
+further inside the threshold expects fewer. A significant pathway is therefore capped
+unless more than \code{target_hits} pathways are significant, and its precision is
+set by \code{n_perm_max}. \code{target_hits} sets the precision of pathways that resolve before
+the cap: those with larger p-values, and with a higher cap also those near the
+significance boundary. To settle more calls, raise both.
+}
+
 \examples{
 # Minimal: a fully-ordered list, no rank_stat/weight.
 ranked <- paste0("g", 1:200)

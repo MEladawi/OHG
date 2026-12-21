@@ -94,12 +94,11 @@
 #'   sequential p-value is resolved as `h / L` (`method = "adaptive"`), `L` being
 #'   the draw at which the `h`-th exceedance occurred. `h` is fixed before the run,
 #'   which is what makes the p-value valid. The relative standard error of `h / L`
-#'   is about `1 / sqrt(h)`: 32% at `10`, 20% at `25`, 10% at `100`. A pathway with
-#'   p-value `p` needs about `h / p` draws, so a high `target_hits` needs a higher
-#'   `n_perm_max` too; a pathway stopped by the cap still has a valid p-value, and
-#'   `p_ci_low`/`p_ci_high` and `decision_stable` show its precision. Under
-#'   `method = "permutation"` it only sets `resolution_limited`: a row with fewer
-#'   exceedances among its `n_perm` draws is flagged.
+#'   is about `1 / sqrt(h)`: 32% at `10`, 14% at `50` (default), 10% at `100`. A
+#'   pathway with p-value `p` needs about `h / p` draws; one that reaches
+#'   `n_perm_max` first is capped. See *Choosing `target_hits` and `n_perm_max`*.
+#'   Under `method = "permutation"` it only sets `resolution_limited`: a row with
+#'   fewer exceedances among its `n_perm` draws is flagged.
 #' @param n_perm_max Permutation cap (`B_max`). `NULL` (default) uses
 #'   `max(1e5, ceil(n_tests / alpha), B0)` with `B0 = max(n_perm, min_perm_nles)`
 #'   the baseline draws and `n_tests` the tested pathways times directions, so a
@@ -209,8 +208,11 @@
 #'       `target_hits` exceedances: under `method = "adaptive"` the permutation cap
 #'       was hit first; under `method = "permutation"` the `n_perm` draws held fewer.
 #'       `p_value` is then `(n_exceed + 1) / (n_perm_used + 1)`: a valid Monte-Carlo
-#'       p-value, but imprecise. It is not a bound on the exact p-value and can sit
-#'       on either side of it.}
+#'       p-value, slightly conservative on average, but imprecise. It is not a bound
+#'       on the exact p-value and can sit on either side of it. It does not question
+#'       the call: with `decision_stable = TRUE` the call is settled and only the
+#'       p-value is limited by the cap. At the default cap this is the usual state of
+#'       a significant pathway.}
 #'     \item{`L_hit`}{The draw at which the `target_hits`-th exceedance occurred,
 #'       so a resolved `p_value` is `target_hits / L_hit`. `NA` for capped pathways
 #'       and under `method = "permutation"`.}
@@ -258,6 +260,24 @@
 #'       `vapply(x$hits, paste, "", collapse = ";")`.}
 #'   }
 #'
+#' @section Choosing `target_hits` and `n_perm_max`:
+#' Set both before the run; every choice gives valid p-values.
+#'
+#' | Use | `target_hits` | `n_perm_max` |
+#' |---|---|---|
+#' | Exploratory | `10` | `NULL` (automatic) |
+#' | Default | `50` | `NULL` (automatic) |
+#' | Publication | `100` | `5e5` |
+#' | Sensitivity check | `100` | `1e6` |
+#'
+#' The automatic cap is about `n_tests / alpha`. At that cap a pathway sitting on the
+#' Benjamini-Hochberg threshold at rank `R` expects about `R` exceedances, and one
+#' further inside the threshold expects fewer. A significant pathway is therefore capped
+#' unless more than `target_hits` pathways are significant, and its precision is
+#' set by `n_perm_max`. `target_hits` sets the precision of pathways that resolve before
+#' the cap: those with larger p-values, and with a higher cap also those near the
+#' significance boundary. To settle more calls, raise both.
+#'
 #' @examples
 #' # Minimal: a fully-ordered list, no rank_stat/weight.
 #' ranked <- paste0("g", 1:200)
@@ -281,7 +301,7 @@
 #' @export
 ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = NULL,
                            direction = NULL, p_adjust_method = "BH", n_perm = 2000L,
-                           target_hits = 10L, n_perm_max = NULL,
+                           target_hits = 50L, n_perm_max = NULL,
                            max_cutoff_frac = 0.25, min_hits = 1L,
                            alpha = 0.05,
                            min_set_size = 3L, min_perm_nles = 1000L,
@@ -617,22 +637,18 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (adaptive) {
     unclear <- out$resolution_limited & !out$decision_stable
     if (any(unclear)) {
-      # Advice in double arithmetic (an integer product overflowed to NA), and a
-      # target only when it lies above the draws these rows already used.
-      advice <- ceiling(as.double(target_hits) * n_tests / alpha)
+      # A longer run alone does not help a row that is about to resolve: it would stop
+      # at target_hits with the same precision. Then target_hits must rise too.
+      raise_hits <- any(2 * out$n_exceed[unclear] >= target_hits)
       warning(sprintf(
         paste0(
           "%d pathway(s) hit the permutation cap (n_perm_max = %d) with fewer than ",
           "target_hits = %d exceedances, and more permutations could change their ",
-          "significance call (decision_stable = FALSE). Raise n_perm_max%s to ",
-          "settle them."
+          "significance call (decision_stable = FALSE). To settle more of them, raise ",
+          "n_perm_max 2 to 5 times%s; a call very close to alpha can stay open."
         ),
         sum(unclear), b_max, target_hits,
-        if (advice > b_max) {
-          sprintf(" (toward ceil(target_hits * n_tests / alpha) = %.0f)", advice)
-        } else {
-          ""
-        }
+        if (raise_hits) " and double target_hits" else ""
       ), call. = FALSE)
     }
   } else {

@@ -163,17 +163,17 @@ test_that("method 'permutation' flags rows with fewer than target_hits exceedanc
   sets <- list(A = ranked[1:12], R = sample(ranked, 12))
   expect_warning(
     off <- ohg_enrichment(ranked, sets,
-      method = "permutation", n_perm = 100L, seed = 99, direction = "up"
+      method = "permutation", n_perm = 400L, seed = 99, direction = "up"
     ),
-    "fewer than target_hits = 10 exceedances among n_perm = 100"
+    "fewer than target_hits = 50 exceedances among n_perm = 400"
   )
-  expect_identical(off$resolution_limited, off$n_exceed < 10L)
+  expect_identical(off$resolution_limited, off$n_exceed < 50L)
   a <- off[off$pathway == "A", ]
   expect_true(a$resolution_limited)
-  expect_identical(a$p_value, 1 / 101)
+  expect_identical(a$p_value, 1 / 401)
   expect_false(off$resolution_limited[off$pathway == "R"])
   off5 <- suppressWarnings(ohg_enrichment(ranked, sets,
-    method = "permutation", n_perm = 100L, seed = 99, direction = "up",
+    method = "permutation", n_perm = 400L, seed = 99, direction = "up",
     target_hits = 1L
   ))
   expect_identical(off5$resolution_limited, off5$n_exceed < 1L)
@@ -253,16 +253,17 @@ test_that("the cap warning is limited to unstable calls and its advice is sane",
   expect_true(r$resolution_limited)
   n_exc <- r$n_exceed
   expect_gt(n_exc, 20L)
-  # alpha at the estimate: the call is open, and the advice does not overflow
+  # alpha at the estimate: the call is open. target_hits is far off, so only the cap
+  # is worth raising
   msg <- cap_msg(target_hits = .Machine$integer.max, alpha = r$p_value)
   expect_length(msg, 1L)
   expect_false(grepl("NA", msg))
   expect_match(msg, "n_perm_max = 1000", fixed = TRUE)
-  expect_match(msg, "toward ceil", fixed = TRUE)
-  # one exceedance short of resolving, advice below the cap already used: no target
+  expect_match(msg, "raise n_perm_max 2 to 5 times; ", fixed = TRUE)
+  # one exceedance short of resolving: a higher cap alone would add one exceedance
   msg <- cap_msg(target_hits = n_exc + 1L, alpha = 1.05 * (n_exc + 1) / 1000)
   expect_length(msg, 1L)
-  expect_false(grepl("toward", msg))
+  expect_match(msg, "raise n_perm_max 2 to 5 times and double target_hits; ", fixed = TRUE)
   # capped but far from alpha on either side: nothing to warn about
   expect_length(cap_msg(target_hits = .Machine$integer.max, alpha = 1e-6), 0L)
   expect_no_warning(

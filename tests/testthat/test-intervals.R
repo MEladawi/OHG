@@ -93,7 +93,7 @@ test_that("two pathways that can only cross together are not called stable", {
   # stays above alpha), moving both does. Exact p = 55 / 1140 = 0.0482 for each.
   g <- paste0("g", 1:20)
   sets <- list(A = g[c(1, 3, 6)], B = g[c(1, 3, 7)])
-  x <- ohg_enrichment(g, sets, seed = 1)
+  x <- ohg_enrichment(g, sets, target_hits = 10L, seed = 1)
   expect_equal(x$p_adjust, c(0.08, 0.08))
   expect_equal(x$p_ci_low, rep(stats::qbeta(0.025, 10, 116), 2))
   one_moved <- stats::p.adjust(c(x$p_ci_low[1], x$p_value[2]), "BH")
