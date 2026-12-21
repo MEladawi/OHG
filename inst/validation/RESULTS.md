@@ -1,7 +1,8 @@
 # Results
 
 Runs of the scripts in this directory (see [README.md](README.md)) on OHG 2.0.0, R 4.5.3,
-Windows 11. Genes are exchangeable in all of them except the correlation section, so they
+Windows 11. Genes are exchangeable in all of them except the sections on correlation and on
+duplicated features, so they
 show that the computation is right under the null hypothesis the test assumes. They are
 not evidence about real, correlated expression data.
 
@@ -130,8 +131,27 @@ correlation only within the pathway, no shift in means, exact rejection region a
 | 0.05 | 8.15% | 0.19% |
 | 0.10 | 10.80% | 0.22% |
 
+## Several features per gene (`duplicate_stress.R`)
+
+Why duplicated gene ids are an error. 20,000 rankings per row, one 20-gene pathway in 500
+genes, independent standard normal measurements and no signal. Background genes have one
+measurement; each pathway gene has the number in the first column, and the one with the
+largest |z| is kept. Both ends, collapsed, `L = 125`, rejection at 0.05. The first row is
+checked against the level; the others are reported.
+
+| measurements per pathway gene | rejection rate | standard error |
+|---:|---:|---:|
+| 1 | 5.00% | 0.15% |
+| 2 | 42.48% | 0.35% |
+| 3 | 80.84% | 0.28% |
+
+The design is extreme on purpose: only the pathway genes have extra features. It shows the
+mechanism, not the size of the bias in a real table. Keeping the first row of a table sorted
+by p-value is the same rule as keeping the largest |z|.
+
 ## Injected errors (`selftest.R`)
 
-7 of 7 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
-status 1 when one replicate is made to fail; `case_study.R` reports a run with a discovery, one
+9 of 9 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
+status 1 when one replicate is made to fail, and `fdr.R` exits with status 1 when every call is
+dropped; `case_study.R` reports a run with a discovery, one
 without any and an empty one, and does not leave the figure of an earlier run behind.

@@ -16,6 +16,7 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 | `fdr.R` | Benjamini-Hochberg false-discovery rate of the rule as deployed: both tails, collapsed and pooled, tied and untied, nested overlapping families, 20 and 200 pathways, null and mixed. Reported beside it: the rate when a call at the wrong end counts as false. | 3 min |
 | `exact_vs_adaptive.R` | The study in the README: the exact calculation against the permutation engine it replaced, over five seeds, and against direct sampling. Needs the earlier engine in a library of its own (tag `adaptive-engine`; the header has the commands). | 15 min |
 | `correlation_stress.R` | What within-pathway correlation does to a null of exchangeable genes. A known limitation, reported rather than tested. | 1 min |
+| `duplicate_stress.R` | What keeping the strongest of several features per gene does, with no signal: why duplicated ids are an error. Reported, apart from the row with one feature per gene. | 1 min |
 | `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected, and `fdr.R` when no call is made; `case_study.R` reports a run with a discovery, one without and an empty one. | 1 min |
 | `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object, with five seeds of GSEA and three cutoff limits of OHG. | 1 min |
 | `make_goldens.R` | Regenerates the regression fixture of `test-exact.R`. | 1 min |
