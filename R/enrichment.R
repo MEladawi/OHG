@@ -200,10 +200,8 @@
 #'       was hit first; under `method = "permutation"` the `n_perm` draws held fewer.
 #'       `p_value` is then `(n_exceed + 1) / (n_perm_used + 1)`: a valid Monte-Carlo
 #'       p-value, slightly conservative on average, but imprecise. It is not a bound
-#'       on the exact p-value and can sit on either side of it. It does not question
-#'       the call: with `decision_stable = TRUE` the call is settled and only the
-#'       p-value is limited by the cap. At the default cap this is the usual state of
-#'       a significant pathway.}
+#'       on the exact p-value and can sit on either side of it. It is common among the
+#'       most significant pathways.}
 #'     \item{`L_hit`}{The draw at which the `target_hits`-th exceedance occurred,
 #'       so a resolved `p_value` is `target_hits / L_hit`. `NA` for capped pathways
 #'       and under `method = "permutation"`.}
@@ -215,11 +213,13 @@
 #'       the intervals do not cover the whole family simultaneously. Under
 #'       `collapse_both` it is twice the smaller tail bound at each end, capped at
 #'       1. `NA` under `method = "permutation"`.}
-#'     \item{`decision_stable`}{`TRUE` when the call `p_adjust <= alpha` is the
-#'       same with the p-values of all pathways at their lower interval ends and with
-#'       all of them at their upper ends; `FALSE` marks a borderline call that more
-#'       permutations could change. It never changes a p-value. `NA` under
-#'       `method = "permutation"`.}
+#'     \item{`decision_stable`}{Sensitivity of the call `p_adjust <= alpha` to
+#'       Monte-Carlo error: `TRUE` when it is the same with the p-values of all
+#'       pathways at their lower interval ends and with all of them at their upper
+#'       ends; `FALSE` marks a call that more permutations could change. `TRUE` does
+#'       not say that the call agrees with the exact p-value: the intervals cover 95%,
+#'       so a stable call can still be on the wrong side. It never changes a p-value.
+#'       `NA` under `method = "permutation"`.}
 #'     \item{`E_obs`}{Observed leading-edge magnitude: median of `abs(weight)` over
 #'       the leading-edge genes (mean when `robust_nles = FALSE`); `NA` when
 #'       `weight` is `NULL`.}
@@ -234,9 +234,9 @@
 #'       typical, `2` = twice). A descriptive relative magnitude, not a significance
 #'       statistic, a pathway-wide fold change or a correction for cutoff depth;
 #'       never negative. A very small positive `E_null` can make it very large, so
-#'       read it next to `E_obs` and `E_null`. Reported separately from significance, but not
-#'       independent of localization: deep, broad leading edges tend to have
-#'       `NLES < 1`.}
+#'       read it next to `E_obs` and `E_null`. Reported separately from significance, but
+#'       not independent of localization: it falls with `cutoff_rank` (rank correlation
+#'       -0.63 among the 47 significant pathways of the README example).}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
 #'       with GSEA's NES. A value of 0 has no direction.}
 #'     \item{`NLES_status`}{Why `NLES` is or is not reported: `"ok"`, `"no_weight"`,
@@ -253,16 +253,15 @@
 #' |---|---|---|
 #' | Exploratory | `10` | `NULL` (automatic) |
 #' | Default | `50` | `NULL` (automatic) |
-#' | Publication | `100` | `5e5` |
+#' | Higher precision (publication) | `100` | `5e5` |
 #' | Sensitivity check | `100` | `1e6` |
 #'
-#' The automatic cap is about `n_tests / alpha`. At that cap a pathway sitting on the
-#' Benjamini-Hochberg threshold at rank `R` expects about `R` exceedances, and one
-#' further inside the threshold expects fewer. A significant pathway is therefore capped
-#' unless more than `target_hits` pathways are significant, and its precision is
-#' set by `n_perm_max`. `target_hits` sets the precision of pathways that resolve before
-#' the cap: those with larger p-values, and with a higher cap also those near the
-#' significance boundary. To settle more calls, raise both.
+#' The automatic cap is the larger of 100,000 and `n_tests / alpha` (and the baseline).
+#' In a large collection the most significant pathways often reach it before their
+#' `target_hits`-th exceedance; `n_perm_max` then sets their precision. `target_hits` sets
+#' the precision of pathways that resolve before the cap: those with larger p-values, and
+#' with a higher cap also those near the significance boundary. To make more calls stable,
+#' raise both.
 #'
 #' @examples
 #' # Minimal: a fully-ordered list, no rank_stat/weight.
@@ -513,7 +512,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         paste0(
           "%d pathway(s) hit the permutation cap (n_perm_max = %d) with fewer than ",
           "target_hits = %d exceedances, and more permutations could change their ",
-          "significance call (decision_stable = FALSE). To settle more of them, raise ",
+          "significance call (decision_stable = FALSE). To make more of them stable, raise ",
           "n_perm_max 2 to 5 times%s; a call very close to alpha can stay open."
         ),
         sum(unclear), b_max, target_hits,

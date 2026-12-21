@@ -2,7 +2,7 @@
 
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.20628295-1682D4?logo=zenodo)](https://doi.org/10.5281/zenodo.20628295)
 
-OHG takes a ranked gene list from a differential-expression analysis and finds which pathways are concentrated among your top genes. For each pathway it tells you whether that concentration is real, which genes form the leading edge that drives it, and how strongly those genes are differentially expressed — without asking you to choose a significance cutoff first.
+OHG takes a ranked gene list from a differential-expression analysis and finds which pathways are concentrated among your top genes. For each pathway it tells you how unusual that concentration is relative to random gene sets of the same size, which genes form the leading edge that drives it, and how strongly those genes are differentially expressed — without asking you to choose a significance cutoff first.
 
 It is built to sit alongside GSEA and over-representation analysis, not to replace them: the three ask different questions of the same ranked list. Where they agree on the same data, that is supporting evidence rather than independent replication; where they differ, you learn something about the shape of the signal.
 
@@ -40,7 +40,8 @@ res <- ohg_enrichment(
   gene_sets    = "hallmark.gmt",        # a named list, a .gmt file, or a GeneSetCollection
   rank_stat    = de$rank_stat,          # orders the genes; its sign sets up- vs down-regulated
   weight       = abs(de$log2FC),        # the effect size behind the NLES column
-  direction    = NULL,                  # NULL: inferred from the sign of rank_stat
+  direction    = "both",                # test the up- and the down-regulated end
+  collapse_both = TRUE,                 # one row per pathway: its stronger end, corrected for looking twice
   seed         = 1
 )
 
@@ -63,25 +64,15 @@ ranked genes ──▶ scan every cutoff ──▶ optimal cutoff ──▶ lead
                                  p_adjust (FDR) + NLES (effect size)
 ```
 
-One row per pathway, most enriched first. The main columns:
-
-| Column | Meaning |
-|---|---|
-| `p_adjust` | pathway significance (FDR-corrected) |
-| `NLES` / `NLES_signed` | relative magnitude — the leading edge's effect size in multiples of a typical random leading edge (1 = typical); `NLES_signed` adds the direction's sign |
-| `cutoff_rank` | the optimal cutoff (where the leading edge ends) |
-| `leading_edge_fraction` | share of the pathway inside the leading edge (coverage) |
-| `hits` | the leading-edge genes driving the signal (a list column: one character vector per row) |
-
-The columns are deliberately separate readouts, answering three different questions:
+One row per pathway, most enriched first (without `collapse_both = TRUE` a signed ranking gives up to two, one for each end). Three questions, three separate groups of columns:
 
 | Question | Columns |
 |---|---|
-| **Is it enriched near the top?** | `p_value`, `p_adjust` |
-| **Where does the signal sit, and which genes carry it?** | `cutoff_rank`, `leading_edge_fraction`, `hits` |
-| **How strongly are those genes regulated, and in which direction?** | `NLES`, `NLES_signed` |
+| **Is it enriched near the top?** | `p_adjust` (FDR-corrected), `p_value` |
+| **Where does the signal sit, and which genes carry it?** | `cutoff_rank` (where the leading edge ends), `leading_edge_fraction` (share of the pathway inside it), `hits` (its genes, a list column) |
+| **How strongly are those genes regulated, and in which direction?** | `NLES` (effect size in multiples of a typical random leading edge, 1 = typical), `NLES_signed` (with the sign of the direction), `direction` |
 
-Significance (`p_adjust`) and effect size (`NLES`) are reported separately on purpose: a pathway can be highly significant on a modest effect or modestly significant on a large one, and a single combined number couldn't tell you which. They are separate readouts, not fully independent ones: pathways whose leading edge reaches deep into the list tend to have `NLES < 1` (see *The effect-size column*). The sign of `NLES_signed` is the tested direction — `> 0` up-regulated end, `< 0` down-regulated end — and the `direction` column states it explicitly. `leading_edge_fraction` is for interpreting a hit, not for ranking it.
+A pathway can be highly significant on a modest effect or modestly significant on a large one, and a single combined number couldn't tell you which. The groups are separate, not independent: pathways whose leading edge reaches deep into the list tend to have a low `NLES` (see *The effect-size column*).
 
 ## Sensible defaults
 
@@ -91,7 +82,7 @@ Significance (`p_adjust`) and effect size (`NLES`) are reported separately on pu
 - **Sharper or broader leading edges:** lower or raise `max_cutoff_frac` (default `0.25`).
 - **Run in parallel:** just set `n_cores > 1` (with `future` + `furrr` installed) — OHG sets up and tears down the parallel backend itself.
 
-Helpers: `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()`, `plot_ohg_leading_edge()`. See each function's help page (e.g. `?ohg_enrichment`) for the full argument and output reference.
+The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and `plot_ohg_leading_edge()`. See the help pages (e.g. `?ohg_enrichment`) for the full reference.
 
 ---
 
@@ -111,7 +102,7 @@ This is one contrast, shown to illustrate how the two methods behave. It is not 
 
 **What both methods find.** Most of the 25 shared pathways belong to three programs: cell division and genome maintenance, lower in cases (mitotic nuclear division, chromosome segregation, DNA replication, double-strand break repair); immune response, lower in cases (antimicrobial humoral response, lymphocyte and cell chemotaxis); and synaptic function, higher in cases (regulation of membrane potential, regulation of trans-synaptic signaling). Both methods read the same ranking, so this agreement shows that the result does not hinge on one statistic. It is not independent replication. In postmortem cortex such programs can also track cell-type composition, which is worth checking before interpretation.
 
-**Where they differ, most differences are near the line.** Of the 22 OHG-only pathways, 14 have a GSEA FDR of at most 0.10; of the 22 GSEA-only pathways, 7 have an OHG FDR of at most 0.10, and 17 of at most 0.20. A pathway called by one method is usually a near miss for the other. Some examples:
+**Where they differ, most differences are near the line.** Of the 22 OHG-only pathways, 13 have a GSEA FDR of at most 0.10; of the 22 GSEA-only pathways, 7 have an OHG FDR of at most 0.10, and 17 of at most 0.20. A pathway called by one method is usually a near miss for the other. Some examples:
 
 | Pathway | Direction | OHG `p_adjust` | GSEA `padj` | Called by |
 |---|---|---:|---:|---|
@@ -131,9 +122,9 @@ The OHG values stop at about 0.017 in this plot because of the shuffle cap, not 
 **What the OHG columns add.**
 
 - *Which genes, and how deep.* Double-strand break repair is called because 66 of its 298 genes lie in the top 2,175. `hits` lists them.
-- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.017) and `NLES = 3.5`: fewer genes, large changes. The p-value alone does not separate the two.
-- *Calls that rest on very few genes.* The two OHG-only pathways that GSEA does not support at all (FDR 0.67 and 0.74: retrograde transport from endosome to Golgi, and cytosolic transport) are called on the same 3 genes within the top 7. `overlap` and `cutoff_rank` show it at once. If you do not want such calls, set `min_hits` to 3–5 or more before the run.
-- *Which calls are settled.* `decision_stable` is `FALSE` for 15 of the 47, 10 of them OHG-only. More shuffles could change those calls. Over five seeds at these settings, 45 pathways were called every time and 49 at least once. For a final analysis, use the publication settings (`target_hits = 100`, `n_perm_max = 5e5`).
+- *How strongly they move.* Double-strand break repair has `NLES = 0.67`: many genes, modest changes. Antimicrobial humoral response has the same `p_adjust` (0.017) and `NLES = 3.5`: fewer genes, large changes. The p-value alone does not separate the two. `NLES` is descriptive and goes with depth: 28 of the 47 calls have `NLES < 1`, and its rank correlation with `cutoff_rank` among them is −0.63.
+- *Calls that rest on very few genes.* The two OHG-only pathways that GSEA does not support at all (FDR 0.67 and 0.74: retrograde transport from endosome to Golgi, and cytosolic transport) are called on the same 3 genes within the top 7. `overlap` and `cutoff_rank` show it at once. If you do not want such calls, set `min_hits` before the run: `4` or `5` excludes a 3-gene cutoff, `3` does not. The pathway can still be called on a deeper cutoff.
+- *Which calls are sensitive to shuffling error.* `decision_stable` is `FALSE` for 15 of the 47, 10 of them OHG-only: the call differs between the two ends of the Monte-Carlo intervals, so more shuffles could change it. Over five seeds at these settings, 45 pathways were called every time and 49 at least once. For a final analysis, choose the higher-precision settings (`target_hits = 100`, `n_perm_max = 5e5`) before the run.
 
 <p align="center"><img src="man/figures/ohg_vs_gsea_top10.png" alt="Top 10 GO:BP terms per direction for OHG and GSEA, ranked by FDR" width="720"></p>
 
@@ -145,7 +136,7 @@ The [script](inst/validation/case_study.R) is in the repository. The expression 
 
 # Method and rationale
 
-The rest of this document explains how OHG works and the reasoning behind each design choice. The recurring theme: each choice is made to avoid either calling pathways that aren't there or missing the genes that matter.
+The rest of this document explains how OHG works and the reasoning behind each design choice.
 
 ## The problem with the usual approaches
 
@@ -153,7 +144,7 @@ When you have a differential-expression result, the two standard ways to ask "wh
 
 Over-representation analysis (ORA — Enrichr, DAVID, g:Profiler) first splits your genes into a significant set and the rest, using a cutoff such as FDR < 0.05. Two costs follow. The cutoff is arbitrary — FDR < 0.05 versus < 0.10, with or without a fold-change filter, gives you a different gene list and different enriched pathways. And inside the significant set the ranking is gone: a gene that barely cleared the cutoff counts the same as your strongest hit, and everything below the cutoff counts for nothing.
 
-GSEA keeps the ranking and is the right tool for many questions: its enrichment score is a running statistic that weights genes by the magnitude of the ranking metric (controlled by the fgsea exponent, default = 1), making it particularly sensitive to coordinated shifts distributed across a pathway. OHG asks a different question. It uses the ranking metric only to order genes and then tests whether pathway members are unusually concentrated within the top prefix of the ranked list. Thus, GSEA combines rank position and ranking-metric magnitude within the enrichment statistic itself, whereas OHG separates pathway significance from biological magnitude by reporting statistical significance (FDR) alongside a separately computed summary of leading-edge effect size (NLES). This distinction allows significance and effect size to be interpreted as complementary, rather than interchangeable, aspects of pathway behavior.
+GSEA keeps the ranking and is the right tool for many questions: its enrichment score is a running statistic that weights genes by the magnitude of the ranking metric (controlled by the fgsea exponent, default = 1), making it particularly sensitive to coordinated shifts distributed across a pathway. OHG asks a different question. It uses the ranking metric only to order genes and then tests whether pathway members are unusually concentrated within the top prefix of the ranked list. GSEA combines rank position and magnitude within one statistic; OHG reports significance (FDR) and leading-edge effect size (`NLES`) separately.
 
 OHG keeps the ranking and removes the cutoff. It walks down your ranked list, tries every possible cutoff, scores each one with a hypergeometric test, and keeps the most enriched. The genes above that cutoff are the **leading edge** — the part of the pathway actually driving the signal. This is the minimum-hypergeometric (mHG) idea (Eden et al., 2007, 2009). Because it searched many cutoffs and kept the best, that raw score is not yet a p-value; OHG then calibrates it (below) so the result is honest and comparable across pathways.
 
@@ -165,7 +156,7 @@ OHG keeps the ranking and removes the cutoff. It walks down your ranked list, tr
 | GSEA | Do the pathway's genes drift to one end, weighted by how much they moved? | Yes | Yes, inside the score |
 | OHG | Are the pathway's genes packed near the top, and where exactly? | Yes | No in the test; reported separately as `NLES` |
 
-Because the three test different questions, a pathway called by all of them is robust to how you analyze the data, and a pathway called by only one tells you which assumption it depends on. OHG's part in that trio is to find pathways *concentrated* near the top and to hand back the leading edge and a separate effect size.
+Because the three test different questions, a pathway called by all of them is robust to how you analyze the data, and a pathway called by only one tells you which assumption it depends on.
 
 ## How OHG compares to other ordered-hypergeometric tools
 
@@ -191,9 +182,9 @@ The score OHG finds is the most enriched point out of every cutoff it tried, so 
 
 OHG fixes this by asking the empirical question instead: shuffle the genes, run the identical cutoff search on random gene sets of the same size, and see how often random genes score as well as your pathway did. That fraction is the p-value, and because it was produced by the *same* procedure, it is valid and BH-correctable. The check that it works: on randomly ordered lists the chance of a p-value at or below *t* never exceeds *t*. That was computed exactly on a dense grid of thresholds, not only simulated ([script](inst/validation/level_exact.R)). Exchangeable genes are the assumption there, too.
 
-**Why shuffling rather than an exact formula.** GOrilla and `xlmhg` get a calibrated p-value from an exact formula instead of shuffling; `xlmhg`'s formula already covers the `X`/`L` cutoff restriction that OHG also uses. OHG's test adds one more ingredient: it treats tied genes as one block, so a cutoff can only fall between blocks (next sections). Shuffling scores whatever the test actually does, ties and cap included, so calibration always matches the statistic; an exact formula would have to be re-derived for tie blocks. The price is Monte-Carlo error, which OHG reports and controls (below).
+**Why shuffling rather than an exact formula.** GOrilla and `xlmhg` get a calibrated p-value from an exact formula instead of shuffling; `xlmhg`'s formula already covers the `X`/`L` cutoff restriction that OHG also uses. OHG's test adds one more ingredient: it treats tied genes as one block, so a cutoff can only fall between blocks. Shuffling scores whatever the test actually does, ties and cap included, so calibration always matches the statistic; an exact formula would have to be re-derived for tie blocks. The price is Monte-Carlo error, which OHG reports and controls (below).
 
-**Spending the shuffles where they matter.** Resolving a tiny p-value precisely takes many shuffles, and doing that for every pathway is wasteful when most will not survive FDR anyway. OHG draws a baseline number of shuffles for all pathways, then keeps shuffling a pathway only until it has seen `target_hits` shuffled sets at least as enriched as itself (Besag and Clifford's sequential p-value, `h / L`). Weak pathways stop almost at once; strong ones continue, which removes the floor that a fixed shuffle count imposes (you can't report a p below `1/(shuffles+1)`). 
+**Spending the shuffles where they matter.** Resolving a tiny p-value precisely takes many shuffles, and doing that for every pathway is wasteful when most will not survive FDR anyway. OHG draws a baseline number of shuffles for all pathways, then keeps shuffling a pathway only until it has seen `target_hits` shuffled sets at least as enriched as itself (Besag and Clifford's sequential p-value). Weak pathways stop almost at once; strong ones continue, which removes the floor that a fixed shuffle count imposes (you can't report a p below `1/(shuffles+1)`). 
 
 **Two settings control the precision.** `target_hits` is the number of exceedances after which a pathway stops, so its relative Monte-Carlo error is about `1/sqrt(target_hits)`: 32% at 10, 14% at 50 (the default) and 10% at 100. `n_perm_max` is the cap on shuffles. A pathway that reaches the cap first gets `(exceedances + 1)/(shuffles + 1)`. Both are fixed before any shuffling, which keeps the p-value valid; every row of this table gives a valid test:
 
@@ -201,12 +192,12 @@ OHG fixes this by asking the empirical question instead: shuffle the genes, run 
 |---|---|---|
 | Exploratory | `10` | automatic |
 | Default | `50` | automatic |
-| Publication | `100` | `5e5` |
+| Higher precision (publication) | `100` | `5e5` |
 | Sensitivity check | `100` | `1e6` |
 
-Which one matters depends on the pathway. The automatic cap is about `n_tests / alpha` shuffles. There, a pathway sitting on the Benjamini-Hochberg threshold at rank *R* expects about *R* exceedances, and one further inside expects fewer. So unless more than `target_hits` pathways are significant, **the significant pathways are all capped**, and `n_perm_max` sets their precision. `target_hits` sets the precision of the pathways that stop before the cap: those with larger p-values and, once the cap is higher, those near the significance line. That is why the publication row raises both.
+Which one matters depends on where a pathway stops. The automatic cap is the larger of 100,000 and `n_tests / alpha`, so in a large collection the most significant pathways often reach it before their `target_hits`-th exceedance (all 47 did in the contrast above). `n_perm_max` then sets their precision, and `target_hits` sets the precision of the pathways that stop earlier. That is why the higher-precision row raises both.
 
-**`resolution_limited = TRUE` is not a warning about the call.** Together with `decision_stable = TRUE` it means the call is settled and only the p-value is limited by the cap: valid, slightly conservative on average, and coarser than a resolved one. The pathways to check are those with `decision_stable = FALSE`. On the contrast above, going from 10 to 50 took 1.4 times as long and cut the calls that changed between seeds from 18 to 4.
+**Reading the two flags.** `resolution_limited = TRUE` says that a p-value rests on fewer than `target_hits` exceedances: valid, slightly conservative on average, and coarse. `decision_stable` is a sensitivity check of the call, not a verdict on it: `TRUE` means that `p_adjust <= alpha` gives the same answer with every p-value at the lower end of its Monte-Carlo interval and with every p-value at the upper end. The intervals cover 95%, so a stable call can still be on the wrong side. In one 20-gene example the exact p-value is 0.048, and a run gives 0.069 with an interval of 0.051 to 0.088: a stable call of not significant. Check the pathways with `decision_stable = FALSE` first, by a run at higher precision whose settings you chose beforehand. A call very close to the threshold can stay open at any setting.
 
 ## Why the cutoff is restricted to the top of the list
 
@@ -214,7 +205,7 @@ Left to roam, the "most enriched cutoff" can land three-quarters of the way down
 
 ## The effect-size column (`NLES`)
 
-The hypergeometric test only counts genes — it asks how many of a pathway's genes are near the top, not how strongly they moved. So two pathways with the same leading edge get the same p-value even if one's genes barely changed and the other's changed dramatically. The **Normalized Leading-Edge Score (`NLES`)** adds that missing magnitude back as its own column. For each pathway, OHG takes the median `|weight|` of the leading-edge genes (`E_obs`) and divides it by the median of the same summary over the leading edges of shuffled gene sets of the same size, scanned from the same end (`E_null`):
+The hypergeometric test only counts genes — it asks how many of a pathway's genes are near the top, not how strongly they moved. So changing the weights alone leaves every p-value as it is, whether a leading edge's genes barely changed or changed dramatically. The **Normalized Leading-Edge Score (`NLES`)** adds that missing magnitude back as its own column. For each pathway, OHG takes the median `|weight|` of the leading-edge genes (`E_obs`) and divides it by the median of the same summary over the leading edges of shuffled gene sets of the same size, scanned from the same end (`E_null`):
 
 ```
 NLES        = E_obs / E_null
@@ -224,13 +215,11 @@ NLES_signed = +NLES for the up end, −NLES for the down end
 
 `NLES` is a descriptive relative magnitude: `1` means the leading edge moved about as much as a typical random leading edge, `2` twice as much, `0.5` half. It is not a p-value, a pathway fold change or evidence of causation, and `NLES = 1` is a reference point, not a threshold. It is never negative, so the sign of `NLES_signed` is always the tested direction, as with GSEA's NES. Rescaling the weights leaves it unchanged. It is a *biological* effect size when `weight` is `|log2FC|` (the recommended choice below); with another weight it is the relative size of that quantity.
 
-The normalization follows the same idea as GSEA's NES — divide the observed score by the center of a size-matched permutation null. The difference is *what* is normalized: GSEA's NES normalizes its enrichment statistic, so significance and magnitude move together, whereas `NLES` normalizes a separate leading-edge magnitude and is never folded into the p-value or the FDR correction.
+The normalization follows GSEA's NES: divide by the center of a size-matched permutation null. NES normalizes the enrichment statistic itself; `NLES` normalizes a separate magnitude that never enters the p-value.
 
-**Magnitude and depth are associated.** The background comes from shuffled leading edges, and a random gene set usually reaches its best cutoff fairly near the top. With the recommended ranking, the top of the list is also where `|log2FC|` tends to be largest. A real pathway whose leading edge reaches deep into the list collects many genes with moderate effects, so it tends to have `NLES < 1` even when it is highly significant. That is an honest reading — its leading-edge genes moved less than a typical random leading edge — but it means `NLES` and `cutoff_rank` are not independent. `NLES` does not correct for depth. Report it together with `E_obs`, `E_null`, `overlap`, `cutoff_rank`, `leading_edge_fraction`, the direction and the sign counts, and `n_perm_nles`, the number of shuffled leading edges behind `E_null`. Two edge cases: a very small `E_null` can give a huge ratio, and a magnitude of exactly 0 has no sign to read, so take the direction from the `direction` column.
+**Magnitude and depth are associated.** The background comes from shuffled leading edges, and a random gene set usually reaches its best cutoff fairly near the top. With the recommended ranking, the top of the list is also where `|log2FC|` tends to be largest. A real pathway whose leading edge reaches deep into the list collects many genes with moderate effects, so it tends to have `NLES < 1` even when it is highly significant. Its leading-edge genes did move less than a typical random leading edge, but `NLES` and `cutoff_rank` are not independent: in the contrast above their rank correlation is −0.63 among the 47 significant pathways. `NLES` does not correct for depth, so do not read a low value as weak evidence or a high one as strong. Report it together with `E_obs`, `E_null`, `overlap`, `cutoff_rank`, `leading_edge_fraction`, the direction and the sign counts, and `n_perm_nles`, the number of shuffled leading edges behind `E_null`. Two edge cases: a very small `E_null` can give a huge ratio, and a magnitude of exactly 0 has no sign to read, so take the direction from the `direction` column.
 
 **Why the median.** Fold changes are dominated by a few genes with very large values, so an average gets hijacked by outliers. The median reflects the *typical* leading-edge gene rather than the loudest one, and since the observed number is a median, the background is a median too. (Set `robust_nles = FALSE` for the mean instead.)
-
-**`NLES_z`: the standardized form.** OHG also reports the robust z-score that `NLES` meant before version 2.0.0, `NLES_z = (E_obs − E_null) / MAD`, with the MAD (a robust spread) of the shuffled leading-edge magnitudes; it is mean/SD with `robust_nles = FALSE`. `NLES < 1` exactly when `NLES_z < 0`. The MAD only enters `NLES_z`, so a background with no spread (for example, constant weights) leaves `NLES` valid and sets `NLES_z` to `NA`.
 
 ## Up, down, or both
 
@@ -302,16 +291,20 @@ Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a
 
 **Ties.** Genes with the exact same `rank_stat` form a block; OHG takes the whole block or none, and puts the genes inside a block in a fixed order (by gene ID), so the order in which you list tied genes never changes any result. The cost is resolution — a metric with big tied blocks (raw `log2FC` with many repeats, or p-values all equal to 1) gives OHG few places to put the cutoff, while a continuous metric like `sign(log2FC) × −log10(p)` lets it place the leading edge precisely.
 
-**When `NLES` is `NA`.** The pathway is always kept with its p-value intact; only the magnitude columns are blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` shuffled sets had a leading edge; `NLES_z` is `NA` too; raise `n_perm_max`, or `n_perm` with `method = "permutation"`), `"zero_null_median"` (the background median is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio). Warnings about these gates come once per run, naming how many pathways each one affected. `NLES_z` is also `NA` when the background has no spread or fewer than `min_nles_support` distinct values.
+**When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` shuffled sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`), `"zero_null_median"` (the background median is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
 
-**What the p-value tests.** The null hypothesis is competitive: the pathway's genes sit no higher in this ranking than random gene sets of the same size. OHG permutes gene labels, not samples, so it treats gene positions as exchangeable and does not model correlation between genes. Correlated genes within a pathway make concentrated placements more likely than the null assumes, so p-values for co-regulated pathways are too small (the numbers are at the top of this page; Wu and Smyth, 2012). The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence, but no correction repairs p-values whose null hypothesis does not fit. Treat agreement with other methods on the same ranking as supporting evidence, not independent validation.
+**Dependence between genes and between pathways.** The p-values are too small for co-regulated pathways (see the top of this page). That is a property of the null hypothesis, and no correction repairs it. The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence.
 
-**Monte-Carlo precision.** `p_ci_low` and `p_ci_high` give a 95% interval for each p-value. It is a pointwise Monte-Carlo interval: it measures shuffling error only, not biological or sampling uncertainty, and it does not cover all pathways at once. `decision_stable = FALSE` marks a pathway whose call (`p_adjust <= alpha`) differs between two extremes, all p-values at their lower ends and all at their upper ends. It never changes a p-value. Before relying on such a call, re-run with the publication settings (`target_hits = 100`, `n_perm_max = 5e5`), chosen before looking at the result. A call very close to the threshold can stay open at any setting.
+**Monte-Carlo precision.** `p_ci_low` and `p_ci_high` give a pointwise 95% interval for each p-value. It measures shuffling error only, not biological or sampling uncertainty, and it does not cover all pathways at once.
 
-**Big jobs.** Set `n_cores > 1` to shuffle in parallel (you need `future` and `furrr` installed). OHG owns the parallel backend itself: it picks a forking `multicore` plan on Linux/macOS — where workers share the large vectors via copy-on-write instead of copying them — and falls back to `multisession` where forking isn't available (e.g. Windows), then restores whatever plan you had on exit. You don't call `future::plan()` yourself; just pass `n_cores`. Results are identical across core counts for a fixed `seed`.
+**Big jobs.** Set `n_cores > 1` to shuffle in parallel (you need `future` and `furrr` installed). OHG picks the parallel backend, forked workers where they are available and separate sessions elsewhere (Windows), and restores your own `future` plan on exit. Results are identical across core counts for a fixed `seed`.
 
 ```r
-res <- ohg_enrichment(de$gene, pathways, n_perm = 5000L, seed = 1, n_cores = 8L)
+res <- ohg_enrichment(
+  de$gene, pathways,
+  rank_stat = de$rank_stat, weight = abs(de$clean_lfc),
+  seed = 1, n_cores = 8L
+)
 ```
 
 ---
@@ -323,7 +316,7 @@ res <- ohg_enrichment(de$gene, pathways, n_perm = 5000L, seed = 1, n_cores = 8L)
 | Input | Type | Notes |
 |---|---|---|
 | `ranked_genes` | character vector | Gene IDs; this list is the background. Missing, empty or whitespace-only IDs (Unicode spaces included) are an error; a duplicated ID keeps the copy with the largest `\|rank_stat\|`, the first one given on a tie. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
-| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. Blank members are dropped; a malformed `.gmt` line is reported by line number. A data frame is not accepted: pass `split(df$gene, df$term)`. |
+| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. Blank members are dropped; a `.gmt` file is read as UTF-8, and a malformed line is reported by line number. A data frame is not accepted: pass `split(df$gene, df$term)`. |
 | `rank_stat` | numeric, aligned to `ranked_genes` | Values OHG orders the genes by (sorted descending for you); its sign sets ties and the inferred direction. Optional. |
 | `weight` | numeric, aligned, finite | Per-gene effect magnitude for `NLES`; the absolute value is used. Optional. |
 
@@ -339,13 +332,12 @@ res <- ohg_enrichment(de$gene, pathways, n_perm = 5000L, seed = 1, n_cores = 8L)
 | `min_hits` | `1` | Minimum pathway genes in the leading edge before a cutoff counts (the `X` restriction). Pathways with fewer genes than this cannot be tested and are left out of the multiple-testing correction. |
 | `p_adjust_method` | `"BH"` | Multiple-testing correction; any method in `stats::p.adjust.methods`. |
 | `n_perm` | `2000` | Baseline shuffles; promising pathways are shuffled further as needed. |
-| `target_hits` | `50` | Exceedances a pathway must reach before its adaptive p-value resolves as `target_hits / L_hit`; larger is more precise and slower (use `100` with `n_perm_max = 5e5` for publication); with `method = "permutation"` it only sets the `resolution_limited` flag. |
-| `n_perm_max` | (automatic) | Cap on shuffles per set size and direction; defaults to `max(1e5, ceil(n_tests / alpha), B0)`, where `B0 = max(n_perm, min_perm_nles)` is the baseline and `n_tests` the pathways times directions tested. It sets the precision of the significant pathways. |
+| `target_hits` | `50` | Exceedances a pathway must reach before its adaptive p-value resolves as `target_hits / L_hit`; larger is more precise and slower; with `method = "permutation"` it only sets the `resolution_limited` flag. |
+| `n_perm_max` | (automatic) | Cap on shuffles per set size and direction; defaults to `max(1e5, ceil(n_tests / alpha), B0)`, where `B0 = max(n_perm, min_perm_nles)` is the baseline and `n_tests` the pathways times directions tested. |
 | `alpha` | `0.05` | Significance level; sets the default `n_perm_max`, and the call that `decision_stable` and the cap warning refer to. |
 | `min_set_size` | `3` | Minimum pathway size to include; does not gate `NLES`. |
-| `min_perm_nles` | `1000` | Minimum shuffled sets with a leading edge before `NLES` and `NLES_z` are reported. When few random sets of a size have one, the baseline is enlarged to reach it (up to `n_perm_max`). |
-| `min_nles_support` | `10` | Minimum distinct background magnitudes before `NLES_z` is reported; does not gate `NLES`. |
-| `robust_nles` | `TRUE` | Median/MAD (`TRUE`) or mean/SD (`FALSE`) for `E_obs`, `E_null` and `NLES_z`. |
+| `min_perm_nles` | `1000` | Minimum shuffled sets with a leading edge before `NLES` is reported; if it is not reached, raise `n_perm`. |
+| `robust_nles` | `TRUE` | Median (`TRUE`) or mean (`FALSE`) for `E_obs` and `E_null`. |
 | `collapse_both` | `FALSE` | With `"both"`, keep the direction with the smaller p-value per pathway, then apply a factor-two penalty. |
 | `method` | `"adaptive"` | Calibration: `"adaptive"` (Besag–Clifford sequential, removes the `1/(n_perm+1)` floor) or `"permutation"` (fixed `n_perm`). |
 | `seed` | `NULL` | Reproducibility: a whole number. With a seed your RNG state is restored afterward; with `NULL` a seed is drawn from your RNG (advancing it by one draw), so repeated calls differ and `set.seed()` before the call reproduces it. |
@@ -365,20 +357,19 @@ One row per pathway (or pathway × direction) with an eligible leading edge, ord
 | `overlap` | pathway genes in the leading edge |
 | `leading_edge_fraction` | `overlap / set_size` (coverage) |
 | `hits_pos`, `hits_neg`, `hits_zero` | leading-edge genes with positive, negative and zero `rank_stat` (`NA` without `rank_stat`) |
-| `neg_log10_mHG`, `mHG_stat` | the raw mHG score (not a p-value) |
+| `neg_log10_mHG` | `−log10` of the raw mHG score (not a p-value) |
 | `p_value`, `p_adjust` | calibrated significance, raw and corrected. `p_value` is `target_hits / L_hit`, or `(n_exceed + 1)/(n_perm_max + 1)` for a capped pathway; with `collapse_both` it is twice that, at most 1 |
 | `p_adjust_method` | the correction used |
 | `n_perm_used` | shuffles spent on this set size and direction |
 | `n_exceed` | shuffled sets at least as enriched as the pathway |
-| `resolution_limited` | `TRUE` if the p-value rests on fewer than `target_hits` exceedances (the shuffle cap was reached first, or with `method = "permutation"` the `n_perm` shuffles held fewer); the p-value is then valid but coarse (not a bound). Normal for significant pathways at the default cap; the call is settled if `decision_stable` is `TRUE` |
+| `resolution_limited` | `TRUE` if the p-value rests on fewer than `target_hits` exceedances (the shuffle cap was reached first, or with `method = "permutation"` the `n_perm` shuffles held fewer); the p-value is then valid but coarse (not a bound). Common among the most significant pathways |
 | `L_hit` | the shuffle at which the `target_hits`-th exceedance occurred; `NA` for a capped pathway |
 | `p_ci_low`, `p_ci_high` | pointwise 95% Monte-Carlo interval for `p_value` |
-| `decision_stable` | `TRUE` if the call `p_adjust <= alpha` is the same with every pathway at its lower end and every pathway at its upper end |
+| `decision_stable` | sensitivity of the call to shuffling error: `TRUE` if `p_adjust <= alpha` is the same with every pathway at its lower end and every pathway at its upper end; it does not say that the call is right |
 | `E_obs` | observed leading-edge magnitude (median absolute weight; mean with `robust_nles = FALSE`) |
 | `E_null` | median (or mean) magnitude of shuffled leading edges (same size and direction) |
 | `n_perm_nles` | shuffled leading edges behind `E_null` |
 | `NLES`, `NLES_signed` | `E_obs / E_null`, unsigned and with the direction's sign |
-| `NLES_z` | robust z-score `(E_obs − E_null) / MAD`, with R's `mad()` scaled by 1.4826 (the meaning of `NLES` before 2.0.0) |
 | `NLES_status` | why `NLES` is or is not reported |
 | `hits` | leading-edge gene IDs, a list column (one character vector per row, in rank order from the tested end) |
 

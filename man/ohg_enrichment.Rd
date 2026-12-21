@@ -178,10 +178,8 @@ sibling add to \code{n_exceed} but do not change its \code{p_value}.}
 was hit first; under \code{method = "permutation"} the \code{n_perm} draws held fewer.
 \code{p_value} is then \code{(n_exceed + 1) / (n_perm_used + 1)}: a valid Monte-Carlo
 p-value, slightly conservative on average, but imprecise. It is not a bound
-on the exact p-value and can sit on either side of it. It does not question
-the call: with \code{decision_stable = TRUE} the call is settled and only the
-p-value is limited by the cap. At the default cap this is the usual state of
-a significant pathway.}
+on the exact p-value and can sit on either side of it. It is common among the
+most significant pathways.}
 \item{\code{L_hit}}{The draw at which the \code{target_hits}-th exceedance occurred,
 so a resolved \code{p_value} is \code{target_hits / L_hit}. \code{NA} for capped pathways
 and under \code{method = "permutation"}.}
@@ -193,11 +191,13 @@ with unlimited permutations), not biological or sampling uncertainty, and
 the intervals do not cover the whole family simultaneously. Under
 \code{collapse_both} it is twice the smaller tail bound at each end, capped at
 1. \code{NA} under \code{method = "permutation"}.}
-\item{\code{decision_stable}}{\code{TRUE} when the call \code{p_adjust <= alpha} is the
-same with the p-values of all pathways at their lower interval ends and with
-all of them at their upper ends; \code{FALSE} marks a borderline call that more
-permutations could change. It never changes a p-value. \code{NA} under
-\code{method = "permutation"}.}
+\item{\code{decision_stable}}{Sensitivity of the call \code{p_adjust <= alpha} to
+Monte-Carlo error: \code{TRUE} when it is the same with the p-values of all
+pathways at their lower interval ends and with all of them at their upper
+ends; \code{FALSE} marks a call that more permutations could change. \code{TRUE} does
+not say that the call agrees with the exact p-value: the intervals cover 95\%,
+so a stable call can still be on the wrong side. It never changes a p-value.
+\code{NA} under \code{method = "permutation"}.}
 \item{\code{E_obs}}{Observed leading-edge magnitude: median of \code{abs(weight)} over
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}
@@ -212,9 +212,9 @@ edge's magnitude in multiples of a typical random leading edge (\code{1} =
 typical, \code{2} = twice). A descriptive relative magnitude, not a significance
 statistic, a pathway-wide fold change or a correction for cutoff depth;
 never negative. A very small positive \code{E_null} can make it very large, so
-read it next to \code{E_obs} and \code{E_null}. Reported separately from significance, but not
-independent of localization: deep, broad leading edges tend to have
-\code{NLES < 1}.}
+read it next to \code{E_obs} and \code{E_null}. Reported separately from significance, but
+not independent of localization: it falls with \code{cutoff_rank} (rank correlation
+-0.63 among the 47 significant pathways of the README example).}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES. A value of 0 has no direction.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
@@ -238,18 +238,17 @@ Set both before the run; every choice gives valid p-values.\tabular{lll}{
    Use \tab \code{target_hits} \tab \code{n_perm_max} \cr
    Exploratory \tab \code{10} \tab \code{NULL} (automatic) \cr
    Default \tab \code{50} \tab \code{NULL} (automatic) \cr
-   Publication \tab \code{100} \tab \code{5e5} \cr
+   Higher precision (publication) \tab \code{100} \tab \code{5e5} \cr
    Sensitivity check \tab \code{100} \tab \code{1e6} \cr
 }
 
 
-The automatic cap is about \code{n_tests / alpha}. At that cap a pathway sitting on the
-Benjamini-Hochberg threshold at rank \code{R} expects about \code{R} exceedances, and one
-further inside the threshold expects fewer. A significant pathway is therefore capped
-unless more than \code{target_hits} pathways are significant, and its precision is
-set by \code{n_perm_max}. \code{target_hits} sets the precision of pathways that resolve before
-the cap: those with larger p-values, and with a higher cap also those near the
-significance boundary. To settle more calls, raise both.
+The automatic cap is the larger of 100,000 and \code{n_tests / alpha} (and the baseline).
+In a large collection the most significant pathways often reach it before their
+\code{target_hits}-th exceedance; \code{n_perm_max} then sets their precision. \code{target_hits} sets
+the precision of pathways that resolve before the cap: those with larger p-values, and
+with a higher cap also those near the significance boundary. To make more calls stable,
+raise both.
 }
 
 \examples{
