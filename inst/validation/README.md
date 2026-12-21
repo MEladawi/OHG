@@ -1,8 +1,8 @@
 # Validation
 
 Scripts behind the statistical claims for the p-values, and the README case study. They
-are part of the source tree and are left out of the package build. The results of the
-reported runs are in [RESULTS.md](RESULTS.md).
+are part of the source tree and are left out of the package build. Each script prints its
+results.
 
 Run them against an *installed* build, because the parallel workers load it. Every
 script takes `--name=value` arguments; `--lib=path` puts a library first. Each one prints
