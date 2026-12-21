@@ -227,3 +227,37 @@ test_that("the default cap never sits below a large baseline", {
   )
   expect_true(all(res$n_perm_used >= 100001L))
 })
+
+test_that("orientations sharing their null draws give byte-identical rows", {
+  # On an untied ranking the up and down groups of one set size open the same
+  # keyed stream and draw the same blocks, so a "both" run draws each block once
+  # and scores it for both. Separate up and down runs draw per orientation; every
+  # column but the family-dependent ones must match them exactly.
+  set.seed(8)
+  N <- 300L
+  genes <- paste0("g", seq_len(N))
+  rs <- rnorm(N)
+  w <- abs(rnorm(N))
+  top <- genes[order(rs, decreasing = TRUE)]
+  sets <- list(
+    UP = top[c(1:4, 30:37)], DN = top[c(N - 0:5, 100:105)],
+    MIX = c(top[1:3], top[N - 0:2], sample(genes, 6)), R = sample(genes, 12),
+    R15 = sample(genes, 15)
+  )
+  run <- function(direction, n_cores = 1L) {
+    ohg_enrichment_quiet(genes, sets,
+      rank_stat = rs, weight = w, direction = direction,
+      n_perm = 200L, min_perm_nles = 100L, n_perm_max = 20000L,
+      h_max = 10L, seed = 5, n_cores = n_cores
+    )
+  }
+  both <- run("both")
+  sep <- rbind(run("up"), run("down"))
+  key <- function(x) order(x$pathway, x$direction)
+  cols <- setdiff(names(both), c("p_adjust", "decision_stable"))
+  expect_identical(both[key(both), cols], sep[key(sep), cols])
+  expect_true(any(both$n_perm_used > 200L)) # later rounds were shared too
+  skip_if_not_installed("furrr")
+  skip_if_not_installed("future")
+  expect_identical(run("both", n_cores = 2L), both)
+})

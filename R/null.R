@@ -162,8 +162,23 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
     assign(".Random.seed", rng_state, envir = .GlobalEnv) # resume where we stopped
   }
   nb <- ohg_permutation_null(N, m, n_new, boundaries, L = L, X = X)
+  .adaptive_score_increment(
+    nb, get(".Random.seed", envir = .GlobalEnv), obs_log_stats, c_prev,
+    b_used_prev, target_hits,
+    weight = weight, robust = robust, pos_quota = pos_quota
+  )
+}
+
+# Score one block of null draws `nb` (from ohg_permutation_null) for one group of
+# pathways: the second half of .adaptive_draw_increment, split out so one block can
+# be scored for several groups that drew the identical block (the up and down
+# orientations of one set size open the same keyed stream; see run_adaptive).
+# `rng_state` is the stream state after the block, returned unchanged. Internal.
+.adaptive_score_increment <- function(nb, rng_state, obs_log_stats, c_prev,
+                                      b_used_prev, target_hits,
+                                      weight = NULL, robust = TRUE,
+                                      pos_quota = NULL) {
   lsb <- nb$log_stat_b
-  new_state <- get(".Random.seed", envir = .GlobalEnv)
   delta_c <- integer(length(obs_log_stats))
   L_hit <- rep(NA_integer_, length(obs_log_stats))
   pos <- if (is.null(pos_quota)) NULL else vector("list", length(obs_log_stats))
@@ -185,7 +200,7 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
     .eb_from_leidx(nb$le_idx_b, weight, robust)
   }
   list(
-    delta_c = delta_c, L_hit = L_hit, rng_state = new_state,
+    delta_c = delta_c, L_hit = L_hit, rng_state = rng_state,
     delta_E_b = delta_E_b, pos = pos
   )
 }

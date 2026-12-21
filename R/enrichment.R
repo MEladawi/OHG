@@ -576,28 +576,65 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       }, logical(1)))
       if (length(active) == 0L) break
 
-      draw_one <- function(g) {
-        .adaptive_draw_increment(
-          g$obs, g$m, v$N, g$ctx$boundaries,
-          n_new = b_target - g$b_used, rng_state = g$rng_state,
-          c_prev = g$c, b_used_prev = g$b_used, seed = aseed,
-          target_hits = target_hits, L = L, X = X,
-          # NLES null from the baseline B0 draws only (first round): the
-          # denominator must not depend on how long the group kept ramping,
-          # i.e. on the stopping rule or on other pathways of the same size.
-          weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
-          robust = robust_nles,
-          pos_quota = pmax(0L, h_max - lengths(g$ex_pos))
-        )
+      # Groups of one set size whose tie boundaries match open the same keyed
+      # stream and advance it in lockstep, so while they hold the same stream
+      # state (always in the first round) their next block of draws is identical:
+      # draw it once and score it for each of them. Each group keeps its own
+      # counts, positions and NLES null (weights are direction-specific), so the
+      # result is byte-identical to drawing per group, at about half the cost for
+      # direction = "both" on an untied ranking.
+      bundles <- list()
+      for (gi in active) {
+        g <- groups[[gi]]
+        hit <- 0L
+        for (bi in seq_along(bundles)) {
+          h <- groups[[bundles[[bi]][1L]]]
+          if (h$m == g$m && h$b_used == g$b_used &&
+            identical(h$ctx$boundaries, g$ctx$boundaries) &&
+            identical(h$rng_state, g$rng_state)) {
+            hit <- bi
+            break
+          }
+        }
+        if (hit > 0L) {
+          bundles[[hit]] <- c(bundles[[hit]], gi)
+        } else {
+          bundles <- c(bundles, list(gi))
+        }
       }
-      drawn <- if (use_par) {
+      draw_bundle <- function(gs) {
+        g1 <- gs[[1L]]
+        if (is.null(g1$rng_state)) {
+          set.seed(.keyed_seed(aseed, g1$m)) # first draw: open the stream keyed to m
+        } else {
+          assign(".Random.seed", g1$rng_state, envir = .GlobalEnv)
+        }
+        nb <- ohg_permutation_null(
+          v$N, g1$m, b_target - g1$b_used, g1$ctx$boundaries, L = L, X = X
+        )
+        state <- get(".Random.seed", envir = .GlobalEnv)
+        lapply(gs, function(g) {
+          .adaptive_score_increment(
+            nb, state, g$obs, g$c, g$b_used, target_hits,
+            # NLES null from the baseline B0 draws only (first round): the
+            # denominator must not depend on how long the group kept ramping,
+            # i.e. on the stopping rule or on other pathways of the same size.
+            weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
+            robust = robust_nles,
+            pos_quota = pmax(0L, h_max - lengths(g$ex_pos))
+          )
+        })
+      }
+      bundle_groups <- lapply(bundles, function(b) groups[b])
+      drawn_b <- if (use_par) {
         furrr::future_map(
-          groups[active], draw_one,
+          bundle_groups, draw_bundle,
           .options = furrr::furrr_options(seed = TRUE)
         )
       } else {
-        lapply(groups[active], draw_one)
+        lapply(bundle_groups, draw_bundle)
       }
+      drawn <- unlist(drawn_b, recursive = FALSE)[match(active, unlist(bundles))]
       for (k in seq_along(active)) {
         gi <- active[k]
         d <- drawn[[k]]
