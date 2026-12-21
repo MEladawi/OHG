@@ -217,7 +217,7 @@ p-values, cutoffs and leading edges can differ from 1.0.0 for some pathways.
 * The README comparison with GSEA was rerun with this version and rewritten. The earlier
   text said that OHG calls have more compact leading edges and that OHG reports a broad
   program with fewer redundant terms; the rerun does not support either statement.
-* `inst/validation/` in the repository holds the scripts behind the
+* `inst/validation/` in the repository holds the scripts and results behind the
   statistical claims: exact level and interval coverage on a dense grid of thresholds,
   and false-discovery rates for both tails, tied and overlapping sets. It is not part
   of the package build.
