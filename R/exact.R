@@ -26,19 +26,58 @@
   # every placement with an eligible cutoff reaches it.
   u <- unique(s[.log_cut(s) < 0])
   ends <- if (!is.null(block_end)) unique(block_end[block_end <= L])
+  deepest <- if (is.null(ends)) L else max(0L, ends) # no cutoff lies deeper
   # no eligible cutoff at all: X out of reach, or a first tie block that crosses L
-  if (length(u) == 0L || X > min(m, L) || (!is.null(ends) && length(ends) == 0L)) {
+  if (length(u) == 0L || X > min(m, deepest)) {
     return(p)
   }
+  # Union bound: each of at most L cutoffs is reached with probability at most exp(cut),
+  # so a score whose L * exp(cut) lies below .P_FLOOR has its p-value at the floor. The
+  # margin covers the rounding of phyper().
+  pu <- rep(.P_FLOOR, length(u))
+  todo <- which(.log_cut(u) + log(L) > log(.P_FLOOR) - 1e-9)
   # The tables below have up to L rows and one column per score: about 2 million cells
-  # per chunk bounds the memory whatever the number of sets. The columns do not interact.
+  # per chunk bounds the memory whatever the number of sets.
   chunk <- max(1, floor(2e6 / L))
-  pu <- lapply(split(u, ceiling(seq_along(u) / chunk)), function(v) {
-    .crossing_p(.critical_cutoffs(v, m, N, L, X, ends), m, N, L, X)
-  })
+  for (i in .split_by_rows(todo, .overlap_rows(u[todo], m, N, deepest, X))) {
+    for (j in split(i, ceiling(seq_along(i) / chunk))) {
+      pu[j] <- .crossing_p(.critical_cutoffs(u[j], m, N, L, X, ends), m, N, L, X)
+    }
+  }
   hit <- match(s, u)
-  p[!is.na(hit)] <- unlist(pu, use.names = FALSE)[hit[!is.na(hit)]]
+  p[!is.na(hit)] <- pu[hit[!is.na(hit)]]
   p
+}
+
+# The number of overlap rows q = X, X + 1, ... that .critical_cutoffs() keeps for each
+# score alone: up to the first overlap that reaches the score at the deepest cutoff
+# `deepest`. Internal.
+.overlap_rows <- function(s, m, N, deepest, X) {
+  q <- X:min(m, deepest)
+  tail <- stats::phyper(q - 1, m, N - m, deepest, lower.tail = FALSE, log.p = TRUE)
+  vapply(.log_cut(s), function(cut) match(TRUE, tail <= cut, nomatch = length(q)), 1L)
+}
+
+# The pass tracks, for every column, as many hit counts as its strongest score needs, so
+# one strong score beside many weak ones makes it slow for all. The columns do not
+# interact, so the scores `i` can be passed in two groups, split by the overlap rows each
+# needs (`rows`), with the same values. The split is made only where it saves more than
+# `pass` cells (rows times columns): a smaller saving did not pay for the second pass on
+# the 352 set sizes of a 19,484-gene case study. Internal.
+.split_by_rows <- function(i, rows, pass = 500) {
+  o <- order(rows)
+  r <- rows[o]
+  n <- length(r)
+  if (n < 2L) {
+    return(list(i))
+  }
+  low <- seq_len(n - 1L) # size of the low group
+  saving <- r[n] * low - r[low] * low - pass
+  if (max(saving) <= 0) {
+    return(list(i))
+  }
+  k <- which.max(saving)
+  list(i[o[seq_len(k)]], i[o[-seq_len(k)]])
 }
 
 # The critical cutoffs: a matrix with one column per score and one row per overlap
@@ -50,19 +89,20 @@
   cut <- .log_cut(s)
   # Every score starts the search at the same (q, k) pairs: phyper() once per pair.
   reaches <- function(q, k, cut) {
-    pair <- (q - 1) * L + k # in double precision: q * L can exceed the integer range
+    pair <- (as.double(q) - 1) * L + k # q * L can exceed the integer range
     u <- which(!duplicated(pair))
     tail <- stats::phyper(q[u] - 1, m, N - m, k[u], lower.tail = FALSE, log.p = TRUE)
     tail[match(pair, pair[u])] <= cut
   }
-  q <- X:min(m, L)
-  q <- q[seq_len(match(TRUE, reaches(q, rep(L, length(q)), min(cut)), nomatch = length(q)))]
+  deepest <- if (is.null(ends)) L else max(ends) # no cutoff lies deeper
+  q <- X:min(m, deepest)
+  q <- q[seq_len(match(TRUE, reaches(q, rep(deepest, length(q)), min(cut)), nomatch = length(q)))]
   # Bisection for every overlap and score. q hits need at least q ranks, so the search is
-  # over q..L, and q - 1 stands for "none".
+  # over q..deepest, and q - 1 stands for "none".
   Q <- rep.int(q, length(s))
   cut <- rep(cut, each = length(q))
   lo <- Q - 1L
-  hi <- rep.int(as.integer(L), length(Q))
+  hi <- rep.int(as.integer(deepest), length(Q))
   open <- which(lo < hi)
   while (length(open) > 0L) {
     mid <- lo[open] + (hi[open] - lo[open] + 1L) %/% 2L

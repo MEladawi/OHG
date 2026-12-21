@@ -157,6 +157,27 @@ test_that("a score within the tolerance of 0 has p = 1, as every placement reach
   expect_identical(.exact_p(c(-5e-13, -1e-13), 5L, 500L, 10L, 3L), c(1, 1))
 })
 
+test_that("scores certain to land at the floor skip the pass, with the same value", {
+  # 400 hits in the top 400 of 2000: about -1000 nats, so L * exp(score) < .P_FLOOR
+  s <- -lchoose(2000, 400)
+  expect_lt(.log_cut(s) + log(500), log(.P_FLOOR))
+  expect_identical(.exact_p(s, 400L, 2000L, 500L), .P_FLOOR)
+  expect_identical(
+    .crossing_p(.critical_cutoffs(s, 400L, 2000L, 500L, 1L), 400L, 2000L, 500L, 1L), .P_FLOOR
+  )
+})
+
+test_that("a strong score beside weak ones leaves every value unchanged", {
+  # scores are passed in groups by the number of overlap rows they need
+  set.seed(8)
+  for (be in list(NULL, .block_ends(tie_boundaries(rep(600:1, each = 5)), 3000L)[1:750])) {
+    s <- c(-stats::rexp(20, 0.3), -80, -300, -lchoose(3000, 200))
+    p <- .exact_p(s, 200L, 3000L, 750L, 2L, be)
+    expect_identical(p, vapply(s, function(x) .exact_p(x, 200L, 3000L, 750L, 2L, be), 1))
+    expect_identical(p[23], .P_FLOOR)
+  }
+})
+
 test_that("a large tied ranking agrees with direct sampling and with separate runs", {
   set.seed(6)
   N <- 12000L
