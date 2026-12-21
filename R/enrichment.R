@@ -1,7 +1,4 @@
-# Assemble one result-tibble row from a scored (pathway, direction). Both scoring
-# engines (fixed-B and adaptive) emit the same column schema; only the p-value and
-# permutation-accounting columns differ, so they are passed in. Keeping the schema
-# in one place stops the two paths drifting apart. `rs` is the run's rank_stat in
+# Assemble one result-tibble row from a scored (pathway, direction). `rs` is the run's rank_stat in
 # the run's order (NULL without one): the signs of the hits' rank_stat are counted,
 # because `direction` names the tested end of the list, not the sign of its genes.
 # Internal helper.
@@ -491,280 +488,65 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     )
   })
 
+  # `map` runs its function on the workers, or here. The per-size streams are keyed
+  # to m inside the function, so the results do not depend on which one it is.
+  map <- if (use_par) {
+    function(...) {
+      furrr::future_map(..., .options = furrr::furrr_options(seed = TRUE))
+    }
+  } else {
+    lapply
+  }
   by_size <- split(pruned$kept, vapply(pruned$kept, `[[`, integer(1), "m"))
-  sizes <- as.integer(names(by_size))
-
-  # Fixed-B path (method = "permutation"): one parallel unit per distinct set size.
-  # A worker draws that size's null once (reused across tails when boundaries
-  # match) and scores every pathway and direction; RNG is keyed to m so results
-  # are identical sequentially or in parallel and across worker counts.
-  score_size_fixed <- function(sets_m, m) {
-    fixed_cache <- list() # null draws keyed by boundaries
-    rows_m <- list()
-    gates_m <- list() # NLES gates per direction, for the one run-level warning
-    for (ctx in dir_ctx) {
-      stats <- lapply(sets_m, function(set) {
-        .observed_stat(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
-      })
-      # unname so imap() below indexes by position, not by pathway name
-      keep <- unname(which(vapply(stats, function(s) s$overlap >= 1L, logical(1))))
-      if (length(keep) == 0L) next
-      obs <- vapply(stats[keep], `[[`, numeric(1), "log_stat")
-
-      nb <- NULL
-      for (nc in fixed_cache) {
-        if (identical(nc$boundaries, ctx$boundaries)) {
-          nb <- nc$nb
-          break
-        }
-      }
-      if (is.null(nb)) {
-        set.seed(.keyed_seed(seed, m)) # stream keyed to m, not order
-        nb <- ohg_permutation_null(v$N, m, n_perm, ctx$boundaries, L = L, X = X)
-        fixed_cache <- c(
-          fixed_cache, list(list(boundaries = ctx$boundaries, nb = nb))
-        )
-      }
-      c_exc <- vapply(obs, function(o) sum(.log_le(nb$log_stat_b, o)), integer(1))
-
-      summ <- if (is.null(v$weight)) {
-        NULL
-      } else {
-        .nles_null_summary(
-          nb$le_idx_b, ctx$w, robust_nles, min_perm_nles, min_nles_support,
-          warn = FALSE
-        )
-      }
-      if (!is.null(summ)) {
-        gates_m <- c(gates_m, list(list(gate = summ$gate, n = length(keep))))
-      }
-      rows_m <- c(rows_m, lapply(seq_along(keep), function(i) {
-        j <- keep[i]
-        st <- stats[[j]]
-        set <- sets_m[[j]]
-        eff <- .nles_from_summary(st$le_idx, ctx$w, ctx$dir_sign, summ)
-        .result_row(
-          names(sets_m)[j], ctx$label, set$m, st, ctx$rg, ctx$rs, eff,
-          p_value = (1 + c_exc[i]) / (1 + n_perm), n_perm_used = n_perm,
-          n_exceed = c_exc[i], resolution_limited = c_exc[i] < target_hits
-        )
-      }))
-    }
-    list(rows = rows_m, gates = gates_m)
-  }
-
-  # Adaptive path (method = "adaptive"): a sequential Besag-Clifford ramp. Every
-  # (set size, orientation) group advances in lockstep geometric rounds, resolving
-  # each pathway to `target_hits` exceedances (Besag-Clifford h/L). A group keeps
-  # drawing while any of its pathways is still ramping, doubling the budget each
-  # round and capping at n_perm_max.
-  run_adaptive <- function() {
-    # Base seed for the per-m streams (seed = NULL was resolved to a drawn seed
-    # above, so it is always set here).
-    aseed <- seed
-
-    prep_group <- function(sets_m, m, ctx) {
-      stats <- lapply(sets_m, function(set) {
-        .observed_stat(ctx$rg, set$genes, v$N, boundaries = ctx$boundaries, L = L, X = X)
-      })
-      keep <- unname(which(vapply(stats, function(s) s$overlap >= 1L, logical(1))))
-      if (length(keep) == 0L) {
-        return(NULL)
-      }
-      obs_named <- vapply(stats[keep], `[[`, numeric(1), "log_stat")
-      list(
-        m = m, ctx = ctx, sets_m = sets_m, keep = keep, stats = stats,
-        obs = obs_named,
-        n = length(keep), b_used = 0L,
-        # Baseline draws (first round). With a weight they also have to give the
-        # NLES null enough non-empty leading edges, if the cap leaves room for that.
-        b0 = if (is.null(ctx$w)) {
-          n_perm0
-        } else {
-          need <- .nles_draws_needed(min_perm_nles, m, v$N, L, X, ctx$boundaries)
-          if (need <= b_max) max(n_perm0, as.integer(need)) else n_perm0
-        },
-        # `c` carries the pathway names so n_exceed = g$c[i] reproduces the named
-        # scalar the old c_final[i] (from vapply over named g$obs) produced; names
-        # never enter numeric ops (the p-values index positionally/logically).
-        c = stats::setNames(integer(length(keep)), names(obs_named)),
-        L_hit = rep(NA_integer_, length(keep)), rng_state = NULL,
-        E_b = NULL,
-        status = rep("ramping", length(keep)) # ramping|resolved|capped
-      )
-    }
-    # Build all groups for one size (both orientations) -- the observed-statistic
-    # scan is the same O(sets * N) cost as a null draw, so run it on the workers
-    # (one size per task), not serially in the orchestrator.
-    build_size <- function(sets_m, m) {
-      out <- list()
-      for (ctx in dir_ctx) {
-        g <- prep_group(sets_m, m, ctx)
-        if (!is.null(g)) out <- c(out, list(g))
-      }
-      out
-    }
-    groups <- unname(unlist(if (use_par) {
-      furrr::future_map2(
-        by_size, sizes, build_size,
-        .options = furrr::furrr_options(seed = TRUE)
-      )
-    } else {
-      Map(build_size, by_size, sizes)
-    }, recursive = FALSE))
-    if (length(groups) == 0L) {
-      return(list())
-    }
-
-    # Draws a group should have after its next round: its baseline, then doubling up
-    # to the cap (in double arithmetic, so the product cannot overflow).
-    next_target <- function(g) {
-      if (g$b_used == 0L) g$b0 else as.integer(min(2 * as.double(g$b_used), b_max))
-    }
-    repeat {
-      active <- which(vapply(groups, function(g) {
-        any(g$status == "ramping") && g$b_used < b_max
-      }, logical(1)))
-      if (length(active) == 0L) break
-
-      # Groups of one set size whose tie boundaries match open the same keyed
-      # stream with the same baseline and advance it in lockstep, so while they hold the same stream
-      # state (always in the first round) their next block of draws is identical:
-      # draw it once and score it for each of them. Each group keeps its own
-      # counts and NLES null (weights are direction-specific), so the
-      # result is byte-identical to drawing per group, at about half the cost for
-      # direction = "both" on an untied ranking.
-      bundles <- list()
-      for (gi in active) {
-        g <- groups[[gi]]
-        hit <- 0L
-        for (bi in seq_along(bundles)) {
-          h <- groups[[bundles[[bi]][1L]]]
-          if (h$m == g$m && h$b_used == g$b_used &&
-            identical(h$ctx$boundaries, g$ctx$boundaries) &&
-            identical(h$rng_state, g$rng_state)) {
-            hit <- bi
-            break
-          }
-        }
-        if (hit > 0L) {
-          bundles[[hit]] <- c(bundles[[hit]], gi)
-        } else {
-          bundles <- c(bundles, list(gi))
-        }
-      }
-      draw_bundle <- function(gs) {
-        g1 <- gs[[1L]]
-        if (is.null(g1$rng_state)) {
-          set.seed(.keyed_seed(aseed, g1$m)) # first draw: open the stream keyed to m
-        } else {
-          assign(".Random.seed", g1$rng_state, envir = .GlobalEnv)
-        }
-        nb <- ohg_permutation_null(
-          v$N, g1$m, next_target(g1) - g1$b_used, g1$ctx$boundaries, L = L, X = X
-        )
-        state <- get(".Random.seed", envir = .GlobalEnv)
-        lapply(gs, function(g) {
-          .adaptive_score_increment(
-            nb, state, g$obs, g$c, g$b_used, target_hits,
-            # NLES null from the baseline B0 draws only (first round): the
-            # denominator must not depend on how long the group kept ramping,
-            # i.e. on the stopping rule or on other pathways of the same size.
-            weight = if (is.null(g$rng_state)) g$ctx$w else NULL,
-            robust = robust_nles
-          )
-        })
-      }
-      bundle_groups <- lapply(bundles, function(b) groups[b])
-      drawn_b <- if (use_par) {
-        furrr::future_map(
-          bundle_groups, draw_bundle,
-          .options = furrr::furrr_options(seed = TRUE)
-        )
-      } else {
-        lapply(bundle_groups, draw_bundle)
-      }
-      drawn <- unlist(drawn_b, recursive = FALSE)[match(active, unlist(bundles))]
-      for (k in seq_along(active)) {
-        gi <- active[k]
-        d <- drawn[[k]]
-        groups[[gi]]$c <- groups[[gi]]$c + d$delta_c
-        groups[[gi]]$E_b <- c(groups[[gi]]$E_b, d$delta_E_b)
-        groups[[gi]]$rng_state <- d$rng_state
-        groups[[gi]]$b_used <- next_target(groups[[gi]])
-        # lock L_hit and resolve only pathways crossing target_hits this round
-        newly <- groups[[gi]]$status == "ramping" & !is.na(d$L_hit)
-        groups[[gi]]$L_hit[newly] <- d$L_hit[newly]
-        groups[[gi]]$status[newly] <- "resolved"
-        if (groups[[gi]]$b_used >= b_max) {
-          groups[[gi]]$status[groups[[gi]]$status == "ramping"] <- "capped"
-        }
-      }
-    }
-
-    # Finalize each group from state accumulated during the rounds -- NO redraw.
-    # resolved -> target_hits / L_hit; capped -> (c + 1)/(b_max + 1),
-    # resolution_limited. For resolved rows n_exceed = g$c counts exceedances over
-    # the group's full b_used (it keeps accumulating after a pathway resolves, while
-    # the group stays alive for a deeper sibling). A group that still holds a capped
-    # row has drawn exactly b_max. The NLES null summary comes from g$E_b, which
-    # holds the baseline B0 draws only.
-    finalize_group <- function(g) {
-      resolved <- g$status == "resolved"
-      capped <- g$status == "capped"
-      p_val <- numeric(g$n)
-      ci <- matrix(NA_real_, g$n, 2L)
-      p_val[resolved] <- target_hits / g$L_hit[resolved]
-      ci[resolved, ] <- .nb_interval(target_hits, g$L_hit[resolved])
-      p_val[capped] <- (g$c[capped] + 1) / (g$b_used + 1)
-      ci[capped, ] <- .cp_interval(g$c[capped], g$b_used)
-
-      summ <- if (is.null(v$weight)) {
-        NULL
-      } else {
-        .nles_summary_from_Eb(
-          g$E_b, robust_nles, min_perm_nles, min_nles_support,
-          warn = FALSE
-        )
-      }
-      rows <- lapply(seq_along(g$keep), function(i) {
-        j <- g$keep[i]
-        st <- g$stats[[j]]
-        set <- g$sets_m[[j]]
-        eff <- .nles_from_summary(st$le_idx, g$ctx$w, g$ctx$dir_sign, summ)
-        .result_row(
-          names(g$sets_m)[j], g$ctx$label, set$m, st, g$ctx$rg, g$ctx$rs, eff,
-          p_value = p_val[i],
-          n_perm_used = g$b_used, n_exceed = g$c[i],
-          resolution_limited = capped[i], L_hit = g$L_hit[i],
-          p_ci_low = ci[i, 1L], p_ci_high = ci[i, 2L]
-        )
-      })
-      list(
-        rows = rows,
-        gates = if (is.null(summ)) list() else list(list(gate = summ$gate, n = g$n))
-      )
-    }
-    if (use_par) {
-      furrr::future_map(
-        groups, finalize_group,
-        .options = furrr::furrr_options(seed = TRUE)
-      )
-    } else {
-      lapply(groups, finalize_group)
-    }
-  }
-
-  results <- if (adaptive) {
-    run_adaptive()
-  } else if (use_par) {
+  lists <- lapply(dir_ctx, `[`, c("rg", "boundaries"))
+  groups <- unlist(unname(if (use_par) {
     furrr::future_map2(
-      by_size, sizes, score_size_fixed,
+      by_size, as.integer(names(by_size)), .prep_size,
+      lists = lists, N = v$N, L = L, X = X,
       .options = furrr::furrr_options(seed = TRUE)
     )
   } else {
-    Map(score_size_fixed, by_size, sizes)
-  }
+    Map(.prep_size, by_size, as.integer(names(by_size)),
+      MoreArgs = list(lists = lists, N = v$N, L = L, X = X)
+    )
+  }), recursive = FALSE)
+
+  # Tie blocks as the kernels read them (first L ranks; NULL without ties), weights,
+  # and the baseline draws of the first round. With a weight an adaptive baseline
+  # also has to give the NLES null enough non-empty leading edges, if the cap leaves
+  # room for that. method = "permutation" is one round of exactly n_perm draws.
+  block_ends <- lapply(dir_ctx, function(ctx) {
+    b <- .block_ends(ctx$boundaries, v$N)
+    if (is.null(b)) NULL else b[seq_len(L)]
+  })
+  groups <- lapply(groups, function(g) {
+    ctx <- dir_ctx[[g$d]]
+    b0 <- n_perm0
+    if (adaptive && !is.null(ctx$w)) {
+      need <- .nles_draws_needed(min_perm_nles, g$m, v$N, L, X, ctx$boundaries)
+      if (need <= b_max) b0 <- max(b0, as.integer(need))
+    }
+    c(g, list(block_end = block_ends[[g$d]], w = ctx$w, b0 = b0))
+  })
+  groups <- .run_groups(
+    groups, v$N, L, X, seed, target_hits,
+    b_max = if (adaptive) b_max else n_perm, robust = robust_nles, map = map
+  )
+  results <- lapply(groups, function(g) {
+    ctx <- dir_ctx[[g$d]]
+    summ <- if (is.null(ctx$w)) {
+      NULL
+    } else {
+      .nles_summary_from_Eb(
+        g$E_b, robust_nles, min_perm_nles, min_nles_support,
+        warn = FALSE
+      )
+    }
+    list(
+      rows = .group_rows(g, ctx, adaptive, target_hits, summ),
+      gates = if (is.null(summ)) list() else list(list(gate = summ$gate, n = length(g$pathway)))
+    )
+  })
 
   rows <- unlist(lapply(results, `[[`, "rows"), recursive = FALSE)
   out <- .bind_result_rows(rows)

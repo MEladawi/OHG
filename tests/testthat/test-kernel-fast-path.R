@@ -20,30 +20,48 @@ test_that("ohg_permutation_null matches the kernel golden", {
   }
 })
 
-test_that(".mhg_core_pos matches .mhg_core on random tie-free inputs (incl. X, edges)", {
+test_that("the position kernels are identical to .mhg_core, tied and untied", {
   set.seed(11L)
-  N <- 400L
-  for (rep in seq_len(40L)) {
-    m <- sample.int(150L, 1L)
-    L <- sample(c(40L, 100L, N), 1L)
+  for (rep in seq_len(150L)) {
+    N <- sample(c(12L, 60L, 400L), 1L)
+    m <- sample.int(min(N, 150L), 1L)
+    L <- sample(c(1L, N %/% 10L, N %/% 4L, N), 1L)
     X <- sample(1:4, 1L)
-    pos <- sort(sample.int(N, m))
-    is_hit <- logical(N)
-    is_hit[pos] <- TRUE
-    a <- .mhg_core(is_hit, m, N, seq_len(N), L = L, X = X)
-    b <- .mhg_core_pos(pos, m, N, L = L, X = X)
-    expect_identical(b, a)
+    # distinct ranks, a few ties, heavy ties, one single block
+    n_val <- sample(c(Inf, N, 6, 1), 1L)
+    b <- if (is.infinite(n_val)) {
+      seq_len(N)
+    } else {
+      tie_boundaries(sort(sample.int(n_val, N, replace = TRUE), decreasing = TRUE))
+    }
+    be <- .block_ends(b, N)
+    draws <- lapply(1:4, function(i) sample.int(N, m))
+    ref <- lapply(draws, function(pos) .mhg_core(seq_len(N) %in% pos, m, N, b, L = L, X = X))
+    got <- lapply(draws, function(pos) .mhg_core_pos(sort(pos), m, N, be, L = L, X = X))
+    expect_identical(got, ref)
+    expect_identical(
+      .mhg_log_stats(lapply(draws, function(p) p[p <= L]), m, N, be, L = L, X = X),
+      vapply(ref, `[[`, numeric(1), "log_stat")
+    )
   }
-  # explicit edge: no hits in the top L -> log_stat 0, empty leading edge
-  pos <- c(300L, 350L, 399L)
-  is_hit <- logical(N); is_hit[pos] <- TRUE
+  # no hits at all
   expect_identical(
-    .mhg_core_pos(pos, 3L, N, L = 50L, X = 1L),
-    .mhg_core(is_hit, 3L, N, seq_len(N), L = 50L, X = 1L)
+    .mhg_core_pos(integer(0), 0L, 50L, L = 10L),
+    .mhg_core(logical(50L), 0L, 50L, seq_len(50L), L = 10L)
   )
-  # explicit edge: empty hit set
-  expect_identical(
-    .mhg_core_pos(integer(0), 0L, N, L = 100L, X = 1L),
-    .mhg_core(logical(N), 0L, N, seq_len(N), L = 100L, X = 1L)
-  )
+})
+
+test_that("chunking and dropping the leading edges leave the stream unchanged", {
+  tb <- tie_boundaries(rep(40:1, each = 5))
+  for (b in list(seq_len(200L), tb)) {
+    set.seed(5)
+    ref <- ohg_permutation_null(200L, 12L, 90L, b, L = 50L)$log_stat_b
+    end <- .Random.seed
+    set.seed(5)
+    got <- unlist(lapply(c(40L, 1L, 49L), function(n) {
+      .null_log_stats(200L, 12L, n, .block_ends(b, 200L), 50L, 1L)
+    }))
+    expect_identical(got, ref)
+    expect_identical(.Random.seed, end)
+  }
 })

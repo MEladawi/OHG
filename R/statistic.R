@@ -110,14 +110,15 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   max(1L, as.integer(ceiling(x)))
 }
 
-# Internal mHG kernel shared by ohg_statistic() and ohg_permutation_null().
+# Internal mHG kernel, the definition of the statistic.
 # Given a length-N hit indicator and the candidate cutoff `boundaries`, evaluates
 # the upper-tail hypergeometric only at boundaries that add a new hit (constant q
 # with larger k can only worsen the tail; statistic plan section 2.3) and returns
 # the most-enriched prefix in natural-log space. The single source of truth for
-# the statistic; both the observed and permutation paths call it. The XL-mHG
-# restriction (k <= L, q >= X) is applied HERE so observed and null pass through
-# the identical code path -- the calibration depends on that (amendment A.4).
+# the statistic. The observed path calls it; the permutation null calls the two O(m)
+# twins below, which work on hit positions and are tested to be identical to it on
+# tied and untied lists. The XL-mHG restriction (k <= L, q >= X) must be the same in
+# all three -- the calibration depends on that.
 .mhg_core <- function(is_hit, m, N, boundaries, L = N, X = 1L) {
   pos <- which(is_hit)
   if (length(pos) == 0L) {
@@ -149,35 +150,88 @@ ohg_statistic <- function(ranked_genes, T_eff, N, boundaries = NULL, L = N, X = 
   )
 }
 
-# O(m) tie-free twin of .mhg_core. When every rank is its own tie-block
-# (boundaries == seq_len(N)), the eligible cutoffs are exactly the hit positions in
-# the top L, so the length-N keep/q_all/is_hit machinery collapses to the sorted hit
-# positions `pos`. Byte-identical to .mhg_core on tie-free input; the permutation
-# null passes its already-sorted sample here directly, never materializing is_hit.
-# `pos` must be the ascending hit positions; `m == length(pos)`. Internal kernel.
-.mhg_core_pos <- function(pos, m, N, L = N, X = 1L) {
+# Last position of the tie block of every rank, or NULL when all ranks are distinct
+# (each position is its own block). Internal.
+.block_ends <- function(boundaries, N) {
+  if (length(boundaries) == N) {
+    return(NULL)
+  }
+  rep(as.integer(boundaries), diff(c(0L, boundaries)))
+}
+
+# O(m) twin of .mhg_core on hit positions, for the permutation null. A cutoff that
+# adds a hit is the end of a tie block holding one, so with `block_end` (from
+# .block_ends(); only its first L entries are read) the candidates are the distinct
+# block ends of the hits, and the overlap at each is the number of hits up to it.
+# With distinct ranks (block_end = NULL) they are the hit positions themselves. The
+# length-N hit indicator is never built. Identical to .mhg_core. `pos` must hold the
+# ascending hit positions; `m` is the set size (hits below rank L may be left out of
+# `pos`). Internal kernel.
+.mhg_core_pos <- function(pos, m, N, block_end = NULL, L = N, X = 1L) {
   none <- list(
     log_stat = 0, cutoff = NA_integer_, overlap = 0L, le_idx = integer(0)
   )
-  if (length(pos) == 0L) {
-    return(none)
-  }
   jL <- sum(pos <= L) # hits within the top L (pos is sorted ascending)
-  if (jL < X) {
+  if (jL == 0L || jL < X) {
     return(none) # fewer than X hits in the top L -> not a top hit
   }
-  q <- X:jL # candidate overlaps; the cutoffs are the hit positions at those ranks
-  k <- pos[q]
+  if (is.null(block_end)) {
+    q <- X:jL # candidate overlaps; the cutoffs are the hit positions at those ranks
+    k <- pos[q]
+  } else {
+    k <- block_end[pos[seq_len(jL)]]
+    q <- which(c(k[-1L] != k[-jL], TRUE)) # last hit of each block
+    q <- q[q >= X & k[q] <= L] # a block that crosses L is not eligible
+    if (length(q) == 0L) {
+      return(none)
+    }
+    k <- k[q]
+  }
   log_pv <- stats::phyper(
     q = q - 1L, m = m, n = N - m, k = k,
     lower.tail = FALSE, log.p = TRUE
   )
   log_stat <- min(log_pv)
-  overlap <- q[max(which(.log_le(log_pv, log_stat)))] # deepest (tolerance-)tied minimum
+  j <- max(which(.log_le(log_pv, log_stat))) # deepest (tolerance-)tied minimum
   list(
     log_stat = log_stat,
-    cutoff = as.integer(pos[overlap]),
-    overlap = as.integer(overlap),
-    le_idx = pos[seq_len(overlap)]
+    cutoff = as.integer(k[j]),
+    overlap = as.integer(q[j]),
+    le_idx = pos[seq_len(q[j])]
   )
+}
+
+# log_stat of .mhg_core_pos for many hit sets at once: `hits` is a list of
+# (unsorted) hit positions, already cut to the top L. One vectorized phyper() call
+# replaces one call per set. Internal kernel.
+.mhg_log_stats <- function(hits, m, N, block_end = NULL, L = N, X = 1L) {
+  out <- numeric(length(hits))
+  n <- lengths(hits)
+  k <- unlist(hits, use.names = FALSE)
+  if (length(k) == 0L) {
+    return(out)
+  }
+  d <- rep.int(seq_along(hits), n)
+  k <- k[order(d, k, method = "radix")]
+  q <- sequence(n)
+  if (is.null(block_end)) {
+    keep <- q >= X
+  } else {
+    k <- block_end[k]
+    last <- length(k)
+    keep <- c(k[-1L] != k[-last] | d[-1L] != d[-last], TRUE) & q >= X & k <= L
+  }
+  if (!all(keep)) {
+    k <- k[keep]
+    q <- q[keep]
+    d <- d[keep]
+  }
+  log_pv <- stats::phyper(
+    q = q - 1L, m = m, n = N - m, k = k,
+    lower.tail = FALSE, log.p = TRUE
+  )
+  o <- order(d, log_pv, method = "radix")
+  first <- o[!duplicated(d[o])]
+  out[d[first]] <- log_pv[first]
+  out
 }

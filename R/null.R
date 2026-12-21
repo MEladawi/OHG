@@ -30,28 +30,39 @@ ohg_permutation_null <- function(N, m, B, boundaries = seq_len(N), L = N, X = 1L
     stop("`N`, `m` and `B` must be whole numbers >= 1, with `m` <= `N`.", call. = FALSE)
   }
   .check_kernel_args(N, boundaries, L, X)
-  # Tie-free (continuous metric): the sampled hit positions ARE the eligible
-  # cutoffs, so the O(m) kernel takes them directly -- never building the length-N
-  # is_hit. Decided once here, not per draw. Tied metrics fall back to .mhg_core.
-  # Both paths consume the identical sample.int() stream, so output is byte-for-byte
-  # unchanged and reproducible across cores for a fixed seed.
-  if (identical(boundaries, seq_len(N))) {
-    draws <- lapply(seq_len(B), function(b) {
-      .mhg_core_pos(sort(sample.int(N, m)), m, N, L = L, X = X)
-    })
-  } else {
-    stat_one <- function(pos) {
-      is_hit <- logical(N)
-      is_hit[pos] <- TRUE
-      .mhg_core(is_hit, m, N, boundaries, L = L, X = X) # shared kernel (statistic.R)
-    }
-    draws <- lapply(seq_len(B), function(b) stat_one(sort(sample.int(N, m))))
-  }
+  draws <- .null_draws(N, m, B, .block_ends(boundaries, N), L, X)
   list(
     log_stat_b = vapply(draws, `[[`, numeric(1), "log_stat"),
-    overlap_b = vapply(draws, function(d) as.integer(d$overlap), integer(1)),
+    overlap_b = vapply(draws, `[[`, integer(1), "overlap"),
     le_idx_b = lapply(draws, `[[`, "le_idx")
   )
+}
+
+# B null draws through the position kernel, one result list per draw. Hits below
+# rank L never matter, so they are dropped before sorting. Every variant below draws
+# with one sample.int(N, m) per permutation and nothing else, so all of them read the
+# same stream. Internal.
+.null_draws <- function(N, m, B, block_end, L, X) {
+  lapply(seq_len(B), function(b) {
+    pos <- sample.int(N, m)
+    .mhg_core_pos(sort.int(pos[pos <= L]), m, N, block_end, L = L, X = X)
+  })
+}
+
+# The log statistics of the same B draws, without the leading edges. Internal.
+.null_log_stats <- function(N, m, B, block_end, L, X) {
+  hits <- lapply(seq_len(B), function(b) {
+    pos <- sample.int(N, m)
+    pos[pos <= L]
+  })
+  .mhg_log_stats(hits, m, N, block_end, L = L, X = X)
+}
+
+# Draws handled at a time: at most 50000, fewer when each draw places many hits in
+# the top L (about two million hit positions per chunk). Bounds memory only; the
+# results do not depend on it. Internal.
+.null_chunk <- function(N, m, L) {
+  as.integer(min(50000, max(1000, floor(2e6 / max(1, m * min(L, N) / N)))))
 }
 
 # A seed must be NULL or a whole number within the integer range: a fraction
@@ -135,83 +146,4 @@ build_nulls <- function(ms, N, B, boundaries, n_cores = 1L, seed = NULL,
     lapply(ms, one)
   }
   stats::setNames(res, as.character(ms))
-}
-
-# Besag-Clifford (1991) sequential Monte-Carlo p-value for ONE pathway, read off a
-# stream of null log-statistics. `obs` is the observed log-statistic; an exceedance
-# is a draw at least as enriched (`log_stat_b <= obs`, up to the .log_le tie
-# tolerance). If the h-th exceedance is
-# reached at draw L, p_hat = h / L (resolved); otherwise the stream is capped and
-# p_hat = (c + 1) / (b_max + 1), flagged resolution_limited: the fixed-B estimate
-# at the cap, valid but imprecise (fewer than h exceedances), not a bound.
-# Do NOT replace this with (1 + c)/(1 + B_used) under adaptive stopping -- that
-# estimator is only valid for a fixed, pre-chosen B. Internal kernel helper.
-.bc_finalize <- function(log_stat_b, obs, h, b_max) {
-  cs <- cumsum(.log_le(log_stat_b, obs))
-  c_final <- cs[length(cs)]
-  if (c_final >= h) {
-    list(
-      p_hat = h / which(cs >= h)[1L],
-      n_exceed = as.integer(c_final), resolution_limited = FALSE
-    )
-  } else {
-    list(
-      p_hat = (c_final + 1) / (b_max + 1),
-      n_exceed = as.integer(c_final), resolution_limited = TRUE
-    )
-  }
-}
-
-# Draw the NEXT `n_new` permutations of the size-`m` null, continuing one resumable
-# RNG stream (seeded `seed + m` on the first call, then resumed from `rng_state`) so
-# the rounds never redraw work already done -- the cumulative stream is identical to
-# a single `set.seed(seed + m); draw(b_used)`, which is what the finalize pass uses
-# to recover leading edges. Returns each pathway's exceedance increment `delta_c`,
-# the global draw index at which it first reaches `target_hits` (`L_hit`, given the
-# carried `c_prev`/`b_used_prev`, NA if not yet), and the advanced `rng_state`.
-# All payloads are small vectors, so a worker ships them back cheaply. Internal.
-.adaptive_draw_increment <- function(obs_log_stats, m, N, boundaries, n_new,
-                                     rng_state, c_prev, b_used_prev, seed,
-                                     target_hits, L = N, X = 1L,
-                                     weight = NULL, robust = TRUE) {
-  if (is.null(rng_state)) {
-    set.seed(.keyed_seed(seed, m)) # first draw: open the stream keyed to m
-  } else {
-    assign(".Random.seed", rng_state, envir = .GlobalEnv) # resume where we stopped
-  }
-  nb <- ohg_permutation_null(N, m, n_new, boundaries, L = L, X = X)
-  .adaptive_score_increment(
-    nb, get(".Random.seed", envir = .GlobalEnv), obs_log_stats, c_prev,
-    b_used_prev, target_hits,
-    weight = weight, robust = robust
-  )
-}
-
-# Score one block of null draws `nb` (from ohg_permutation_null) for one group of
-# pathways: the second half of .adaptive_draw_increment, split out so one block can
-# be scored for several groups that drew the identical block (the up and down
-# orientations of one set size open the same keyed stream; see run_adaptive).
-# `rng_state` is the stream state after the block, returned unchanged. Internal.
-.adaptive_score_increment <- function(nb, rng_state, obs_log_stats, c_prev,
-                                      b_used_prev, target_hits,
-                                      weight = NULL, robust = TRUE) {
-  lsb <- nb$log_stat_b
-  delta_c <- integer(length(obs_log_stats))
-  L_hit <- rep(NA_integer_, length(obs_log_stats))
-  for (i in seq_along(obs_log_stats)) {
-    hits <- .log_le(lsb, obs_log_stats[i])
-    delta_c[i] <- sum(hits)
-    w <- which(c_prev[i] + cumsum(hits) >= target_hits)[1L]
-    if (!is.na(w)) L_hit[i] <- as.integer(b_used_prev + w)
-  }
-  # Group-level NLES null increment: center(abs(weight)[le_idx]) per fresh draw,
-  # via the single shared E_b definition. NULL weight -> no NLES, skip the work.
-  delta_E_b <- if (is.null(weight)) {
-    NULL
-  } else {
-    .eb_from_leidx(nb$le_idx_b, weight, robust)
-  }
-  list(
-    delta_c = delta_c, L_hit = L_hit, rng_state = rng_state, delta_E_b = delta_E_b
-  )
 }

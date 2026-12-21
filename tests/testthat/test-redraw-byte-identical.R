@@ -27,27 +27,55 @@ test_that("signed-weight adaptive result is byte-identical to golden", {
   expect_identical(attr(got, "X_used"), attr(golden, "X_used"))
 })
 
-test_that(".adaptive_draw_increment returns delta_E_b matching a manual draw", {
-  N <- 120L; m <- 8L; n_new <- 150L; seed <- 3L
-  obs <- c(-2.0, -0.5) # two observed log-stats
-  w <- rnorm(N)        # signed weights
-  inc <- .adaptive_draw_increment(
-    obs_log_stats = obs, m = m, N = N, boundaries = seq_len(N), n_new = n_new,
-    rng_state = NULL, c_prev = c(0L, 0L), b_used_prev = 0L, seed = seed,
-    target_hits = 10L, weight = w, robust = TRUE
-  )
-  # Reproduce the SAME draw independently and build E_b via the shared helper.
-  set.seed(seed + m)
-  nb <- ohg_permutation_null(N, m, n_new, seq_len(N))
-  expect_identical(inc$delta_E_b, .eb_from_leidx(nb$le_idx_b, w, TRUE))
-  expect_length(inc$delta_E_b, n_new)
+test_that("the engine equals one continuous stream scored by hand", {
+  # Replay: open the stream of the set size, draw n_perm_used permutations in one go
+  # and compute every reported quantity from them, for a resolved and a capped
+  # pathway, with ties and with weights.
+  set.seed(4)
+  N <- 200L
+  genes <- paste0("g", seq_len(N))
+  rs <- sort(round(rnorm(N), 1), decreasing = TRUE)
+  w <- rnorm(N)
+  ids <- validate_inputs(genes, rs, w)
+  sets <- list(A = ids$ranked_genes[c(3, 9, 30, 44, 90, 120, 150, 180)],
+    TOP = ids$ranked_genes[1:8])
+  r <- suppressWarnings(ohg_enrichment(genes, sets,
+    rank_stat = rs, weight = w, direction = "up", n_perm = 100L, min_perm_nles = 50L,
+    n_perm_max = 3000L, seed = 9
+  ))
+  expect_setequal(r$resolution_limited, c(TRUE, FALSE))
+  expect_identical(unique(r$n_perm_used), 3000L)
+  b <- tie_boundaries(ids$rank_stat)
+  L <- attr(r, "L_used")
+  kind <- RNGkind("L'Ecuyer-CMRG")
+  set.seed(9 + 8)
+  nb <- ohg_permutation_null(N, 8L, 3000L, b, L = L)
+  do.call(RNGkind, as.list(kind))
+  for (i in seq_len(nrow(r))) {
+    obs <- ohg_statistic(ids$ranked_genes, sets[[r$pathway[i]]], N, b, L = L)$log_stat
+    at <- which(.log_le(nb$log_stat_b, obs))
+    expect_identical(r$n_exceed[i], length(at))
+    p <- if (length(at) >= 10L) 10 / at[10] else (length(at) + 1) / 3001
+    expect_identical(r$p_value[i], p)
+    expect_identical(r$L_hit[i], if (length(at) >= 10L) at[10] else NA_integer_)
+    # NLES null: the 100 baseline draws only
+    e <- .eb_from_leidx(nb$le_idx_b[1:100], ids$weight, TRUE)
+    expect_identical(r$E_null[i], stats::median(e))
+    expect_identical(r$n_perm_nles[i], length(e))
+  }
 })
 
-test_that(".adaptive_draw_increment with weight = NULL yields delta_E_b = NULL", {
-  inc <- .adaptive_draw_increment(
-    obs_log_stats = c(-1.0), m = 8L, N = 120L, boundaries = seq_len(120L),
-    n_new = 50L, rng_state = NULL, c_prev = 0L, b_used_prev = 0L, seed = 1L,
-    target_hits = 10L, weight = NULL, robust = TRUE
+test_that("a sampling block needs no state beyond its arguments and stays small", {
+  job <- list(
+    N = 20000L, m = 30L, L = 5000L, X = 1L, block_end = NULL, seed = 1L,
+    rng_state = NULL, b_used = 0L, n_new = 50L, target_hits = 10L, robust = TRUE,
+    groups = list(list(obs = c(-2, -9), c = integer(2), L_hit = rep(NA_integer_, 2), w = NULL))
   )
-  expect_null(inc$delta_E_b)
+  expect_lt(length(serialize(job, NULL)), 2000)
+  out <- .sampling_block(job)
+  expect_named(out, c("rng_state", "groups"))
+  expect_null(out$groups[[1]]$E_b)
+  # the functions sent to workers belong to the namespace, not to a call frame
+  expect_identical(environment(.sampling_block), asNamespace("OHG"))
+  expect_identical(environment(.prep_size), asNamespace("OHG"))
 })

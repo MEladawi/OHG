@@ -84,8 +84,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # Single definition of E_b -- the per-permutation null leading-edge
 # magnitudes -- from leading-edge indices. `weight` (= ctx$w) is SIGNED, so
 # this helper owns the abs; the magnitude axis is always abs(weight). Both the
-# fixed-B path (.nles_null_summary) and the adaptive path
-# (.adaptive_draw_increment) call this, so their E_b match by construction.
+# sampling engine (.sampling_block) and compute_effect() (.nles_null_summary) call
+# this, so their E_b match by construction.
 # Internal kernel helper (cf. .mhg_core).
 .eb_from_leidx <- function(le_idx_b, weight, robust) {
   w <- abs(weight)
@@ -227,10 +227,8 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 }
 
 # Summarize the permutation null of leading-edge magnitudes for ONE set size
-# from a fresh le_idx_b (fixed-B path / compute_effect). Builds E_b via the
-# shared .eb_from_leidx() helper, then delegates to .nles_summary_from_Eb().
-# The hot path (ohg_enrichment, method = "permutation") computes this once per
-# size and reuses it across all pathways of that size. Internal kernel helper
+# from le_idx_b, for compute_effect(). Builds E_b via the shared .eb_from_leidx()
+# helper, then delegates to .nles_summary_from_Eb(). Internal kernel helper
 # (cf. .mhg_core).
 .nles_null_summary <- function(le_idx_b, weight, robust, min_perm_nles,
                                min_nles_support, warn = TRUE) {
@@ -249,7 +247,7 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
       NLES_signed = NA_real_, NLES_z = NA_real_, NLES_status = "no_weight"
     ))
   }
-  E_obs <- summary$center(abs(weight)[le_obs])
+  E_obs <- summary$center(abs(weight[le_obs]))
   status <- if (summary$status != "ok") {
     summary$status
   } else if (!is.finite(E_obs)) {

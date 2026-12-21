@@ -1,41 +1,16 @@
 # Adaptive (Besag-Clifford 1991 sequential Monte-Carlo) p-values.
 
-test_that("Besag-Clifford estimator: h/L when resolved, (c+1)/(B_max+1) when capped", {
+test_that("exceedances are counted up to the stopping draw and beyond", {
   # exceedance = log_stat_b <= obs (smaller log = more enriched); obs = 0 here.
-  stream <- c(1, -1, 1, -1, -1, 1, 1, 1) # <= 0 at draws 2, 4, 5 -> cumsum hits 2 at draw 4
-  r <- .bc_finalize(stream, obs = 0, h = 2L, b_max = 100L)
-  expect_false(r$resolution_limited)
-  expect_equal(r$p_hat, 2 / 4) # 2nd exceedance lands at draw 4
-  expect_equal(r$n_exceed, 3L)
-
-  # only 3 exceedances but h = 5 -> capped at (c + 1)/(B_max + 1)
-  r2 <- .bc_finalize(stream, obs = 0, h = 5L, b_max = 100L)
-  expect_true(r2$resolution_limited)
-  expect_equal(r2$n_exceed, 3L)
-  expect_equal(r2$p_hat, (3 + 1) / (100 + 1))
-})
-
-test_that("the engine inlines the same Besag-Clifford finalize as .bc_finalize", {
-  # finalize_group() computes resolved p = target_hits / L_hit and capped
-  # p = (c + 1)/(b_max + 1) inline rather than calling .bc_finalize. Lock that the
-  # two agree on the same stream so the estimator cannot silently fork in two.
-  obs <- 0
-  set.seed(7)
-  stream <- rnorm(500) # exceedance = stream <= obs; ~50% here, so h is reached
-  h <- 10L
-  b_max <- 1000L
-  ref <- .bc_finalize(stream, obs, h, b_max)
-  L_hit <- which(cumsum(stream <= obs) >= h)[1L]
-  inline_p <- if (!is.na(L_hit)) h / L_hit else (sum(stream <= obs) + 1) / (b_max + 1)
-  expect_false(ref$resolution_limited)
-  expect_equal(inline_p, ref$p_hat) # resolved: h / L
-
-  # Capped: no draw <= obs, so h is never reached -> (c + 1)/(b_max + 1).
-  capped <- rep(1, 50)
-  ref2 <- .bc_finalize(capped, obs, h = 5L, b_max = length(capped))
-  inline_p2 <- (sum(capped <= obs) + 1) / (length(capped) + 1)
-  expect_true(ref2$resolution_limited)
-  expect_equal(inline_p2, ref2$p_hat)
+  stream <- c(1, -1, 1, -1, -1, 1, 1, 1) # <= 0 at draws 2, 4, 5
+  r <- .count_exceedances(stream, c(0, 0, -5), c(0L, 0L, 0L), rep(NA_integer_, 3), 0L, 2L)
+  expect_identical(r$c, c(3L, 3L, 0L))
+  expect_identical(r$L_hit, c(4L, 4L, NA))
+  # carried state: one more exceedance needed, 100 draws before the block; a pathway
+  # that has already stopped keeps its stopping draw and goes on counting
+  r <- .count_exceedances(stream, c(0, 0), c(1L, 5L), c(NA, 77L), 100L, 2L)
+  expect_identical(r$c, c(4L, 8L))
+  expect_identical(r$L_hit, c(102L, 77L))
 })
 
 test_that("adaptive removes the 1/(B0+1) floor for a strong pathway", {
