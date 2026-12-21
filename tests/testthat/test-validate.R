@@ -97,7 +97,7 @@ test_that("control knobs are validated up front", {
   expect_error(run(alpha = 1), "`alpha` must be")
   expect_error(run(max_cutoff_frac = 0), "`max_cutoff_frac` must be")
   expect_error(run(max_cutoff_frac = 1.5), "`max_cutoff_frac` must be")
-  expect_error(run(method = "exact"), "not implemented")
+  expect_error(run(method = "exact"), "should be one of")
   expect_error(run(seed = c(1, 2)), "`seed` must be NULL or a single finite number")
   expect_error(run(seed = NA), "`seed` must be NULL or a single finite number")
   expect_error(run(robust_nles = NA), "`robust_nles` must be TRUE or FALSE")

@@ -29,6 +29,25 @@
   )
 }
 
+# The result schema with zero rows: every column of ohg_enrichment()'s output, in
+# order and with its type. Returned when no pathway has an eligible leading edge.
+# Internal helper.
+.empty_result <- function() {
+  tibble::tibble(
+    pathway = character(0), direction = character(0), tied_tails = logical(0),
+    set_size = integer(0), cutoff_rank = integer(0), overlap = integer(0),
+    leading_edge_fraction = numeric(0), hits_pos = integer(0),
+    hits_neg = integer(0), hits_zero = integer(0), neg_log10_mHG = numeric(0),
+    mHG_stat = numeric(0), p_value = numeric(0), p_adjust = numeric(0),
+    p_adjust_method = character(0), n_perm_used = integer(0),
+    n_exceed = integer(0), resolution_limited = logical(0), h_final = integer(0),
+    L_hit = integer(0), p_ci_low = numeric(0), p_ci_high = numeric(0),
+    decision_stable = logical(0), E_obs = numeric(0), E_null = numeric(0),
+    NLES = numeric(0), NLES_signed = numeric(0), NLES_z = numeric(0),
+    NLES_status = character(0), hits = list()
+  )
+}
+
 #' Ordered hypergeometric (mHG) enrichment
 #'
 #' Runs the ordered / minimum-hypergeometric enrichment test for one ranked gene
@@ -110,9 +129,8 @@
 #'   Bonferroni penalty before adjustment.
 #' @param method One of `"adaptive"` (default; Besag-Clifford sequential
 #'   Monte-Carlo, removing the `1/(n_perm + 1)` floor by spending extra
-#'   permutations only on near-floor pathways), `"permutation"` (fixed-`n_perm`
-#'   empirical p-value), or `"exact"` (the mHG dynamic program, not yet
-#'   implemented).
+#'   permutations only on near-floor pathways) or `"permutation"` (fixed-`n_perm`
+#'   empirical p-value).
 #' @param seed Integer RNG seed, or `NULL` to draw one from the session's RNG.
 #'   With `NULL` each call advances the session RNG by one draw, so repeated calls
 #'   differ, and `set.seed()` before the call makes it reproducible.
@@ -121,7 +139,10 @@
 #'   package sets up the `future` plan itself (multicore where supported, else
 #'   multisession) and restores the caller's plan on exit; just pass `n_cores`.
 #'
-#' @return A tibble, one row per `(pathway[, direction])`, sorted by `p_value`
+#' @return A tibble, one row per `(pathway[, direction])` with an eligible leading
+#'   edge (a tested pathway without one has `p_value = 1`, counts in the
+#'   multiple-testing family and is not listed; when no pathway has one, a 0-row
+#'   tibble with the same columns is returned with a warning), sorted by `p_value`
 #'   (ties by decreasing `neg_log10_mHG`, then `pathway` and `direction`).
 #'   The three reported axes are kept separate and never pre-mixed: significance
 #'   (`p_value`/`p_adjust`), localization (`cutoff_rank`/`leading_edge_fraction`),
@@ -242,10 +263,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
                            min_nles_support = 10L, robust_nles = TRUE,
                            collapse_both = FALSE, method = "adaptive",
                            seed = NULL, n_cores = 1L) {
-  method <- match.arg(method, c("adaptive", "permutation", "exact"))
-  if (method == "exact") {
-    stop("method = 'exact' is not implemented yet.", call. = FALSE)
-  }
+  method <- match.arg(method, c("adaptive", "permutation"))
   adaptive <- method == "adaptive"
 
   # Fail loudly on out-of-range control knobs rather than letting them produce a
@@ -899,7 +917,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     purrr::map2(by_size, sizes, score_size_fixed)
   }
 
-  out <- purrr::list_rbind(unlist(lapply(results, `[[`, "rows"), recursive = FALSE))
+  rows <- unlist(lapply(results, `[[`, "rows"), recursive = FALSE)
+  out <- if (length(rows) > 0L) purrr::list_rbind(rows) else tibble::tibble()
   gates <- unlist(lapply(results, `[[`, "gates"), recursive = FALSE)
   # One warning per run for the NLES gates of every set size and direction.
   if (length(gates) > 0L) {
@@ -909,8 +928,23 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     )
     if (!is.null(msg)) warning(msg, call. = FALSE)
   }
+  # No tested pathway had an eligible leading edge (no hit within the top L, fewer
+  # than X there, or every cutoff blocked by a tie block crossing L): return the
+  # empty result with the full schema rather than an error, so pipelines that bind
+  # results across contrasts keep working.
   if (nrow(out) == 0L) {
-    stop("No pathway had overlap >= 1.", call. = FALSE)
+    warning(sprintf(
+      paste0(
+        "No pathway had an eligible leading edge (at least min_hits = %d hit(s) ",
+        "within the top L = %d ranks); returning an empty result."
+      ),
+      X, L
+    ), call. = FALSE)
+    out <- .empty_result()
+    out$p_adjust_method <- character(0)
+    attr(out, "L_used") <- L
+    attr(out, "X_used") <- X
+    return(out)
   }
 
   # Pick the stronger tail on the RAW p-value first, then apply the x2 penalty:

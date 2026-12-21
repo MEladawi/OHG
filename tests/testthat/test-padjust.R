@@ -155,3 +155,28 @@ test_that("sets smaller than min_hits are not tested and leave the family", {
     "min_hits = 5"
   )
 })
+
+test_that("no eligible leading edge gives a 0-row result with the full schema", {
+  genes <- paste0("g", 1:100)
+  sets <- list(A = genes[90:96], B = genes[c(60, 70, 80)])
+  full <- ohg_enrichment_quiet(genes, c(sets, list(T = genes[1:5])),
+    method = "permutation", n_perm = 200L, seed = 1, direction = "up",
+    weight = runif(100)
+  )
+  for (meth in c("permutation", "adaptive")) {
+    expect_warning(
+      e <- ohg_enrichment(genes, sets,
+        method = meth, n_perm = 200L, min_perm_nles = 100L, seed = 1,
+        direction = "up"
+      ),
+      "No pathway had an eligible leading edge .*top L = 25 ranks"
+    )
+    expect_identical(nrow(e), 0L)
+    expect_identical(names(e), names(full))
+    expect_identical(lapply(e, class), lapply(full, class))
+    expect_identical(attr(e, "L_used"), 25L)
+    expect_identical(attr(e, "X_used"), 1L)
+  }
+  # binds with a non-empty result
+  expect_identical(nrow(rbind(e, full)), nrow(full))
+})

@@ -121,9 +121,8 @@ Bonferroni penalty before adjustment.}
 
 \item{method}{One of \code{"adaptive"} (default; Besag-Clifford sequential
 Monte-Carlo, removing the \code{1/(n_perm + 1)} floor by spending extra
-permutations only on near-floor pathways), \code{"permutation"} (fixed-\code{n_perm}
-empirical p-value), or \code{"exact"} (the mHG dynamic program, not yet
-implemented).}
+permutations only on near-floor pathways) or \code{"permutation"} (fixed-\code{n_perm}
+empirical p-value).}
 
 \item{seed}{Integer RNG seed, or \code{NULL} to draw one from the session's RNG.
 With \code{NULL} each call advances the session RNG by one draw, so repeated calls
@@ -135,7 +134,10 @@ package sets up the \code{future} plan itself (multicore where supported, else
 multisession) and restores the caller's plan on exit; just pass \code{n_cores}.}
 }
 \value{
-A tibble, one row per \code{(pathway[, direction])}, sorted by \code{p_value}
+A tibble, one row per \code{(pathway[, direction])} with an eligible leading
+edge (a tested pathway without one has \code{p_value = 1}, counts in the
+multiple-testing family and is not listed; when no pathway has one, a 0-row
+tibble with the same columns is returned with a warning), sorted by \code{p_value}
 (ties by decreasing \code{neg_log10_mHG}, then \code{pathway} and \code{direction}).
 The three reported axes are kept separate and never pre-mixed: significance
 (\code{p_value}/\code{p_adjust}), localization (\code{cutoff_rank}/\code{leading_edge_fraction}),
