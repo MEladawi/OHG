@@ -30,8 +30,9 @@ compute_effect(
 \item{min_nles_support}{Minimum number of distinct null magnitudes for \code{NLES_z}.}
 }
 \value{
-A list with \code{E_obs}, \code{E_null}, \code{NLES}, \code{NLES_signed}, \code{NLES_z}, and
-\code{NLES_status}.
+A list with \code{E_obs}, \code{E_null}, \code{n_perm_nles} (null draws with a non-empty
+leading edge, the number \code{E_null} rests on), \code{NLES}, \code{NLES_signed}, \code{NLES_z},
+and \code{NLES_status}.
 }
 \description{
 Sizes the observed leading-edge magnitude against the permutation null of

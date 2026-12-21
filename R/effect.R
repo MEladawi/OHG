@@ -40,8 +40,9 @@
 #' @param min_perm_nles Minimum number of null draws with a non-empty leading edge.
 #' @param min_nles_support Minimum number of distinct null magnitudes for `NLES_z`.
 #'
-#' @return A list with `E_obs`, `E_null`, `NLES`, `NLES_signed`, `NLES_z`, and
-#'   `NLES_status`.
+#' @return A list with `E_obs`, `E_null`, `n_perm_nles` (null draws with a non-empty
+#'   leading edge, the number `E_null` rests on), `NLES`, `NLES_signed`, `NLES_z`,
+#'   and `NLES_status`.
 #'
 #' @examples
 #' null <- ohg_permutation_null(N = 100L, m = 8L, B = 1500L)
@@ -57,6 +58,27 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
     le_idx_b, weight, robust, min_perm_nles, min_nles_support
   )
   .nles_from_summary(le_obs, weight, dir_sign, summary)
+}
+
+# Null draws needed so that at least `min_perm_nles` of them have a non-empty leading
+# edge. A draw has one when at least X of its m hits sit at or above the deepest
+# eligible cutoff k (the last tie boundary at or above L), which is a hypergeometric
+# event: with max_cutoff_frac = 0.25 it has probability 0.58 at m = 3, X = 1 and
+# 0.08 at m = 10, X = 5. The number of draws until the min_perm_nles-th such draw is
+# negative binomial, and its 1 - 1e-6 quantile is returned (Inf when the event is
+# impossible). Everything here is fixed before any draw is made and does not involve
+# gene-set membership, so the null stays independent of the results. Internal.
+.nles_draws_needed <- function(min_perm_nles, m, N, L, X, boundaries) {
+  k <- boundaries[boundaries <= L]
+  rate <- if (length(k) == 0L) {
+    0
+  } else {
+    stats::phyper(X - 1L, m, N - m, k[length(k)], lower.tail = FALSE)
+  }
+  if (rate <= 0) {
+    return(Inf)
+  }
+  min_perm_nles + stats::qnbinom(1e-6, min_perm_nles, min(rate, 1), lower.tail = FALSE)
 }
 
 # Single definition of E_b -- the per-permutation null leading-edge
@@ -133,7 +155,7 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   }
 
   list(
-    center = center, E_null = E_null, spread = spread,
+    center = center, E_null = E_null, spread = spread, B = B,
     status = status, z_gated = z_gated, gate = gate
   )
 }
@@ -142,8 +164,10 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 # (`gates`: gate records from .nles_summary_from_Eb; `n_rows`: pathway rows per
 # summary, or NULL for a single standalone summary). One sentence per gate, naming
 # how many set-size/direction groups and rows it hit; NULL when nothing fired.
-# ohg_enrichment() calls it once per run, so a run warns at most once. Internal.
-.nles_gate_message <- function(gates, n_rows, robust, min_perm_nles, min_nles_support) {
+# `raise` names the argument that buys more usable draws. ohg_enrichment() calls it
+# once per run, so a run warns at most once. Internal.
+.nles_gate_message <- function(gates, n_rows, robust, min_perm_nles, min_nles_support,
+                               raise = "`n_perm`") {
   where <- function(k) {
     if (is.null(n_rows)) {
       return("this null")
@@ -164,9 +188,9 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
       paste0(
         "NLES and NLES_z skipped for %s: fewer than min_perm_nles = %d permutations ",
         "had a non-empty leading edge (as few as %d), too few to size the effect ",
-        "reliably. Increase `n_perm`."
+        "reliably. Increase %s."
       ),
-      where(k), min_perm_nles, as.integer(min(B[k]))
+      where(k), min_perm_nles, as.integer(min(B[k])), raise
     ))
   }
   k <- status == "zero_null_median"
@@ -221,7 +245,7 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
 .nles_from_summary <- function(le_obs, weight, dir_sign, summary) {
   if (is.null(weight) || is.null(summary)) {
     return(list(
-      E_obs = NA_real_, E_null = NA_real_, NLES = NA_real_,
+      E_obs = NA_real_, E_null = NA_real_, n_perm_nles = NA_integer_, NLES = NA_real_,
       NLES_signed = NA_real_, NLES_z = NA_real_, NLES_status = "no_weight"
     ))
   }
@@ -246,7 +270,7 @@ compute_effect <- function(le_obs, weight, le_idx_b, dir_sign, robust,
   }
   if (!is.finite(nles_z)) nles_z <- NA_real_
   list(
-    E_obs = E_obs, E_null = summary$E_null, NLES = nles,
+    E_obs = E_obs, E_null = summary$E_null, n_perm_nles = summary$B, NLES = nles,
     NLES_signed = dir_sign * nles, NLES_z = nles_z, NLES_status = status
   )
 }

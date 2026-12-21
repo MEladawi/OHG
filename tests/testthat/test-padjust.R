@@ -41,7 +41,7 @@ test_that("schema columns present; overlap>=1; no duplicate columns", {
     "leading_edge_fraction", "neg_log10_mHG", "mHG_stat", "p_value",
     "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
     "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
-    "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed",
+    "decision_stable", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
     "NLES_z", "NLES_status", "hits", "direction", "tied_tails", "hits_pos",
     "hits_neg", "hits_zero"
   )

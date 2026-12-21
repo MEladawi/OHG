@@ -22,7 +22,8 @@
     resolution_limited = unname(resolution_limited),
     L_hit = L_hit, p_ci_low = p_ci_low, p_ci_high = p_ci_high,
     decision_stable = NA,
-    E_obs = eff$E_obs, E_null = eff$E_null, NLES = eff$NLES,
+    E_obs = eff$E_obs, E_null = eff$E_null, n_perm_nles = eff$n_perm_nles,
+    NLES = eff$NLES,
     NLES_signed = eff$NLES_signed, NLES_z = eff$NLES_z, NLES_status = eff$NLES_status,
     tied_tails = NA,
     hits = rg[st$le_idx]
@@ -57,6 +58,7 @@
     n_exceed = integer(0), resolution_limited = logical(0),
     L_hit = integer(0), p_ci_low = numeric(0), p_ci_high = numeric(0),
     decision_stable = logical(0), E_obs = numeric(0), E_null = numeric(0),
+    n_perm_nles = integer(0),
     NLES = numeric(0), NLES_signed = numeric(0), NLES_z = numeric(0),
     NLES_status = character(0), hits = list()
   )
@@ -88,8 +90,9 @@
 #' @param direction `NULL` (inferred from the `rank_stat` sign), or one of
 #'   `"up"`, `"down"`, `"both"`.
 #' @param p_adjust_method Any `stats::p.adjust.methods`; default `"BH"` (FDR).
-#' @param n_perm Baseline permutations per distinct set size (`B0`). Also the
-#'   fixed permutation count when `method = "permutation"`.
+#' @param n_perm Baseline permutations per distinct set size (`B0`), raised where the
+#'   `NLES` null needs more (see `min_perm_nles`). Also the fixed permutation count
+#'   when `method = "permutation"`.
 #' @param target_hits Exceedances (`h`) a pathway must accumulate before its
 #'   sequential p-value is resolved as `h / L` (`method = "adaptive"`), `L` being
 #'   the draw at which the `h`-th exceedance occurred. `h` is fixed before the run,
@@ -122,7 +125,13 @@
 #'   refer to. Apart from that default cap it never changes a p-value.
 #' @param min_set_size Significance-inclusion floor; does not gate `NLES`.
 #' @param min_perm_nles Minimum permutations with a non-empty leading edge before
-#'   `NLES` and `NLES_z` are reported (a stability gate).
+#'   `NLES` and `NLES_z` are reported (a stability gate). A small set, a high
+#'   `min_hits` or a low `max_cutoff_frac` leaves many null draws without one. Under
+#'   `method = "adaptive"` a run with `weight` therefore sizes the baseline of each
+#'   set size so that enough draws are usable, as long as that fits under
+#'   `n_perm_max`; if it does not, `NLES_status` is `"insufficient_perm"` and raising
+#'   `n_perm_max` is the remedy. Under `method = "permutation"` the draws are fixed,
+#'   so raise `n_perm`.
 #' @param min_nles_support Minimum distinct null magnitudes before `NLES_z` is
 #'   reported. Does not gate `NLES`.
 #' @param robust_nles Median/MAD (default) versus mean/SD for `E_obs`, `E_null`
@@ -225,17 +234,21 @@
 #'       the leading-edge genes (mean when `robust_nles = FALSE`); `NA` when
 #'       `weight` is `NULL`.}
 #'     \item{`E_null`}{Median (mean when `robust_nles = FALSE`) of the permutation
-#'       null of leading-edge magnitudes for the same set size and direction. Under `method = "adaptive"` the null
-#'       is the baseline `B0` draws only, so it does not depend on the stopping rule
-#'       or on other pathways of the same size.}
+#'       null of leading-edge magnitudes for the same set size and direction. Under
+#'       `method = "adaptive"` the null is the baseline draws only, so it does not
+#'       depend on the stopping rule or on other pathways of the same size.}
+#'     \item{`n_perm_nles`}{Null draws with a non-empty leading edge, the number
+#'       `E_null` rests on. `NA` when `weight` is `NULL`.}
 #'     \item{`NLES`}{Normalized leading-edge score, `E_obs / E_null`: the leading
 #'       edge's magnitude in multiples of a typical random leading edge (`1` =
 #'       typical, `2` = twice). A descriptive relative magnitude, not a significance
-#'       statistic; never negative. Reported separately from significance, but not
+#'       statistic, a pathway-wide fold change or a correction for cutoff depth;
+#'       never negative. A very small positive `E_null` can make it very large, so
+#'       read it next to `E_obs` and `E_null`. Reported separately from significance, but not
 #'       independent of localization: deep, broad leading edges tend to have
 #'       `NLES < 1`.}
 #'     \item{`NLES_signed`}{`NLES` times the direction sign (`+` up, `-` down), as
-#'       with GSEA's NES.}
+#'       with GSEA's NES. A value of 0 has no direction.}
 #'     \item{`NLES_z`}{Robust z-score `(E_obs - E_null) / mad(E_b)`, with `mad()`'s
 #'       default consistency constant 1.4826 (`sd(E_b)` when `robust_nles = FALSE`;
 #'       the meaning of `NLES` before version 2.0.0). `NLES < 1` exactly when `NLES_z < 0`. Also `NA`
@@ -563,6 +576,14 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         m = m, ctx = ctx, sets_m = sets_m, keep = keep, stats = stats,
         obs = obs_named,
         n = length(keep), b_used = 0L,
+        # Baseline draws (first round). With a weight they also have to give the
+        # NLES null enough non-empty leading edges, if the cap leaves room for that.
+        b0 = if (is.null(ctx$w)) {
+          n_perm0
+        } else {
+          need <- .nles_draws_needed(min_perm_nles, m, v$N, L, X, ctx$boundaries)
+          if (need <= b_max) max(n_perm0, as.integer(need)) else n_perm0
+        },
         # `c` carries the pathway names so n_exceed = g$c[i] reproduces the named
         # scalar the old c_final[i] (from vapply over named g$obs) produced; names
         # never enter numeric ops (the p-values index positionally/logically).
@@ -595,7 +616,11 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       return(list())
     }
 
-    b_target <- n_perm0
+    # Draws a group should have after its next round: its baseline, then doubling up
+    # to the cap (in double arithmetic, so the product cannot overflow).
+    next_target <- function(g) {
+      if (g$b_used == 0L) g$b0 else as.integer(min(2 * as.double(g$b_used), b_max))
+    }
     repeat {
       active <- which(vapply(groups, function(g) {
         any(g$status == "ramping") && g$b_used < b_max
@@ -603,7 +628,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
       if (length(active) == 0L) break
 
       # Groups of one set size whose tie boundaries match open the same keyed
-      # stream and advance it in lockstep, so while they hold the same stream
+      # stream with the same baseline and advance it in lockstep, so while they hold the same stream
       # state (always in the first round) their next block of draws is identical:
       # draw it once and score it for each of them. Each group keeps its own
       # counts and NLES null (weights are direction-specific), so the
@@ -636,7 +661,7 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
           assign(".Random.seed", g1$rng_state, envir = .GlobalEnv)
         }
         nb <- ohg_permutation_null(
-          v$N, g1$m, b_target - g1$b_used, g1$ctx$boundaries, L = L, X = X
+          v$N, g1$m, next_target(g1) - g1$b_used, g1$ctx$boundaries, L = L, X = X
         )
         state <- get(".Random.seed", envir = .GlobalEnv)
         lapply(gs, function(g) {
@@ -666,21 +691,15 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
         groups[[gi]]$c <- groups[[gi]]$c + d$delta_c
         groups[[gi]]$E_b <- c(groups[[gi]]$E_b, d$delta_E_b)
         groups[[gi]]$rng_state <- d$rng_state
-        groups[[gi]]$b_used <- b_target
+        groups[[gi]]$b_used <- next_target(groups[[gi]])
         # lock L_hit and resolve only pathways crossing target_hits this round
         newly <- groups[[gi]]$status == "ramping" & !is.na(d$L_hit)
         groups[[gi]]$L_hit[newly] <- d$L_hit[newly]
         groups[[gi]]$status[newly] <- "resolved"
-      }
-
-      if (b_target >= b_max) {
-        for (gi in active) {
+        if (groups[[gi]]$b_used >= b_max) {
           groups[[gi]]$status[groups[[gi]]$status == "ramping"] <- "capped"
         }
-        break
       }
-
-      b_target <- as.integer(min(2 * as.double(b_target), b_max)) # no int overflow
     }
 
     # Finalize each group from state accumulated during the rounds -- NO redraw.
@@ -754,7 +773,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   if (length(gates) > 0L) {
     msg <- .nles_gate_message(
       lapply(gates, `[[`, "gate"), vapply(gates, `[[`, integer(1), "n"),
-      robust_nles, min_perm_nles, min_nles_support
+      robust_nles, min_perm_nles, min_nles_support,
+      raise = if (adaptive) "`n_perm_max`" else "`n_perm`"
     )
     if (!is.null(msg)) warning(msg, call. = FALSE)
   }
@@ -851,8 +871,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
     "neg_log10_mHG", "mHG_stat",
     "p_value", "p_adjust", "p_adjust_method", "n_perm_used", "n_exceed",
     "resolution_limited", "L_hit", "p_ci_low", "p_ci_high",
-    "decision_stable", "E_obs", "E_null", "NLES", "NLES_signed", "NLES_z",
-    "NLES_status", "hits"
+    "decision_stable", "E_obs", "E_null", "n_perm_nles", "NLES", "NLES_signed",
+    "NLES_z", "NLES_status", "hits"
   )
   # Ties in p_value are ordered by the sharper statistic, then by name and
   # direction, so the row order is fully determined (radix: locale-independent).

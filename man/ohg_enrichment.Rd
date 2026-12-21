@@ -51,8 +51,9 @@ recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]
 
 \item{p_adjust_method}{Any \code{stats::p.adjust.methods}; default \code{"BH"} (FDR).}
 
-\item{n_perm}{Baseline permutations per distinct set size (\code{B0}). Also the
-fixed permutation count when \code{method = "permutation"}.}
+\item{n_perm}{Baseline permutations per distinct set size (\code{B0}), raised where the
+\code{NLES} null needs more (see \code{min_perm_nles}). Also the fixed permutation count
+when \code{method = "permutation"}.}
 
 \item{target_hits}{Exceedances (\code{h}) a pathway must accumulate before its
 sequential p-value is resolved as \code{h / L} (\code{method = "adaptive"}), \code{L} being
@@ -92,7 +93,13 @@ refer to. Apart from that default cap it never changes a p-value.}
 \item{min_set_size}{Significance-inclusion floor; does not gate \code{NLES}.}
 
 \item{min_perm_nles}{Minimum permutations with a non-empty leading edge before
-\code{NLES} and \code{NLES_z} are reported (a stability gate).}
+\code{NLES} and \code{NLES_z} are reported (a stability gate). A small set, a high
+\code{min_hits} or a low \code{max_cutoff_frac} leaves many null draws without one. Under
+\code{method = "adaptive"} a run with \code{weight} therefore sizes the baseline of each
+set size so that enough draws are usable, as long as that fits under
+\code{n_perm_max}; if it does not, \code{NLES_status} is \code{"insufficient_perm"} and raising
+\code{n_perm_max} is the remedy. Under \code{method = "permutation"} the draws are fixed,
+so raise \code{n_perm}.}
 
 \item{min_nles_support}{Minimum distinct null magnitudes before \code{NLES_z} is
 reported. Does not gate \code{NLES}.}
@@ -202,17 +209,21 @@ permutations could change. It never changes a p-value. \code{NA} under
 the leading-edge genes (mean when \code{robust_nles = FALSE}); \code{NA} when
 \code{weight} is \code{NULL}.}
 \item{\code{E_null}}{Median (mean when \code{robust_nles = FALSE}) of the permutation
-null of leading-edge magnitudes for the same set size and direction. Under \code{method = "adaptive"} the null
-is the baseline \code{B0} draws only, so it does not depend on the stopping rule
-or on other pathways of the same size.}
+null of leading-edge magnitudes for the same set size and direction. Under
+\code{method = "adaptive"} the null is the baseline draws only, so it does not
+depend on the stopping rule or on other pathways of the same size.}
+\item{\code{n_perm_nles}}{Null draws with a non-empty leading edge, the number
+\code{E_null} rests on. \code{NA} when \code{weight} is \code{NULL}.}
 \item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
 edge's magnitude in multiples of a typical random leading edge (\code{1} =
 typical, \code{2} = twice). A descriptive relative magnitude, not a significance
-statistic; never negative. Reported separately from significance, but not
+statistic, a pathway-wide fold change or a correction for cutoff depth;
+never negative. A very small positive \code{E_null} can make it very large, so
+read it next to \code{E_obs} and \code{E_null}. Reported separately from significance, but not
 independent of localization: deep, broad leading edges tend to have
 \code{NLES < 1}.}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
-with GSEA's NES.}
+with GSEA's NES. A value of 0 has no direction.}
 \item{\code{NLES_z}}{Robust z-score \code{(E_obs - E_null) / mad(E_b)}, with \code{mad()}'s
 default consistency constant 1.4826 (\code{sd(E_b)} when \code{robust_nles = FALSE};
 the meaning of \code{NLES} before version 2.0.0). \code{NLES < 1} exactly when \code{NLES_z < 0}. Also \code{NA}
