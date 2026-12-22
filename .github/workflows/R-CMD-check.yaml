@@ -1,9 +1,8 @@
-# R CMD check on Linux, macOS and Windows for every push to dev and every pull request
-# into main. main changes only through pull requests, so a push to main is not checked
-# again. Based on the r-lib/actions check-standard example.
+# R CMD check on Linux, macOS and Windows for pull requests into main: once per push to
+# the pull request's branch. main changes only through pull requests. To check a branch
+# without a pull request, start the workflow by hand (workflow_dispatch). Based on the
+# r-lib/actions check-standard example.
 on:
-  push:
-    branches: [dev]
   pull_request:
     branches: [main]
   workflow_dispatch:
