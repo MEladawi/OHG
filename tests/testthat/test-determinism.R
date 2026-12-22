@@ -25,9 +25,9 @@ test_that("reversing a tied block leaves the whole result unchanged", {
   w <- c(rep(0, 14), runif(N - 14, 0.5, 2))
   sets <- list(A = genes[c(1:6, 40:44)], B = genes[c(3, 9, 30:38)])
   run <- function(o) {
-    suppressWarnings(ohg_enrichment(genes[o], sets,
+    ohg_enrichment_quiet(genes[o], sets,
       rank_stat = rs[o], weight = w[o], direction = "up", n_perm = 1000L, min_perm_nles = 200L, seed = 1
-    ))
+    )
   }
   o_rev <- c(25:1, 26:N)
   expect_identical(run(o_rev), run(seq_len(N)))

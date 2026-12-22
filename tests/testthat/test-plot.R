@@ -6,9 +6,9 @@ test_that("plot marks the same cutoff and overlap as ohg_enrichment, both tails"
   rs <- rnorm(N)
   bot <- genes[order(rs)]
   set <- c(bot[c(1:4, 9, 15)], sample(genes, 6))
-  res <- suppressWarnings(ohg_enrichment(genes, list(S = set),
+  res <- ohg_enrichment_quiet(genes, list(S = set),
     rank_stat = rs, direction = "both"
-  ))
+  )
   for (dir in c("up", "down")) {
     row <- res[res$direction == dir, ]
     if (nrow(row) == 0L) next
