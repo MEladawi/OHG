@@ -46,8 +46,9 @@ pass, no run failed. Runs without an eligible leading edge count as p = 1.
 
 ## False-discovery rate of the deployed rule (`fdr.R`)
 
-2,000 families per cell, Benjamini-Hochberg at 0.05, `direction = "both"`, 500 genes. 20 of 20
-checks pass, no run failed.
+2,000 families per cell, Benjamini-Hochberg at 0.05, `direction = "both"`, 500 genes. 23 of 23
+checks pass (the level of all ten cells, no failed replicate, power in the three mixed
+cells), no run failed.
 
 | signal | design | FDR | SE | power |
 |---|---|---:|---:|---:|
@@ -62,7 +63,10 @@ checks pass, no run failed.
 | 1 set in 4 | 20 sets, collapsed | 0.0400 | 0.0018 | 0.96 |
 | 1 set in 4 | 20 sets, tied, collapsed | 0.0351 | 0.0017 | 0.95 |
 
-With one set in four carrying signal, the expected rate is 0.75 x 0.05 = 0.0375. A planted set
+A planted set draws 40% of its genes from the 60 top or bottom ranks and the rest at random,
+so the random part can add further hits at that end. With one set in four carrying signal,
+BH under independence would give 0.75 x 0.05 = 0.0375; overlap and the two ends of one set
+make that a reference, not an exact target. A planted set
 called at the wrong end is a true pathway with a false direction. That happened 6, 1 and 1 times in
 the three rows, and counting those calls as false gives 0.0405, 0.0401 and 0.0352.
 
@@ -122,16 +126,38 @@ genes with a limit of 15,000 ranks takes 6.6 s for four scores and 58 MB.
 This is one dataset. The agreement shows that both engines compute the same probability; it
 does not show that the calls are biologically right.
 
-## Correlation within a pathway (`correlation_stress.R`)
+## Correlation within a pathway (`correlation_stress.R`, `correlation_family.R`)
 
-A known limitation, not a pass or fail check. 20,000 rankings per row, one 20-gene pathway,
-correlation only within the pathway, no shift in means, exact rejection region at 0.05.
+A known limitation, not a pass or fail check (apart from the rows without correlation).
+20,000 rankings per row, 500 genes, `L = 125`, correlation only within a pathway, no shift
+in means, rejection at 0.05.
 
-| within-pathway correlation | rejection rate | standard error |
-|---:|---:|---:|
-| 0 | 5.08% | 0.16% |
-| 0.05 | 8.15% | 0.19% |
-| 0.10 | 10.80% | 0.22% |
+One 20-gene pathway. "One end" is the upper end alone with its exact rejection region (exact
+size 0.0497); "both ends" is the rule of the quick start, both ends collapsed. Both columns
+come from the same rankings.
+
+| within-pathway correlation | one end | SE | both ends, collapsed | SE |
+|---:|---:|---:|---:|---:|
+| 0 | 5.08% | 0.16% | 5.04% | 0.15% |
+| 0.05 | 8.15% | 0.19% | 10.12% | 0.21% |
+| 0.10 | 10.80% | 0.22% | 15.02% | 0.25% |
+
+A family of 20 disjoint 20-gene pathways and 100 independent background genes, each pathway
+with a correlated component of its own, both ends collapsed. With no shift in means every
+discovery is false for the question whether a pathway is differentially expressed, so the
+rate of families with at least one discovery is the false-discovery rate for that question.
+`ohg_enrichment()` gives the same p-values and decisions as the script on the first 20
+families of every row.
+
+| within-pathway correlation | per pathway | any BH discovery | SE | any BY discovery | SE |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 4.97% | 5.17% | 0.16% | 1.40% | 0.08% |
+| 0.05 | 10.34% | 27.90% | 0.32% | 12.92% | 0.24% |
+| 0.10 | 15.52% | 57.46% | 0.35% | 36.09% | 0.34% |
+
+BY covers dependence between valid p-values; it does not restore validity when genes are
+not exchangeable. These are stress scenarios: none of these rates estimates the error rate
+among the calls of the case study.
 
 ## Several features per gene (`duplicate_stress.R`)
 
@@ -153,7 +179,9 @@ by p-value is the same rule as keeping the largest |z|.
 
 ## Injected errors (`selftest.R`)
 
-9 of 9 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
+13 of 13 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
 status 1 when one replicate is made to fail, and `fdr.R` exits with status 1 when every call is
 dropped; `case_study.R` reports a run with a discovery, one
-without any and an empty one, and does not leave the figure of an earlier run behind.
+without any and an empty one, and does not leave the figure of an earlier run behind. The
+feature collapse of `case_inputs.R` keeps the same rows when the table is reversed and stops
+on a missing or text average expression and on a missing feature id.
