@@ -18,6 +18,7 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 | `correlation_stress.R` | What within-pathway correlation does to a null of exchangeable genes: one pathway, the upper end alone and both ends collapsed. A known limitation, reported rather than tested. | 1 min |
 | `correlation_family.R` | The same for a family of 20 pathways, both ends collapsed: the rate of families with any BH or BY discovery when no gene is shifted. | 1 min |
 | `duplicate_stress.R` | What keeping the strongest of several features per gene does, with no signal: why duplicated ids are an error. Reported, apart from the row with one feature per gene. | 1 min |
+| `readme_shortlist.R` | The two-pass recipe of the README, run as written, gives the rows of a weighted run on every pathway: a list with duplicate names, a `.gmt` path, a `GeneSetCollection`, no significant pathway and, with `--case`, the saved case study. Needs `dplyr`. | 1 min |
 | `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected, and `fdr.R` when no call is made; `case_study.R` reports a run with a discovery, one without and an empty one; the feature collapse of `case_inputs.R` ignores the row order and stops where it cannot decide. | 1 min |
 | `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object, with five seeds of GSEA and three cutoff limits of OHG. | 1 min |
 | `make_goldens.R` | Regenerates the regression fixture of `test-exact.R`. | 1 min |

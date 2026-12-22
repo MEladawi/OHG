@@ -150,7 +150,8 @@
 #'   `RNGkind(normal.kind = "Box-Muller")`, so with that non-default generator the
 #'   `rnorm()` value after a call with `weight` can differ.
 #' @param n_cores Number of processes. With `> 1` the per-size work -- exact p-values and
-#'   null draws -- runs on that many R processes, at most one per set size, which are
+#'   null draws -- runs on up to that many R processes, no more than there are jobs (one
+#'   per set size, two when the ends of a tied list have different tie blocks), which are
 #'   started for the call and stopped after it. The results are identical.
 #'
 #' @return A tibble, one row per `(pathway[, direction])` with an eligible leading

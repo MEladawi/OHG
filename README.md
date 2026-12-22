@@ -341,7 +341,7 @@ Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a
 
 **`NLES` and the seed.** `NLES` divides by a median over `n_perm` random sets, so it moves slightly with `seed`. Use a fixed seed for a reproducible table; to see how much it moves, run a few seeds. Each set size has its own random stream, so the `NLES` of a pathway does not depend on which other pathways you test. The p-values are not affected.
 
-**Big jobs.** Set `n_cores > 1` to run in parallel. OHG starts that many R processes with R's own `parallel` package, at most one per distinct set size, and stops them when the call ends. Results are identical across core counts for a fixed `seed`.
+**Big jobs.** Set `n_cores > 1` to run in parallel. OHG starts up to that many R processes with R's own `parallel` package, no more than it has jobs (one per distinct set size, or two when the ends of a tied list have different tie blocks), and stops them when the call ends. Results are identical across core counts for a fixed `seed`.
 
 ```r
 res <- ohg_enrichment(
@@ -351,24 +351,25 @@ res <- ohg_enrichment(
 )
 ```
 
-Most of the time goes into `NLES`: the p-values alone, with `weight = NULL`, are several times faster (8 s against 33 s on one core for the case study above). When `NLES` is needed only for the significant pathways, run the significance pass on everything, then a weighted run on the shortlist. Each set size has its own random stream, so the second run gives each pathway the same `NLES` as a weighted run on all of them. Keep `p_value` and `p_adjust` from the first run: the second run corrects over the shortlist only.
+Most of the time goes into `NLES`: the p-values alone, with `weight = NULL`, are several times faster (8 s against 33 s on one core for the case study above). When `NLES` is needed only for the significant pathways, run the significance pass on everything, then a weighted run on the shortlist. Each set size has its own random stream, so the second run gives each pathway the same `NLES` as a weighted run on all of them. Keep `p_value` and `p_adjust` from the first run: the second run corrects over the shortlist only. For the quick-start analysis:
 
 ```r
-sig <- ohg_enrichment(de$gene, pathways, rank_stat = de$rank_stat, n_cores = 8L) |>
-  filter(p_adjust <= 0.05)
+pathways <- read_gmt("hallmark.gmt")             # read once; a named list needs no reading
+names(pathways) <- make.unique(names(pathways))  # the names that both runs report
 
-nles <- ohg_enrichment(
-  de$gene, pathways[unique(sig$pathway)],
-  rank_stat = de$rank_stat, weight = abs(de$clean_lfc),
-  seed = 1, n_cores = 8L
-) |>
-  select(pathway, direction, E_obs, E_null, n_perm_nles, NLES, NLES_signed, NLES_status)
-
-res <- sig |>
-  rows_update(nles, by = c("pathway", "direction"), unmatched = "ignore")
+run <- function(sets, ...) {
+  ohg_enrichment(de$gene, sets, rank_stat = de$rank_stat,
+    direction = "both", collapse_both = TRUE, n_cores = 8L, ...)
+}
+res <- run(pathways) |> filter(p_adjust <= 0.05)
+if (nrow(res) > 0) {
+  nles <- run(pathways[res$pathway], weight = abs(de$clean_lfc), seed = 1) |>
+    select(pathway, direction, E_obs, E_null, n_perm_nles, NLES, NLES_signed, NLES_status)
+  res <- rows_update(res, nles, by = c("pathway", "direction"))
+}
 ```
 
-Use the same `direction`, `collapse_both`, `max_cutoff_frac` and `min_hits` in both runs. `unmatched = "ignore"` skips the end of a shortlisted pathway that was not significant.
+`run()` keeps every setting the same in both calls. Read a `.gmt` file once and settle the names before the first run: OHG would make duplicate names unique inside each call, and a shortlist indexed by those names would then miss. For a `GeneSetCollection`, start from `GSEABase::geneIds()`. With both ends kept apart (`collapse_both = FALSE`), add `unmatched = "ignore"` to `rows_update()`: the second run also returns the end of a pathway that was not significant. `inst/validation/readme_shortlist.R` runs this code on several kinds of input and checks it against a weighted run on every pathway.
 
 ---
 
@@ -440,9 +441,9 @@ Subramanian A, et al. (2005). Gene set enrichment analysis. *PNAS* 102(43):15545
 
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values. *Biometrika* 78(2):301–304.
 
-Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for inter-gene correlation. *Nucleic Acids Research* 40(17):e133.
-
 Wu D, Lim E, Vaillant F, Asselin-Labat ML, Visvader JE, Smyth GK (2010). ROAST: rotation gene set tests for complex microarray experiments. *Bioinformatics* 26(17):2176–2182.
+
+Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for inter-gene correlation. *Nucleic Acids Research* 40(17):e133.
 
 ## Citation
 
