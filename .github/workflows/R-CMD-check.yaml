@@ -26,7 +26,9 @@ jobs:
         config:
           - {os: ubuntu-latest, r: 'release'}
           - {os: ubuntu-latest, r: 'oldrel-1'}
-          - {os: ubuntu-latest, r: '4.2'} # the minimum in DESCRIPTION
+          # the minimum in DESCRIPTION; its Bioconductor release (3.16) is no longer served,
+          # so the suggested GSEABase is left out and its tests skip
+          - {os: ubuntu-latest, r: '4.2', ignore: 'GSEABase=?ignore'}
           - {os: ubuntu-latest, r: 'release', depends_only: true}
           - {os: macos-latest, r: 'release'}
           - {os: windows-latest, r: 'release'}
@@ -48,7 +50,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          extra-packages: any::rcmdcheck ${{ matrix.config.ignore }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
