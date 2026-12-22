@@ -61,14 +61,14 @@ res <- ohg_enrichment(
   seed         = 1
 )
 
-# 3. Shortlist: keep what's significant, rank by effect size (direction says which end).
-#    NLES falls with cutoff depth, so it favours shallow calls on a few genes: read it
-#    next to overlap and cutoff_rank, and set min_hits = 4 or 5 before the run if a call
-#    on 3 genes is of no use to you.
+# 3. Shortlist: gate on significance and order by it (direction says which end).
+#    NLES says how strongly the leading-edge genes moved. It falls with cutoff depth,
+#    so read it next to overlap and cutoff_rank rather than sorting by it. If a call on
+#    3 genes is of no use to you, set min_hits = 4 or 5 before the run, not after.
 res |>
   filter(p_adjust <= 0.05) |>
-  arrange(desc(NLES)) |>
-  select(pathway, direction, p_adjust, NLES, E_obs, overlap, cutoff_rank, set_size)
+  arrange(p_value) |>
+  select(pathway, direction, p_adjust, overlap, cutoff_rank, NLES, E_obs, set_size)
 ```
 
 ## Read the result
@@ -297,12 +297,13 @@ Regularize in your own script, not silently inside OHG — the core never transf
 
 ## Turning the table into a shortlist
 
-Gate on significance, then order by effect size, keeping the `direction` column to see which end each pathway came from (sorting by `NLES_signed` would put every up pathway before every down one). Shallow leading edges of a few genes tend to come first, because `NLES` falls with depth (see *The effect-size column*):
+Gate on significance and order by `p_value`, keeping the `direction` column to see which end each pathway came from. Show `NLES` next to `overlap` and `cutoff_rank` rather than sorting by it: it falls with depth, so a sort by `NLES` puts shallow leading edges of a few genes first (see *The effect-size column*).
 
 ```r
 res |>
   filter(p_adjust <= 0.05) |>
-  arrange(desc(NLES))
+  arrange(p_value) |>
+  select(pathway, direction, p_adjust, overlap, cutoff_rank, leading_edge_fraction, NLES, E_obs, E_null)
 ```
 
 `hits` is a list column; to write the table to a flat file, join each row's genes first:
@@ -328,13 +329,13 @@ plot_ohg_leading_edge(
 
 <p align="center"><img src="man/figures/ohg_leading_edge_top.png" alt="OHG leading-edge curve for the top term — cumulative pathway hits along the ranking, with the optimal mHG cutoff marked (dashed)" width="600"></p>
 
-Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a high `NLES` is a strong driver sub-module of a large pathway; a high fraction with a low `NLES` is broad, gentle involvement. It is what keeps "pathway X is enriched" from being over-read as the whole pathway when the signal is really a handful of its genes — a distinction the p-value alone can't make.
+Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a high `NLES` means that a few genes of a large pathway moved a lot; whether they act together as a sub-module is a question for follow-up, not something the test shows. A high fraction with a low `NLES` is broad, gentle involvement. It is what keeps "pathway X is enriched" from being over-read as the whole pathway when the signal is really a handful of its genes — a distinction the p-value alone can't make.
 
 ## A few practical notes
 
 **Ties.** Genes with the exact same `rank_stat` form a block; OHG takes the whole block or none, and puts the genes inside a block in a fixed order (by gene ID), so the order in which you list tied genes never changes any result. The cost is resolution — a metric with big tied blocks (raw `log2FC` with many repeats, or p-values all equal to 1) gives OHG few places to put the cutoff, while a continuous metric like `sign(log2FC) × −log10(p)` lets it place the leading edge precisely.
 
-**When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` random sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`), `"zero_null"` (the background median, or mean, is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
+**When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` random sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`. With `min_hits = 5`, 4 of the 46 case-study calls had no `NLES` at the default `n_perm = 2000`, and 4000 recovered all four. A random set of size `m` has an eligible leading edge with probability `phyper(min_hits - 1, m, N - m, D, lower.tail = FALSE)`, where `D` is the deepest eligible cutoff (`L` without ties), so `n_perm` times that is the number of draws to expect), `"zero_null"` (the background median, or mean, is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
 
 **Dependence between genes and between pathways.** The p-values are too small for co-regulated pathways (see the top of this page). That is a property of the null hypothesis, and no correction repairs it. The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence.
 
