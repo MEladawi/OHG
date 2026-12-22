@@ -149,12 +149,12 @@ end. It does not depend on the other pathways.}
 \code{E_null} rests on. \code{NA} when \code{weight} is \code{NULL}.}
 \item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
 edge's magnitude in multiples of a typical random leading edge (\code{1} =
-typical, \code{2} = twice). A descriptive relative magnitude, not a significance
-statistic, a pathway-wide fold change or a correction for cutoff depth;
-never negative. A very small positive \code{E_null} can make it very large, so
-read it next to \code{E_obs} and \code{E_null}. Reported separately from significance, but
-not independent of localization: it falls with \code{cutoff_rank} (rank correlation
--0.63 among the 46 significant pathways of the README example).}
+typical, \code{2} = twice). Below 1, a significant pathway is carried by broad,
+modest changes; above 1, by concentrated, large ones. A descriptive relative
+magnitude, unrelated to significance by design and never negative; like any
+leading-edge magnitude it is lower for deeper leading edges, so read it next to
+\code{cutoff_rank} and \code{overlap}. A very small positive \code{E_null} can make it very
+large, so read it next to \code{E_obs} and \code{E_null} too.}
 \item{\code{NLES_signed}}{\code{NLES} times the direction sign (\code{+} up, \code{-} down), as
 with GSEA's NES. A value of 0 has no direction.}
 \item{\code{NLES_status}}{Why \code{NLES} is or is not reported: \code{"ok"}, \code{"no_weight"},
