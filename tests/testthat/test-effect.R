@@ -281,3 +281,16 @@ test_that("the center of the largest finite doubles is finite", {
   }
   expect_true(is.finite(.center(c(big, 1e308), FALSE)))
 })
+
+test_that("the median averages the middle pair by halving their sum, on every platform", {
+  set.seed(5)
+  for (n in c(1:6, 51L, 52L)) {
+    x <- abs(rnorm(n))
+    s <- sort(x)
+    expect_identical(.median(x), if (n %% 2L) s[(n + 1L) / 2L] else (s[n / 2L] + s[n / 2L + 1L]) / 2)
+  }
+  # stats::median() uses mean() for the pair, whose last bit depends on long double
+  expect_identical(.center(c(3, 1, 2, 4), TRUE), 2.5)
+  expect_identical(.median(numeric(0)), NA_real_)
+  expect_identical(.median(rep(.Machine$double.xmax, 2)), .Machine$double.xmax)
+})

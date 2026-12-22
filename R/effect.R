@@ -18,12 +18,37 @@
 #   "zero_null"          E_null is 0
 #   "nonfinite"          E_obs, E_null or their ratio is not finite
 
-# The center of a set of magnitudes: median or mean. Both add values before they divide,
-# which can overflow for finite values near the end of the double range; the center is
+# The middle of two values, (lower + upper) / 2, also where the sum overflows. Internal.
+.halfway <- function(lower, upper) {
+  half <- (lower + upper) / 2
+  over <- !is.finite(half)
+  half[over] <- lower[over] / 2 + upper[over] / 2
+  half
+}
+
+# The median, with the middle pair of an even count averaged by .halfway(). stats::median
+# averages it with mean(), whose last bit depends on the platform's long double (it differs
+# on arm64), so the observed and the null magnitudes, and every platform, use this one.
+# Internal.
+.median <- function(x) {
+  n <- length(x)
+  if (n == 0L) {
+    return(NA_real_)
+  }
+  half <- (n + 1L) %/% 2L
+  if (n %% 2L == 1L) {
+    return(sort(x, partial = half)[half])
+  }
+  s <- sort(x, partial = half + 0:1)[half + 0:1]
+  .halfway(s[1L], s[2L])
+}
+
+# The center of a set of magnitudes: median or mean. The mean adds values before it
+# divides, which can overflow for finite values near the end of the double range; it is
 # then taken of the values divided by the largest one, which are at most 1, and scaled
 # back. Internal.
 .center <- function(x, robust) {
-  f <- if (robust) stats::median else mean
+  f <- if (robust) .median else mean
   out <- f(x)
   if (length(x) > 0L && !is.finite(out) && all(is.finite(x))) {
     s <- max(abs(x))
@@ -45,12 +70,7 @@
   before <- cumsum(n) - n
   mid <- x[before + (n + 1L) %/% 2L]
   even <- n %% 2L == 0L
-  lower <- mid[even]
-  upper <- x[(before + n %/% 2L + 1L)[even]]
-  half <- (lower + upper) / 2
-  over <- !is.finite(half)
-  half[over] <- lower[over] / 2 + upper[over] / 2
-  mid[even] <- half
+  mid[even] <- .halfway(mid[even], x[(before + n %/% 2L + 1L)[even]])
   mid
 }
 
