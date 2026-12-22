@@ -224,3 +224,8 @@ test_that("a blank set name is an error for every kind of collection", {
   ))
   expect_error(coerce_gene_sets(gsc), "none blank")
 })
+
+test_that("the tie message counts every gene of a tie block", {
+  expect_message(validate_inputs(paste0("g", 1:4), c(1, 1, 2, 2), NULL), "100.0% of genes")
+  expect_message(validate_inputs(paste0("g", 1:4), c(1, 1, 2, 3), NULL), "50.0% of genes")
+})

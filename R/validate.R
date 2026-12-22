@@ -261,7 +261,8 @@ validate_inputs <- function(ranked_genes, rank_stat, weight) {
   }
   N <- length(ranked_genes)
 
-  tied <- duplicated(rank_stat) # nothing without one
+  # every gene of a tie block, the first one included; nothing without rank_stat
+  tied <- duplicated(rank_stat) | duplicated(rank_stat, fromLast = TRUE)
   if (any(tied)) {
     message(sprintf(
       paste0(
