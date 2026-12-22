@@ -67,6 +67,18 @@
   )
 }
 
+# The log upper tails log P(at least q of the m hits within the top k), for vectors q and
+# k with k <= L. Many sets and draws share a pair (q, k), and phyper() is the expensive
+# step: once per pair. Internal.
+.log_tail <- function(q, k, m, N, L) {
+  pair <- (as.double(q) - 1) * L + k # q * L can exceed the integer range
+  u <- which(!duplicated(pair))
+  stats::phyper(
+    q = q[u] - 1, m = m, n = N - m, k = k[u],
+    lower.tail = FALSE, log.p = TRUE
+  )[match(pair, pair[u])]
+}
+
 # Last position of the tie block of every rank, or NULL when all ranks are distinct
 # (each position is its own block; also what boundaries = NULL means). Internal.
 .block_ends <- function(boundaries, N) {
@@ -107,13 +119,7 @@
   draw_k <- draw[keep]
   q <- q[keep]
   k <- k[keep]
-  # Many sets share a pair (q, k), and phyper() is the expensive step: once per pair.
-  pair <- (as.double(q) - 1) * L + k # q * L can exceed the integer range
-  u <- which(!duplicated(pair))
-  log_pv <- stats::phyper(
-    q = q[u] - 1L, m = m, n = N - m, k = k[u],
-    lower.tail = FALSE, log.p = TRUE
-  )[match(pair, pair[u])]
+  log_pv <- .log_tail(q, k, m, N, L)
   o <- order(draw_k, log_pv, method = "radix")
   first <- o[!duplicated(draw_k[o])]
   log_stat[draw_k[first]] <- log_pv[first]

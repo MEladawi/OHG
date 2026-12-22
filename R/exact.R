@@ -26,7 +26,7 @@
   # every placement with an eligible cutoff reaches it.
   u <- unique(s[.log_cut(s) < 0])
   ends <- if (!is.null(block_end)) unique(block_end[block_end <= L])
-  deepest <- if (is.null(ends)) L else max(0L, ends) # no cutoff lies deeper
+  deepest <- .deepest_cutoff(L, ends)
   # no eligible cutoff at all: X out of reach, or a first tie block that crosses L
   if (length(u) == 0L || X > min(m, deepest)) {
     return(p)
@@ -48,6 +48,10 @@
   p[!is.na(hit)] <- pu[hit[!is.na(hit)]]
   p
 }
+
+# The deepest eligible cutoff: L without ties, else the last end of a tie block within the
+# top L (0 when the first block crosses L). No cutoff lies deeper. Internal.
+.deepest_cutoff <- function(L, ends) if (is.null(ends)) L else max(0L, ends)
 
 # The number of overlap rows q = X, X + 1, ... that .critical_cutoffs() keeps for each
 # score alone: up to the first overlap that reaches the score at the deepest cutoff
@@ -87,16 +91,10 @@
 # `ends` are the ends of the tie blocks within the top L, NULL without ties. Internal.
 .critical_cutoffs <- function(s, m, N, L, X, ends = NULL) {
   cut <- .log_cut(s)
-  # Every score starts the search at the same (q, k) pairs: phyper() once per pair.
-  reaches <- function(q, k, cut) {
-    pair <- (as.double(q) - 1) * L + k # q * L can exceed the integer range
-    u <- which(!duplicated(pair))
-    tail <- stats::phyper(q[u] - 1, m, N - m, k[u], lower.tail = FALSE, log.p = TRUE)
-    tail[match(pair, pair[u])] <= cut
-  }
-  deepest <- if (is.null(ends)) L else max(ends) # no cutoff lies deeper
+  deepest <- .deepest_cutoff(L, ends)
+  # the tail falls as q grows, so the strongest score needs the most rows
   q <- X:min(m, deepest)
-  q <- q[seq_len(match(TRUE, reaches(q, rep(deepest, length(q)), min(cut)), nomatch = length(q)))]
+  q <- q[seq_len(max(.overlap_rows(s, m, N, deepest, X)))]
   # Bisection for every overlap and score. q hits need at least q ranks, so the search is
   # over q..deepest, and q - 1 stands for "none".
   Q <- rep.int(q, length(s))
@@ -106,7 +104,7 @@
   open <- which(lo < hi)
   while (length(open) > 0L) {
     mid <- lo[open] + (hi[open] - lo[open] + 1L) %/% 2L
-    ok <- reaches(Q[open], mid, cut[open])
+    ok <- .log_tail(Q[open], mid, m, N, L) <= cut[open]
     lo[open[ok]] <- mid[ok]
     hi[open[!ok]] <- mid[!ok] - 1L
     open <- open[lo[open] < hi[open]]
