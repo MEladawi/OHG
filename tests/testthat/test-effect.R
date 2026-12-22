@@ -215,7 +215,7 @@ test_that("large finite weights do not overflow the magnitudes", {
       w <- rep(big, 4)
       e <- expect_no_warning(.eb_from_draws(edges, w, robust))
       expect_equal(e, rep(as.double(big), 2))
-      expect_identical(eb_from_leidx(list(1:2, c(1L, 3L)), w, robust), e)
+      expect_identical(expect_no_warning(eb_from_leidx(list(1:2, c(1L, 3L)), w, robust)), e)
       res <- .nles_from_summary(1:2, w, 1, .nles_null_summary(e, robust, 1L))
       expect_equal(res$NLES, 1)
       expect_identical(res$NLES_status, "ok")

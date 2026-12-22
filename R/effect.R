@@ -40,7 +40,7 @@
     return(sort(x, partial = half)[half])
   }
   s <- sort(x, partial = half + 0:1)[half + 0:1]
-  .halfway(s[1L], s[2L])
+  .halfway(as.double(s[1L]), as.double(s[2L])) # two large integers overflow their sum
 }
 
 # The center of a set of magnitudes: median or mean. The mean adds values before it
