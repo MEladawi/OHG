@@ -80,9 +80,9 @@
 }
 
 # Last position of the tie block of every rank, or NULL when all ranks are distinct
-# (each position is its own block; also what boundaries = NULL means). Internal.
+# (each position is its own block). Internal.
 .block_ends <- function(boundaries, N) {
-  if (is.null(boundaries) || length(boundaries) == N) {
+  if (length(boundaries) == N) {
     return(NULL)
   }
   rep(as.integer(boundaries), diff(c(0L, boundaries)))
@@ -100,14 +100,8 @@
   overlap <- integer(length(hits))
   cutoff <- rep(NA_integer_, length(hits))
   n <- lengths(hits)
-  if (sum(n) == 0L) { # no hit in any set: nothing to score
-    return(list(
-      log_stat = log_stat, cutoff = cutoff, overlap = overlap, pos = integer(0),
-      draw = integer(0)
-    ))
-  }
   draw <- rep.int(seq_along(hits), n)
-  pos <- unlist(hits, use.names = FALSE)
+  pos <- c(integer(0), unlist(hits, use.names = FALSE)) # integer(0) when there is no hit
   pos <- pos[order(draw, pos, method = "radix")]
   q <- sequence(n)
   k <- if (is.null(block_end)) pos else block_end[pos]
