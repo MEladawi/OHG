@@ -10,7 +10,7 @@
       cutoff_rank = g$cutoff[i], overlap = g$overlap[i],
       leading_edge_fraction = g$overlap[i] / g$m,
       hits_pos = sum(sgn == 1), hits_neg = sum(sgn == -1), hits_zero = sum(sgn == 0),
-      neg_log10_mHG = 0 - g$log_stat[i] / log(10), p_value = g$p[i] # 0 -: never -0
+      neg_log10_mHG = -g$log_stat[i] / log(10), p_value = g$p[i]
     ),
     .nles_from_summary(le, ctx$w, ctx$dir_sign, g$nles),
     list(tied_tails = NA, hits = ctx$rg[le])
@@ -18,12 +18,17 @@
 }
 
 # Bind rows from .result_row() into the result tibble, column by column: every
-# field is a length-1 atomic except `hits`, which becomes a list column. Internal.
+# field is a length-1 atomic except `hits`, which becomes a list column. Adding 0 turns
+# -0 (from a negated 0) into 0 in every number column and changes nothing else. Internal.
 .bind_result_rows <- function(rows) {
   cols <- names(rows[[1L]])
   out <- lapply(cols, function(cn) {
     v <- lapply(unname(rows), `[[`, cn)
-    if (cn == "hits") v else unlist(v, use.names = FALSE)
+    if (cn == "hits") {
+      return(v)
+    }
+    v <- unlist(v, use.names = FALSE)
+    if (is.double(v)) v + 0 else v
   })
   tibble::as_tibble(stats::setNames(out, cols))
 }
@@ -293,9 +298,8 @@ ohg_enrichment <- function(ranked_genes, gene_sets, rank_stat = NULL, weight = N
   # hypotheses through adjustment, since their terms (>= 1) never bind the cumulative
   # minimum. With collapse_both each pathway's two tails become one reported
   # hypothesis, so the family is the pathway count there, not the per-tail count.
-  n_tests <- length(sets) * length(dirs)
   collapse <- collapse_both && dir == "both"
-  n_family <- if (collapse) length(sets) else n_tests
+  n_family <- length(sets) * if (collapse) 1L else length(dirs)
 
   ctxs <- lapply(dirs, function(d) .run_context(v, d, L))
   groups <- .observed_groups(sets, ctxs, N, L, X)

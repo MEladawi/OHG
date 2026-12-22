@@ -46,7 +46,7 @@ test_that("tie_boundaries needs a sorted finite statistic", {
 
 test_that("a tiny positive max_cutoff_frac still allows the first rank", {
   g <- paste0("g", 1:20)
-  r <- suppressWarnings(ohg_enrichment(g, list(A = g[1:5]), max_cutoff_frac = 1e-18))
+  r <- ohg_enrichment_quiet(g, list(A = g[1:5]), max_cutoff_frac = 1e-18)
   expect_identical(attr(r, "L_used"), 1L)
   expect_identical(r$cutoff_rank, 1L)
 })
@@ -124,10 +124,10 @@ test_that("zero is written without a sign", {
   expect_identical(.as_ids(c(-0, 0, 5)), c("0", "0", "5"))
   ctx <- list(rs = NULL, w = c(0, 1), dir_sign = -1, label = "down", rg = c("a", "b"))
   summ <- .nles_null_summary(c(1, 2, 3), TRUE, 1L)
-  row <- .result_row(list(
+  row <- .bind_result_rows(list(.result_row(list(
     le_idx = list(1L), pathway = "A", m = 1L, cutoff = 1L, overlap = 1L, log_stat = 0,
     p = 1, nles = summ
-  ), 1L, ctx)
+  ), 1L, ctx)))
   expect_identical(1 / row$neg_log10_mHG, Inf) # +0, not -0
   expect_identical(row$NLES, 0)
   expect_identical(1 / row$NLES_signed, Inf)
