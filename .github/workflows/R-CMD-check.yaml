@@ -30,7 +30,7 @@ jobs:
           # so the suggested GSEABase is left out and its tests skip
           - {os: ubuntu-latest, r: '4.2', ignore: 'GSEABase=?ignore'}
           - {os: ubuntu-latest, r: 'release', depends_only: true}
-          - {os: macos-14, r: 'release'} # Apple silicon (arm64)
+          - {os: macos-15, r: 'release'} # Apple silicon (arm64)
           - {os: windows-latest, r: 'release'}
 
     env:
