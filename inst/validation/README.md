@@ -25,6 +25,14 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 `common.R` (workers, error reporting, the exact null distribution) and `case_inputs.R`
 (inputs of the case study) are sourced by the others.
 
+## Where the outputs go
+
+Every script writes to `--out`, relative to the working directory. Point it outside the
+clone, for example `--out=../ohg-runs/case_study`: `case_study.R` saves the whole ranking,
+the gene sets and the statistics of the contrast, which may not be yours to share. The
+repository has no ignore rule for these outputs. The package build leaves out everything
+but the package files (`.Rbuildignore`), but `git add` would not.
+
 ## What these checks do and do not show
 
 The rankings in `level_*.R` and `fdr.R` are random, so genes are exchangeable by
