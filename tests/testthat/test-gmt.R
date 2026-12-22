@@ -93,7 +93,7 @@ test_that("a GMT line with an embedded NUL byte is an error that names the line"
 
 test_that("a GMT line whose gene fields are blank is dropped like one without them", {
   f <- tempfile(fileext = ".gmt")
-  writeLines(c("A\tdesc\tg1", "B\tdesc\t", "C\tdesc\t \t\u00a0", "D\tdesc"), f)
+  writeLines(c("A\tdesc\tg1", "B\tdesc\t", "C\tdesc\t \t\u00a0", "D\tdesc"), f, useBytes = TRUE)
   expect_warning(x <- read_gmt(f), "without a gene .* dropped: 2, 3, 4\\.")
   expect_named(x, "A")
   expect_identical(attr(x, "descriptions"), c(A = "desc"))
