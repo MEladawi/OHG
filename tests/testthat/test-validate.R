@@ -229,3 +229,26 @@ test_that("the tie message counts every gene of a tie block", {
   expect_message(validate_inputs(paste0("g", 1:4), c(1, 1, 2, 2), NULL), "100.0% of genes")
   expect_message(validate_inputs(paste0("g", 1:4), c(1, 1, 2, 3), NULL), "50.0% of genes")
 })
+
+test_that("a factor of ids reads as its labels, and a factor with dimensions is an error", {
+  g <- paste0("g", 1:40)
+  sets <- list(A = g[c(1:3, 20)], B = g[5:12])
+  ref <- ohg_enrichment(g, sets, rank_stat = 40:1)
+  expect_identical(ohg_enrichment(factor(g), sets, rank_stat = 40:1), ref)
+  # the labels, never the codes: levels in another order than the values
+  ids <- c("20", "10", "30")
+  f <- factor(ids, levels = c("30", "20", "10"))
+  expect_identical(validate_inputs(f, NULL, NULL)$ranked_genes, ids)
+  fm <- factor(g)
+  dim(fm) <- c(40L, 1L)
+  expect_error(ohg_enrichment(fm, sets), "`ranked_genes` is a factor with dimensions")
+  sm <- factor(g[1:3])
+  dim(sm) <- c(3L, 1L)
+  expect_error(ohg_enrichment(g, list(A = sm)), "not: A")
+  skip_if_not_installed("ggplot2")
+  expect_identical(
+    plot_ohg_leading_edge(g, factor(sets$A), rank_stat = 40:1)$data,
+    plot_ohg_leading_edge(g, sets$A, rank_stat = 40:1)$data
+  )
+  expect_error(plot_ohg_leading_edge(g, sm), "`gene_set` is a factor with dimensions")
+})

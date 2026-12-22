@@ -23,8 +23,8 @@ ohg_enrichment(
 )
 }
 \arguments{
-\item{ranked_genes}{Character vector of unique gene ids (whole-number ids become
-text); the universe is this list (no separate universe-size argument). When \code{rank_stat} is supplied OHG
+\item{ranked_genes}{Character vector of unique gene ids (whole-number ids and a
+factor's labels become text); the universe is this list (no separate universe-size argument). When \code{rank_stat} is supplied OHG
 sorts the genes by it, so the order you pass does not matter; with
 \code{rank_stat = NULL} the given order is taken as the ranking (best first).}
 

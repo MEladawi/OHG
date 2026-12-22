@@ -87,8 +87,8 @@
 #' ranking: a gene-level test, or a rule that does not look at the statistic, such as the
 #' feature with the highest average expression.
 #'
-#' @param ranked_genes Character vector of unique gene ids (whole-number ids become
-#'   text); the universe is this list (no separate universe-size argument). When `rank_stat` is supplied OHG
+#' @param ranked_genes Character vector of unique gene ids (whole-number ids and a
+#'   factor's labels become text); the universe is this list (no separate universe-size argument). When `rank_stat` is supplied OHG
 #'   sorts the genes by it, so the order you pass does not matter; with
 #'   `rank_stat = NULL` the given order is taken as the ranking (best first).
 #' @param gene_sets A named list of gene-id vectors (text or whole numbers), a `.gmt`

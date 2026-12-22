@@ -80,15 +80,16 @@
   length(d) < 2L || (length(d) == 2L && d[2L] == 1L)
 }
 
-# TRUE for what can hold gene ids: text, a factor, or whole numbers such as Entrez ids.
-# Logical values are not ids, nor numbers with a class. NA is a missing id; NaN, like
-# Inf, is not a number an id can be. Internal.
+# TRUE for what can hold gene ids: text, a factor (its labels are the ids, never its
+# codes), or whole numbers such as Entrez ids. Logical values are not ids, nor numbers
+# with a class, nor a factor with dimensions. NA is a missing id; NaN, like Inf, is not a
+# number an id can be. Internal.
 .is_ids <- function(x) {
   if (is.numeric(x)) {
     v <- x[!is.na(x) | is.nan(x)]
     return(.is_plain_number(x) && all(is.finite(v) & v == round(v)))
   }
-  is.character(x) || is.factor(x)
+  is.character(x) || (is.factor(x) && is.null(dim(x)))
 }
 
 # Gene ids as text. Numbers are written out in full: as.character(100000) is "1e+05".
@@ -119,11 +120,15 @@
 # one, with its row names as names. Anything with more columns is rejected: a matrix
 # counts cells in length() and %in% but rows in duplicated(), so a repeated gene passed
 # the duplicate check and was counted once per copy. So are numbers with a class
-# (.check_plain()). Internal.
+# (.check_plain()), and a factor with dimensions: as.vector() would turn it into its
+# labels or its codes depending on how it was built. Internal.
 .as_vector <- function(x, arg) {
   .check_plain(x, arg)
   if (is.null(dim(x))) {
     return(x)
+  }
+  if (is.factor(x)) {
+    stop(sprintf("`%s` is a factor with dimensions; pass a plain vector.", arg), call. = FALSE)
   }
   if (!.is_one_column(x)) {
     stop(sprintf(
@@ -174,7 +179,8 @@
 #' of the three can also be a one-column matrix; a wider one is an error, and so is
 #' numeric input with a class (such as integer64). Every supplied value must be finite.
 #'
-#' @param ranked_genes Character vector, or whole-number ids, which become text. When `rank_stat` is supplied the order is
+#' @param ranked_genes Character vector, or whole-number ids or a factor, which become
+#'   text (a factor's labels). When `rank_stat` is supplied the order is
 #'   irrelevant (OHG sorts); with `rank_stat = NULL` it is taken as the ranking.
 #' @param rank_stat Numeric ordering statistic aligned to `ranked_genes`, or `NULL`.
 #' @param weight Numeric magnitude aligned to `ranked_genes`, or `NULL`.
@@ -187,8 +193,8 @@ validate_inputs <- function(ranked_genes, rank_stat, weight) {
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
   weight <- .as_vector(weight, "weight")
-  if (length(ranked_genes) == 0L || is.factor(ranked_genes) || !.is_ids(ranked_genes)) {
-    stop("`ranked_genes` must be a non-empty character vector (or whole-number ids).",
+  if (length(ranked_genes) == 0L || !.is_ids(ranked_genes)) {
+    stop("`ranked_genes` must be a non-empty character vector (or whole-number ids, or a factor).",
       call. = FALSE
     )
   }

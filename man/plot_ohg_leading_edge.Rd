@@ -18,7 +18,7 @@ plot_ohg_leading_edge(
 become text. When \code{rank_stat} is supplied the order is irrelevant (the plot sorts by
 it); with \code{rank_stat = NULL} it is the ranking.}
 
-\item{gene_set}{Pathway genes: a character vector or whole-number ids.}
+\item{gene_set}{Pathway genes: a character vector, whole-number ids or a factor.}
 
 \item{rank_stat}{Optional numeric ordering statistic for a tie-aware cutoff.}
 

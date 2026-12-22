@@ -10,7 +10,7 @@
 #' @param ranked_genes Character vector of unique gene ids, or whole-number ids, which
 #'   become text. When `rank_stat` is supplied the order is irrelevant (the plot sorts by
 #'   it); with `rank_stat = NULL` it is the ranking.
-#' @param gene_set Pathway genes: a character vector or whole-number ids.
+#' @param gene_set Pathway genes: a character vector, whole-number ids or a factor.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
 #' @param max_cutoff_frac,min_hits XL-mHG restriction for the marked cutoff, as in
 #'   [ohg_enrichment()] (`L = ceil(max_cutoff_frac * N)`, `X = min_hits`); the
