@@ -1,6 +1,6 @@
 # Why the p-values are exact: the exact calculation against the engine it replaced.
 # Usage: Rscript exact_vs_adaptive.R --case=case_study.rds --adaptive_lib=path
-#          [--lib=path] [--workers=8] [--draws=16000] [--out=exact_vs_adaptive]
+#          --out=dir [--lib=path] [--workers=8] [--draws=16000]
 #
 # The previous engine estimated each p-value by adaptive permutation (Besag and Clifford
 # 1991). Its code is kept under the git tag adaptive-engine; install it into a library of
@@ -22,7 +22,11 @@
 script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
 source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(case = "", adaptive_lib = "", lib = "", workers = 8L,
-  draws = 16000L, stream = 7919L, out = "exact_vs_adaptive", child_seed = 0L, key = ""))
+  draws = 16000L, stream = 7919L, out = "", child_seed = 0L, key = ""))
+if (!nzchar(arg$out)) {
+  stop("--out is required: the saved runs hold the leading edges of the contrast, ",
+    "so choose a directory outside the clone.")
+}
 source(file.path(script_dir, "case_inputs.R"))
 inp <- readRDS(arg$case)$inputs
 seeds <- SEEDS

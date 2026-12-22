@@ -19,7 +19,11 @@
 #   ohg_leading_edge_top.png       README figures (copied to man/figures by hand)
 script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
 source(file.path(script_dir, "common.R"))
-arg <- parse_args(list(de = "", from = "", out = "case_study", workers = 8L, commit = "", lib = ""))
+arg <- parse_args(list(de = "", from = "", out = "", workers = 8L, commit = "", lib = ""))
+if (!nzchar(arg$out)) {
+  stop("--out is required: the saved object holds the whole ranking of the contrast, ",
+    "so choose a directory outside the clone, for example --out=../ohg-runs/case_study.")
+}
 source(file.path(script_dir, "case_inputs.R"))
 suppressPackageStartupMessages({
   library(OHG)
