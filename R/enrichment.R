@@ -72,12 +72,19 @@
 #' Exact refers to this null hypothesis, in which genes are exchangeable. The test is
 #' *competitive*: it compares a pathway with random sets of genes, not samples with
 #' samples. Genes of one pathway are usually co-regulated, and then the p-values are too
-#' small. In a simulation with 20-gene pathways and no real effect, 8.2% of the p-values
-#' fell at or below 0.05 at a within-pathway correlation of 0.05, and 10.8% at 0.10. An
-#' exact calculation does not repair this, and neither does `p_adjust_method = "BY"`. Treat
-#' the result as a ranking of candidates, and confirm those that matter with a method that
-#' models the correlation, such as CAMERA (Wu and Smyth 2012,
-#' <https://doi.org/10.1093/nar/gks461>), or with sample permutation.
+#' small. In a simulation with one 20-gene pathway, no real effect and both ends collapsed,
+#' 5.0% of the p-values fell at or below 0.05 without correlation, 10.1% at a
+#' within-pathway correlation of 0.05 and 15.0% at 0.10. In a family of 20 such pathways,
+#' Benjamini-Hochberg at 0.05 made at least one (false) discovery in 5.2%, 27.9% and 57.5%
+#' of the families, Benjamini-Yekutieli in 1.4%, 12.9% and 36.1%. An exact calculation
+#' does not repair this, and neither does `p_adjust_method = "BY"`. These are stress
+#' scenarios, not estimates of the error rate of a real study.
+#'
+#' Use OHG for exploration: to order pathways and generate hypotheses. For confirmatory
+#' inference, fix the hypotheses and settings in advance and use a method that works from
+#' the samples and models the correlation, such as CAMERA (Wu and Smyth 2012,
+#' <https://doi.org/10.1093/nar/gks461>) or ROAST (Wu et al. 2010,
+#' <https://doi.org/10.1093/bioinformatics/btq401>), or an independent cohort.
 #'
 #' Genes measured by several features break the same assumption when each keeps its
 #' strongest feature: such a gene gets more chances at an extreme rank. With no signal,

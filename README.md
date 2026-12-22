@@ -6,7 +6,11 @@ OHG takes a ranked gene list from a differential-expression analysis and finds w
 
 It is built to sit alongside GSEA and over-representation analysis, not to replace them: the three ask different questions of the same ranked list. Where they agree on the same data, that is supporting evidence rather than independent replication; where they differ, you learn something about the shape of the signal.
 
-**Read this before you trust a p-value.** OHG is a *competitive* test: it asks whether a pathway's genes sit higher in your ranking than random gene sets of the same size, with genes as the sampling unit, not samples. That treats genes as exchangeable. The p-value is computed exactly under that assumption, but exact arithmetic does not repair the assumption: genes in one pathway are usually co-regulated, and then the p-values are too small. In a simulation with one 20-gene pathway and no true signal, a test at the 5% level rejected 5.1% of the time with uncorrelated genes, 8.2% with a within-pathway correlation of 0.05, and 10.8% with 0.10. This limitation is shared by all methods that treat genes as exchangeable, including preranked GSEA (Wu and Smyth, 2012). Use OHG to order and explore pathways; when you have the sample-level data and need error control under correlation, confirm the key ones with a method that models it, such as CAMERA.
+**Read this before you trust a p-value.** OHG is a tool for exploration: it orders pathways and generates hypotheses. It is a *competitive* test under a gene-label null: it asks whether a pathway's genes sit higher in your ranking than random gene sets of the same size, with genes as the sampling unit, not samples. That treats genes as exchangeable. The p-value is computed exactly under that assumption, but exact arithmetic does not repair the assumption: genes in one pathway are usually co-regulated, and then the p-values are too small.
+
+In simulations with no true signal and the rule of the quick start (both ends tested, collapsed to one p-value per pathway), a test of one 20-gene pathway at the 5% level rejected 5.0% of the time with uncorrelated genes, 10.1% with a within-pathway correlation of 0.05, and 15.0% with 0.10 (the upper end alone: 5.1%, 8.2% and 10.8%). In a family of 20 such pathways, Benjamini-Hochberg at 5% made at least one discovery in 5.2%, 27.9% and 57.5% of the families, and Benjamini-Yekutieli in 1.4%, 12.9% and 36.1%; with no signal, every one of those discoveries is false. These are stress scenarios: they do not estimate the false-discovery rate of the case study below, or of your data ([inst/validation](inst/validation/RESULTS.md)). The limitation is shared by all methods that treat genes as exchangeable, including preranked GSEA (Wu and Smyth, 2012).
+
+For confirmatory inference, fix the hypotheses, the gene-set family and the settings in advance and use a method that works from the samples and models the correlation, such as CAMERA (Wu and Smyth, 2012) or ROAST (Wu et al., 2010), or test the shortlist in an independent cohort. Agreement with another method on the same ranking is a sensitivity check, not a confirmation.
 
 The same assumption breaks when a gene measured by several features (probes, transcripts) keeps its strongest one: it gets more chances at an extreme rank. In a simulation with no true signal, where only the pathway's genes had extra features, the test rejected 5.0% of the time with one feature per gene, 42.5% with two and 80.8% with three. Keeping the first row of a table sorted by p-value is the same rule. OHG therefore refuses duplicated gene IDs: collapse your table to one prespecified result per gene before ranking, with a gene-level test or a rule that does not look at the statistic, such as the feature with the highest average expression.
 
@@ -436,6 +440,8 @@ Subramanian A, et al. (2005). Gene set enrichment analysis. *PNAS* 102(43):15545
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values. *Biometrika* 78(2):301–304.
 
 Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for inter-gene correlation. *Nucleic Acids Research* 40(17):e133.
+
+Wu D, Lim E, Vaillant F, Asselin-Labat ML, Visvader JE, Smyth GK (2010). ROAST: rotation gene set tests for complex microarray experiments. *Bioinformatics* 26(17):2176–2182.
 
 ## Citation
 
