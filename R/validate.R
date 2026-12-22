@@ -61,7 +61,7 @@
 
 # Stop when `x` is numeric with a class (see .is_plain_number()). Internal.
 .check_plain <- function(x, arg) {
-  if (is.numeric(x) && !is.null(oldClass(x))) {
+  if (is.numeric(x) && !.is_plain_number(x)) {
     stop(sprintf(
       paste0(
         "`%s` is numeric of class %s, which base R would misread. Pass ids as text ",
@@ -118,8 +118,10 @@
 # A per-gene argument as a plain vector. A one-column matrix (what scale() returns) is
 # one, with its row names as names. Anything with more columns is rejected: a matrix
 # counts cells in length() and %in% but rows in duplicated(), so a repeated gene passed
-# the duplicate check and was counted once per copy. Internal.
+# the duplicate check and was counted once per copy. So are numbers with a class
+# (.check_plain()). Internal.
 .as_vector <- function(x, arg) {
+  .check_plain(x, arg)
   if (is.null(dim(x))) {
     return(x)
   }
@@ -182,9 +184,6 @@
 #'
 #' @noRd
 validate_inputs <- function(ranked_genes, rank_stat, weight) {
-  .check_plain(ranked_genes, "ranked_genes")
-  .check_plain(rank_stat, "rank_stat")
-  .check_plain(weight, "weight")
   ranked_genes <- .as_vector(ranked_genes, "ranked_genes")
   rank_stat <- .as_vector(rank_stat, "rank_stat")
   weight <- .as_vector(weight, "weight")
