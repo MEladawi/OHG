@@ -14,7 +14,7 @@ It is built to sit alongside GSEA and over-representation analysis, not to repla
 
 ```r
 # install.packages("remotes")
-remotes::install_github("MEladawi/OHG")
+remotes::install_github("MEladawi/OHG@v2.0.0")
 ```
 
 Optional extras, installed only if you need them: `ashr` (for `ohg_shrink_lfc()` fold-change shrinkage) and `ggplot2` (for `plot_ohg_leading_edge()`). Parallel runs need nothing extra. The examples on this page use `dplyr` and `purrr` for readability; OHG itself does not need them.
