@@ -40,7 +40,8 @@ other names (probe ids, row numbers) are ignored, so they are not checked.}
 
 \item{weight}{Numeric effect magnitude (\code{abs()} is used; sign ignored); \code{NULL}
 yields \code{NLES = NA} with overlap-based outputs still reported. \code{abs(log2FC)} is
-recommended, ideally on a shrunken fold change (see \code{\link[=ohg_shrink_lfc]{ohg_shrink_lfc()}}).}
+recommended, winsorized with \code{\link[=ohg_winsorize]{ohg_winsorize()}}; shrinkage (\code{\link[=ohg_shrink_lfc]{ohg_shrink_lfc()}}) is
+optional, and under heavy shrinkage a small set's \code{E_null} can be tiny.}
 
 \item{direction}{\code{NULL} (inferred from the \code{rank_stat} sign), or one of
 \code{"up"}, \code{"down"}, \code{"both"}.}
@@ -149,9 +150,9 @@ end. It does not depend on the other pathways.}
 \code{E_null} rests on. \code{NA} when \code{weight} is \code{NULL}.}
 \item{\code{NLES}}{Normalized leading-edge score, \code{E_obs / E_null}: the leading
 edge's magnitude in multiples of a typical random leading edge (\code{1} =
-typical, \code{2} = twice). Below 1, a significant pathway is carried by broad,
-modest changes; above 1, by concentrated, large ones. A descriptive relative
-magnitude, unrelated to significance by design and never negative; like any
+typical, \code{2} = twice). Below 1, a significant pathway is carried by genes with
+modest changes each; above 1, by genes with large changes. A descriptive relative
+magnitude built from a quantity that never enters the p-value, never negative; like any
 leading-edge magnitude it is lower for deeper leading edges, so read it next to
 \code{cutoff_rank} and \code{overlap}. A very small positive \code{E_null} can make it very
 large, so read it next to \code{E_obs} and \code{E_null} too.}
@@ -217,7 +218,7 @@ ohg_enrichment(ranked, sets)
 set.seed(1)
 lfc <- rnorm(200, sd = 2) # toy log-fold-changes
 p <- runif(200) # toy p-values
-clean_lfc <- ohg_winsorize(lfc) # no SE here -> winsorize; else ohg_shrink_lfc()
+clean_lfc <- ohg_winsorize(lfc) # the recommended weight; ohg_shrink_lfc() is optional
 ohg_enrichment(
   ranked, sets,
   rank_stat = sign(lfc) * -log10(p),

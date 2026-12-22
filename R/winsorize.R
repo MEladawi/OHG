@@ -1,8 +1,8 @@
 #' Optional symmetric winsorizing for a signed effect (LFC) vector
 #'
-#' Caps the tails of a SIGNED vector so a few wild values cannot dominate -- a
-#' fallback for cleaning a log-fold-change when no standard error is available for
-#' [ohg_shrink_lfc()]. Works in signed space: any value whose magnitude exceeds the
+#' Caps the tails of a SIGNED vector so a few wild values cannot dominate -- the
+#' recommended cleaning of a log-fold-change before it becomes the `NLES` weight;
+#' [ohg_shrink_lfc()] is an optional alternative when standard errors are available. Works in signed space: any value whose magnitude exceeds the
 #' `p` quantile of `abs(x)` is clipped to `+cap` or `-cap`
 #' (`cap = quantile(abs(x), p)`), both tails symmetrically. It does **not** take
 #' `abs()` -- the sign is kept so the cleaned value stays a proper signed fold

@@ -20,9 +20,9 @@ With no finite value \code{x} is returned unchanged (\code{cap = NA}) with a war
 warning also flags a zero cap that turns every nonzero value into 0.
 }
 \description{
-Caps the tails of a SIGNED vector so a few wild values cannot dominate -- a
-fallback for cleaning a log-fold-change when no standard error is available for
-\code{\link[=ohg_shrink_lfc]{ohg_shrink_lfc()}}. Works in signed space: any value whose magnitude exceeds the
+Caps the tails of a SIGNED vector so a few wild values cannot dominate -- the
+recommended cleaning of a log-fold-change before it becomes the \code{NLES} weight;
+\code{\link[=ohg_shrink_lfc]{ohg_shrink_lfc()}} is an optional alternative when standard errors are available. Works in signed space: any value whose magnitude exceeds the
 \code{p} quantile of \code{abs(x)} is clipped to \code{+cap} or \code{-cap}
 (\code{cap = quantile(abs(x), p)}), both tails symmetrically. It does \strong{not} take
 \code{abs()} -- the sign is kept so the cleaned value stays a proper signed fold

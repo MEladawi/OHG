@@ -108,7 +108,8 @@
 #'   other names (probe ids, row numbers) are ignored, so they are not checked.
 #' @param weight Numeric effect magnitude (`abs()` is used; sign ignored); `NULL`
 #'   yields `NLES = NA` with overlap-based outputs still reported. `abs(log2FC)` is
-#'   recommended, ideally on a shrunken fold change (see [ohg_shrink_lfc()]).
+#'   recommended, winsorized with [ohg_winsorize()]; shrinkage ([ohg_shrink_lfc()]) is
+#'   optional, and under heavy shrinkage a small set's `E_null` can be tiny.
 #' @param direction `NULL` (inferred from the `rank_stat` sign), or one of
 #'   `"up"`, `"down"`, `"both"`.
 #' @param p_adjust_method Any `stats::p.adjust.methods`; default `"BH"` (FDR).
@@ -205,9 +206,9 @@
 #'       `E_null` rests on. `NA` when `weight` is `NULL`.}
 #'     \item{`NLES`}{Normalized leading-edge score, `E_obs / E_null`: the leading
 #'       edge's magnitude in multiples of a typical random leading edge (`1` =
-#'       typical, `2` = twice). Below 1, a significant pathway is carried by broad,
-#'       modest changes; above 1, by concentrated, large ones. A descriptive relative
-#'       magnitude, unrelated to significance by design and never negative; like any
+#'       typical, `2` = twice). Below 1, a significant pathway is carried by genes with
+#'       modest changes each; above 1, by genes with large changes. A descriptive relative
+#'       magnitude built from a quantity that never enters the p-value, never negative; like any
 #'       leading-edge magnitude it is lower for deeper leading edges, so read it next to
 #'       `cutoff_rank` and `overlap`. A very small positive `E_null` can make it very
 #'       large, so read it next to `E_obs` and `E_null` too.}
@@ -232,7 +233,7 @@
 #' set.seed(1)
 #' lfc <- rnorm(200, sd = 2) # toy log-fold-changes
 #' p <- runif(200) # toy p-values
-#' clean_lfc <- ohg_winsorize(lfc) # no SE here -> winsorize; else ohg_shrink_lfc()
+#' clean_lfc <- ohg_winsorize(lfc) # the recommended weight; ohg_shrink_lfc() is optional
 #' ohg_enrichment(
 #'   ranked, sets,
 #'   rank_stat = sign(lfc) * -log10(p),
