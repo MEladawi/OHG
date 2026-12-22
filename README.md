@@ -371,10 +371,10 @@ if (nrow(res) > 0) {
 
 | Input | Type | Notes |
 |---|---|---|
-| `ranked_genes` | character vector, or whole numbers | Gene IDs; this list is the background. Numeric IDs such as Entrez become text; numbers with a class such as `integer64` are an error (pass them as text). Missing, empty or whitespace-only IDs (Unicode spaces included) are an error, and so is a duplicated ID: collapse to one row per gene first. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
-| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. IDs are text or whole numbers; logical values are an error. Blank members are dropped, a blank set name is an error; a `.gmt` file is read as UTF-8, a line without genes is dropped with a warning that gives its number, and a damaged file (an embedded NUL byte) is an error. A data frame is not accepted: pass `split(df$gene, df$term)`. |
-| `rank_stat` | numeric, aligned to `ranked_genes` | Values OHG orders the genes by (sorted descending for you); its sign sets ties and the inferred direction. Optional. |
-| `weight` | numeric, aligned, finite | Per-gene effect magnitude for `NLES`; the absolute value is used. Optional. |
+| `ranked_genes` | character vector, whole numbers, or a factor | Gene IDs; this list is the background. Numeric IDs such as Entrez become text, and a factor gives its labels; numbers with a class such as `integer64` are an error (pass them as text). Missing, empty or whitespace-only IDs (Unicode spaces included) are an error, and so is a duplicated ID: collapse to one row per gene first. When `rank_stat` is given OHG sorts by it, so the order you pass doesn't matter; with `rank_stat = NULL` the given order is the ranking (most significant first). |
+| `gene_sets` | named list, `.gmt` path, or `GeneSetCollection` | Each pathway is intersected with `ranked_genes`, so `set_size` counts only genes present in your list. IDs are text, whole numbers or factors (their labels); logical values are an error. Blank members are dropped, a blank set name is an error; a `.gmt` file is read as UTF-8, a line without genes is dropped with a warning that gives its number, and a damaged file (an embedded NUL byte) is an error. A data frame is not accepted: pass `split(df$gene, df$term)`. |
+| `rank_stat` | numeric, aligned to `ranked_genes` | Values OHG orders the genes by (sorted descending for you); its sign sets ties and the inferred direction. Matched by position, not by name: a name that is a gene of the list must be the gene at that position, and other names are ignored. Optional. |
+| `weight` | numeric, aligned, finite | Per-gene effect magnitude for `NLES`; the absolute value is used. Matched by position, like `rank_stat`. Optional. |
 
 ## Arguments of `ohg_enrichment()`
 

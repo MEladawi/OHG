@@ -98,13 +98,14 @@
 #'   factor's labels become text); the universe is this list (no separate universe-size argument). When `rank_stat` is supplied OHG
 #'   sorts the genes by it, so the order you pass does not matter; with
 #'   `rank_stat = NULL` the given order is taken as the ranking (best first).
-#' @param gene_sets A named list of gene-id vectors (text or whole numbers), a `.gmt`
+#' @param gene_sets A named list of gene-id vectors (text, whole numbers or factors), a `.gmt`
 #'   file path, or a `GSEABase::GeneSetCollection`. A blank set name is an error.
 #' @param rank_stat Numeric ordering statistic (ordering only -- never multiplied
 #'   into the test); `NULL` assumes a fully-resolved order. Signed significance
 #'   `sign(log2FC) * -log10(p)` is recommended (continuous, so few ties).
-#'   Matched to `ranked_genes` by position, like `weight`; a named vector whose
-#'   gene names contradict that order is an error.
+#'   Matched to `ranked_genes` by position, like `weight`, never by name: a name that
+#'   is one of the ranked genes must be the gene at that position, or it is an error;
+#'   other names (probe ids, row numbers) are ignored, so they are not checked.
 #' @param weight Numeric effect magnitude (`abs()` is used; sign ignored); `NULL`
 #'   yields `NLES = NA` with overlap-based outputs still reported. `abs(log2FC)` is
 #'   recommended, ideally on a shrunken fold change (see [ohg_shrink_lfc()]).

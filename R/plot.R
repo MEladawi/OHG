@@ -7,8 +7,8 @@
 #' marked cutoff and overlap match the result row for the same pathway and
 #' direction. Requires the suggested `ggplot2` package.
 #'
-#' @param ranked_genes Character vector of unique gene ids, or whole-number ids, which
-#'   become text. When `rank_stat` is supplied the order is irrelevant (the plot sorts by
+#' @param ranked_genes Character vector of unique gene ids, whole-number ids, which
+#'   become text, or a factor, which gives its labels. When `rank_stat` is supplied the order is irrelevant (the plot sorts by
 #'   it); with `rank_stat = NULL` it is the ranking.
 #' @param gene_set Pathway genes: a character vector, whole-number ids or a factor.
 #' @param rank_stat Optional numeric ordering statistic for a tie-aware cutoff.
@@ -45,7 +45,7 @@ plot_ohg_leading_edge <- function(ranked_genes, gene_set, rank_stat = NULL,
   direction <- match.arg(direction)
   gene_set <- .as_vector(gene_set, "gene_set")
   if (!.is_ids(gene_set)) {
-    stop("`gene_set` must be a vector of gene ids (text or whole numbers).", call. = FALSE)
+    stop("`gene_set` must be a vector of gene ids (text, whole numbers or a factor).", call. = FALSE)
   }
   .check_fraction(max_cutoff_frac, "max_cutoff_frac")
   min_hits <- .check_count(min_hits, "min_hits")

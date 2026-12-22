@@ -14,8 +14,8 @@ plot_ohg_leading_edge(
 )
 }
 \arguments{
-\item{ranked_genes}{Character vector of unique gene ids, or whole-number ids, which
-become text. When \code{rank_stat} is supplied the order is irrelevant (the plot sorts by
+\item{ranked_genes}{Character vector of unique gene ids, whole-number ids, which
+become text, or a factor, which gives its labels. When \code{rank_stat} is supplied the order is irrelevant (the plot sorts by
 it); with \code{rank_stat = NULL} it is the ranking.}
 
 \item{gene_set}{Pathway genes: a character vector, whole-number ids or a factor.}

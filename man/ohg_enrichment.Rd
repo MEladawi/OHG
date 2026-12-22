@@ -28,14 +28,15 @@ factor's labels become text); the universe is this list (no separate universe-si
 sorts the genes by it, so the order you pass does not matter; with
 \code{rank_stat = NULL} the given order is taken as the ranking (best first).}
 
-\item{gene_sets}{A named list of gene-id vectors (text or whole numbers), a \code{.gmt}
+\item{gene_sets}{A named list of gene-id vectors (text, whole numbers or factors), a \code{.gmt}
 file path, or a \code{GSEABase::GeneSetCollection}. A blank set name is an error.}
 
 \item{rank_stat}{Numeric ordering statistic (ordering only -- never multiplied
 into the test); \code{NULL} assumes a fully-resolved order. Signed significance
 \code{sign(log2FC) * -log10(p)} is recommended (continuous, so few ties).
-Matched to \code{ranked_genes} by position, like \code{weight}; a named vector whose
-gene names contradict that order is an error.}
+Matched to \code{ranked_genes} by position, like \code{weight}, never by name: a name that
+is one of the ranked genes must be the gene at that position, or it is an error;
+other names (probe ids, row numbers) are ignored, so they are not checked.}
 
 \item{weight}{Numeric effect magnitude (\code{abs()} is used; sign ignored); \code{NULL}
 yields \code{NLES = NA} with overlap-based outputs still reported. \code{abs(log2FC)} is

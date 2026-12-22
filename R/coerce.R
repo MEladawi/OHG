@@ -60,7 +60,7 @@ coerce_gene_sets <- function(gene_sets) {
     }, logical(1))
     if (!all(ok)) {
       stop(
-        "Every gene set must be a vector of gene ids (text or whole numbers); not: ",
+        "Every gene set must be a vector of gene ids (text, whole numbers or a factor); not: ",
         paste(nm[!ok], collapse = ", "), ".",
         call. = FALSE
       )
