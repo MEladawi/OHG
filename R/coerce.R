@@ -25,7 +25,10 @@ coerce_gene_sets <- function(gene_sets) {
     if (!file.exists(gene_sets)) {
       stop("`gene_sets` file not found: ", gene_sets, call. = FALSE)
     }
-    return(coerce_gene_sets(read_gmt(gene_sets)))
+    # read_gmt() returns clean sets; only the names are left to check
+    sets <- read_gmt(gene_sets)
+    attr(sets, "descriptions") <- NULL
+    return(.dedupe_set_names(sets))
   }
   if (is.data.frame(gene_sets)) {
     stop(
