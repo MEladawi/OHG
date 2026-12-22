@@ -26,6 +26,12 @@ COLLAPSE_RULE <- paste(
   "then the smallest feature id (ensemblID or feature_id, byte order)"
 )
 
+# The collapse rule that produced a set of inputs: inputs reused with --from keep the rule
+# they were built with, which may be an older one, or none.
+inputs_rule <- function(inp) {
+  if (is.null(inp$collapsed$rule)) "unknown: the inputs record no rule" else inp$collapsed$rule
+}
+
 # The rows of `de` with one row per gene, by COLLAPSE_RULE, in their original order. Stops
 # when the rule cannot decide: a duplicated gene without a finite numeric average
 # expression in each of its rows, or without a unique feature id. Base R only.

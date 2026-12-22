@@ -179,9 +179,10 @@ by p-value is the same rule as keeping the largest |z|.
 
 ## Injected errors (`selftest.R`)
 
-13 of 13 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
+14 of 14 checks pass: `level_package.R` and `fdr.R` exit with status 0 on a sound build and with
 status 1 when one replicate is made to fail, and `fdr.R` exits with status 1 when every call is
 dropped; `case_study.R` reports a run with a discovery, one
 without any and an empty one, and does not leave the figure of an earlier run behind. The
 feature collapse of `case_inputs.R` keeps the same rows when the table is reversed and stops
-on a missing or text average expression and on a missing feature id.
+on a missing or text average expression and on a missing feature id, and inputs reused
+with `--from` report the collapse rule they were built with.

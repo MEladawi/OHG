@@ -90,4 +90,7 @@ check("collapse stops on a missing average expression",
 check("collapse stops on an average expression stored as text", fails(within(de, AveExpr <- as.character(AveExpr))))
 check("collapse stops without a unique feature id",
   fails(de[setdiff(names(de), "ensemblID")]) && fails(within(de, ensemblID[2] <- "E2")))
+check("reused inputs report the rule they were built with, or none",
+  identical(inputs_rule(list(collapsed = list(rule = "an older rule"))), "an older rule") &&
+    grepl("^unknown", inputs_rule(list())))
 finish()
