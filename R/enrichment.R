@@ -83,8 +83,8 @@
 #' Use OHG for exploration: to order pathways and generate hypotheses. For confirmatory
 #' inference, fix the hypotheses and settings in advance and use a method that works from
 #' the samples and models the correlation, such as CAMERA (Wu and Smyth 2012,
-#' <https://doi.org/10.1093/nar/gks461>) or ROAST (Wu et al. 2010,
-#' <https://doi.org/10.1093/bioinformatics/btq401>), or an independent cohort.
+#' \doi{10.1093/nar/gks461}) or ROAST (Wu et al. 2010,
+#' \doi{10.1093/bioinformatics/btq401}), or an independent cohort.
 #'
 #' Genes measured by several features break the same assumption when each keeps its
 #' strongest feature: such a gene gets more chances at an extreme rank. With no signal,
