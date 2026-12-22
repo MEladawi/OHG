@@ -52,6 +52,9 @@ jobs:
         with:
           extra-packages: any::rcmdcheck ${{ matrix.config.ignore }}
           needs: check
+          # no vignettes; the action's pandoc probe resolves the dependencies again
+          # without the ignore above and fails on R 4.2
+          install-pandoc: false
 
       - uses: r-lib/actions/check-r-package@v2
         with:
