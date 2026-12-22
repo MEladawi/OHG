@@ -19,13 +19,15 @@
 #   "nonfinite"          E_obs, E_null or their ratio is not finite
 
 # The center of a set of magnitudes: median or mean. Both add values before they divide,
-# which can overflow for finite values near the end of the double range; the sum is then
-# taken over the values divided by their number. Internal.
+# which can overflow for finite values near the end of the double range; the center is
+# then taken of the values divided by the largest one, which are at most 1, and scaled
+# back. Internal.
 .center <- function(x, robust) {
   f <- if (robust) stats::median else mean
   out <- f(x)
   if (length(x) > 0L && !is.finite(out) && all(is.finite(x))) {
-    out <- f(x / length(x)) * length(x)
+    s <- max(abs(x))
+    out <- f(x / s) * s
   }
   out
 }
@@ -119,7 +121,7 @@
       NLES_signed = NA_real_, NLES_status = "no_weight"
     ))
   }
-  E_obs <- .center(abs(weight[le_obs]), summary$robust)
+  E_obs <- .center(as.double(abs(weight[le_obs])), summary$robust) # always a double
   status <- summary$status
   nles <- if (status == "ok") E_obs / summary$E_null else NA_real_
   # E_obs, or the ratio itself (1e200 / 1e-200), can be beyond the double range.

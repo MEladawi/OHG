@@ -256,3 +256,28 @@ test_that("the NLES warning counts the rows reported after collapse_both", {
   expect_identical(one$r$direction, "up")
   expect_length(one$w, 0L)
 })
+
+test_that("E_obs is a double for integer weights, as the empty schema says", {
+  summ <- .nles_null_summary(c(1, 2, 3), TRUE, 1L)
+  for (robust in c(TRUE, FALSE)) {
+    summ$robust <- robust
+    res <- .nles_from_summary(1:3, c(4L, 7L, 9L), 1, summ) # odd count: median 7L
+    expect_identical(res$E_obs, if (robust) 7 else 20 / 3)
+  }
+  g <- paste0("g", 1:60)
+  r <- ohg_enrichment_quiet(g, list(A = g[c(1:3, 30)], B = g[1:7]),
+    rank_stat = 60:1, weight = 60:1, n_perm = 300L, min_perm_nles = 50L, seed = 1
+  )
+  expect_type(r$E_obs, "double")
+  expect_identical(vapply(r, typeof, ""), vapply(.empty_result(), typeof, ""))
+})
+
+test_that("the center of the largest finite doubles is finite", {
+  big <- rep(.Machine$double.xmax, 3)
+  for (robust in c(TRUE, FALSE)) {
+    expect_identical(.center(big, robust), .Machine$double.xmax)
+    expect_identical(.center(c(big, 1e308), robust), if (robust) .Machine$double.xmax else
+      mean(c(big, 1e308) / .Machine$double.xmax) * .Machine$double.xmax)
+  }
+  expect_true(is.finite(.center(c(big, 1e308), FALSE)))
+})
