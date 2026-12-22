@@ -216,10 +216,19 @@ leading edges can differ from 1.0.0 for some pathways.
 * The README states the competitive null hypothesis and its exchangeability
   assumption at the top, with the size of the error under within-pathway correlation, describes `NLES` as a descriptive relative magnitude, and notes its
   association with cutoff depth.
+* The README and `?ohg_enrichment` describe OHG as a tool for exploration under a
+  gene-label null and point to sample-level methods (CAMERA, ROAST) or an independent
+  cohort for confirmatory inference. The correlation example uses the deployed rule, both
+  ends collapsed (5.0%, 10.1% and 15.0% at correlations 0, 0.05 and 0.10), and adds a
+  null family of 20 pathways, where BH made at least one discovery in 5.2%, 27.9% and
+  57.5% of the families and BY in 1.4%, 12.9% and 36.1%.
+* The shortlist in the quick start is ordered by `p_value`, with `NLES` shown beside
+  `overlap` and `cutoff_rank`; sorting by `NLES` put shallow calls on a few genes first.
+  The two-pass recipe for big jobs reads the pathways once, settles their names first and
+  skips the second run when nothing is significant.
 * The README introduction describes OHG as a competitive test that samples genes,
   not subjects, and notes that agreement with GSEA on the same ranking is
-  supporting evidence, not independent replication. The shortlist recipe sorts by
-  `NLES` (sorting by `NLES_signed` put every up pathway before every down one).
+  supporting evidence, not independent replication.
 * `E_null` is documented as the mean under `robust_nles = FALSE`.
 * The comparison with GOrilla, `xlmhg` and ActivePathways in the README is corrected.
 * The README comparison with GSEA was rerun with this version and rewritten. The earlier
