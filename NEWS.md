@@ -213,10 +213,9 @@ leading edges can differ from 1.0.0 for some pathways.
 
 ## Documentation
 
-* The README states the competitive null hypothesis and its exchangeability
-  assumption at the top, with the size of the error under within-pathway correlation, describes `NLES` as a descriptive relative magnitude, and notes its
+* The README describes `NLES` as a descriptive relative magnitude and notes its
   association with cutoff depth.
-* The README and `?ohg_enrichment` describe OHG as a tool for exploration under a
+* `?ohg_enrichment` describes OHG as a tool for exploration under a
   gene-label null and point to sample-level methods (CAMERA, ROAST) or an independent
   cohort for confirmatory inference. The correlation example uses the deployed rule, both
   ends collapsed (5.0%, 10.1% and 15.0% at correlations 0, 0.05 and 0.10), and adds a

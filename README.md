@@ -6,14 +6,6 @@ OHG takes a ranked gene list from a differential-expression analysis and finds w
 
 It is built to sit alongside GSEA and over-representation analysis, not to replace them: the three ask different questions of the same ranked list. Where they agree on the same data, that is supporting evidence rather than independent replication; where they differ, you learn something about the shape of the signal.
 
-**Read this before you trust a p-value.** OHG is a tool for exploration: it orders pathways and generates hypotheses. It is a *competitive* test under a gene-label null: it asks whether a pathway's genes sit higher in your ranking than random gene sets of the same size, with genes as the sampling unit, not samples. That treats genes as exchangeable. The p-value is computed exactly under that assumption, but exact arithmetic does not repair the assumption: genes in one pathway are usually co-regulated, and then the p-values are too small.
-
-In simulations with no true signal and the rule of the quick start (both ends tested, collapsed to one p-value per pathway), a test of one 20-gene pathway at the 5% level rejected 5.0% of the time with uncorrelated genes, 10.1% with a within-pathway correlation of 0.05, and 15.0% with 0.10 (the upper end alone: 5.1%, 8.2% and 10.8%). In a family of 20 such pathways, Benjamini-Hochberg at 5% made at least one discovery in 5.2%, 27.9% and 57.5% of the families, and Benjamini-Yekutieli in 1.4%, 12.9% and 36.1%; with no signal, every one of those discoveries is false. These are stress scenarios: they do not estimate the false-discovery rate of the case study below, or of your data ([inst/validation](inst/validation/RESULTS.md)). The limitation is shared by all methods that treat genes as exchangeable, including preranked GSEA (Wu and Smyth, 2012).
-
-For confirmatory inference, fix the hypotheses, the gene-set family and the settings in advance and use a method that works from the samples and models the correlation, such as CAMERA (Wu and Smyth, 2012) or ROAST (Wu et al., 2010), or test the shortlist in an independent cohort. Agreement with another method on the same ranking is a sensitivity check, not a confirmation.
-
-The same assumption breaks when a gene measured by several features (probes, transcripts) keeps its strongest one: it gets more chances at an extreme rank. In a simulation with no true signal, where only the pathway's genes had extra features, the test rejected 5.0% of the time with one feature per gene, 42.5% with two and 80.8% with three. Keeping the first row of a table sorted by p-value is the same rule. OHG therefore refuses duplicated gene IDs: collapse your table to one prespecified result per gene before ranking, with a gene-level test or a rule that does not look at the statistic, such as the feature with the highest average expression.
-
 ---
 
 # Quick start
@@ -38,7 +30,7 @@ library(dplyr)
 # 1. Build the ranking metric: signed significance. OHG sorts by it for you.
 #    Check the p-values first: OHG never sees them, and a placeholder such as -1 or a
 #    percentage would become a wrong rank without an error.
-#    One row per gene: collapse genes with several features before this step (see above).
+#    One row per gene: collapse genes with several features before this step (see Sensible defaults).
 #    pmax() keeps p-values that underflowed to 0 finite.
 de <- de |>
   filter(!is.na(log2FC), !is.na(pvalue))
@@ -96,7 +88,7 @@ A pathway can be highly significant on a modest effect or modestly significant o
 
 ## Sensible defaults
 
-- **One row per gene**, chosen without looking at the statistic (see the top of this page); a duplicated ID is an error.
+- **One row per gene**, chosen without looking at the statistic, such as the feature with the highest average expression; keeping a gene's strongest feature gives it more chances at an extreme rank. A duplicated ID is an error.
 - **Rank genes** by `sign(log2FC) × −log10(p)`, or by any signed gene-level statistic you already have (a moderated-*t* or Wald *z* from limma/DESeq2 works directly).
 - **Use the absolute log fold change** as the effect weight, regularized first — `ohg_shrink_lfc(log2FC, se)` when you have a standard error, otherwise `ohg_winsorize(log2FC)` — so noisy low-count genes don't dominate.
 - **Pathways** can be a named list, a `.gmt` file (MSigDB, Enrichr, g:Profiler), or a `GSEABase::GeneSetCollection`.
@@ -337,7 +329,7 @@ Use `leading_edge_fraction` to read a hit, not to rank it. A low fraction with a
 
 **When `NLES` is `NA`.** The pathway keeps its p-value; only the magnitude is blanked, and `NLES_status` says why: `"no_weight"` (no `weight` given), `"insufficient_perm"` (fewer than `min_perm_nles` random sets had a leading edge, which happens with small sets, a high `min_hits` or a low `max_cutoff_frac`: raise `n_perm`. With `min_hits = 5`, 4 of the 46 case-study calls had no `NLES` at the default `n_perm = 2000`, and 4000 recovered all four. A random set of size `m` has an eligible leading edge with probability `phyper(min_hits - 1, m, N - m, D, lower.tail = FALSE)`, where `D` is the deepest eligible cutoff (`L` without ties), so `n_perm` times that is the number of draws to expect), `"zero_null"` (the background median, or mean, is 0, typically a weight that is mostly exact zeros) or `"nonfinite"` (an infinite magnitude or ratio).
 
-**Dependence between genes and between pathways.** The p-values are too small for co-regulated pathways (see the top of this page). That is a property of the null hypothesis, and no correction repairs it. The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence.
+**Dependence between genes and between pathways.** Like preranked GSEA and other tests that sample genes rather than samples, OHG treats genes as exchangeable, so the p-values are too small for co-regulated pathways ([inst/validation](inst/validation/RESULTS.md)). That is a property of the null hypothesis, and no correction repairs it. The Benjamini-Hochberg correction has its own condition, on the joint dependence of the p-values across overlapping pathways; `p_adjust_method = "BY"` covers general dependence.
 
 **`NLES` and the seed.** `NLES` divides by a median over `n_perm` random sets, so it moves slightly with `seed`. Use a fixed seed for a reproducible table; to see how much it moves, run a few seeds. Each set size has its own random stream, so the `NLES` of a pathway does not depend on which other pathways you test. The p-values are not affected.
 
@@ -440,10 +432,6 @@ Wagner F (2015). The XL-mHG test for enrichment: a technical report. *arXiv:1507
 Subramanian A, et al. (2005). Gene set enrichment analysis. *PNAS* 102(43):15545–15550.
 
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values. *Biometrika* 78(2):301–304.
-
-Wu D, Lim E, Vaillant F, Asselin-Labat ML, Visvader JE, Smyth GK (2010). ROAST: rotation gene set tests for complex microarray experiments. *Bioinformatics* 26(17):2176–2182.
-
-Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for inter-gene correlation. *Nucleic Acids Research* 40(17):e133.
 
 ## Citation
 
