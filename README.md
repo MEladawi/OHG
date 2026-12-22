@@ -110,7 +110,7 @@ The other functions are `read_gmt()`, `ohg_shrink_lfc()`, `ohg_winsorize()` and 
 
 # A real comparison: what OHG adds alongside GSEA
 
-This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default cutoff limits (`max_cutoff_frac = 0.25`, `min_hits = 1`), `min_set_size = 15`, `n_perm = 2000` and `seed = 1`, and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes (18 genes measured by several features kept the one with the highest average expression) and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 8 seconds on 8 cores.
+This is one contrast, shown to illustrate how the two methods behave. It is not a benchmark, and there is no known truth to score them against. We ran OHG 2.0.0 with its default cutoff limits (`max_cutoff_frac = 0.25`, `min_hits = 1`), `min_set_size = 15`, `n_perm = 2000` and `seed = 1`, and preranked GSEA (fgsea 1.36.2) on the same ranked list from a postmortem cortical case–control contrast: 19,484 genes (18 genes measured by several features kept the one with the highest average expression, a rule fixed before the run that never looks at the contrast; no two of their features had equal averages) and 3,428 GO:BP gene sets of 15–500 genes (MSigDB 2026.2.Hs). OHG tested both ends together (`direction = "both"`, `collapse_both = TRUE`) and took 8 seconds on 8 cores.
 
 | At FDR ≤ 0.05 | Pathways |
 |---|---:|

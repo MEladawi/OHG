@@ -73,7 +73,7 @@ the three rows, and counting those calls as false gives 0.0405, 0.0401 and 0.035
 ## Exact against permutation (`exact_vs_adaptive.R`)
 
 The contrast of the README: 19,484 ranked genes without ties (one feature per gene, the one
-with the highest average expression), 3,428 GO:BP sets (MSigDB 2026.2.Hs), both ends,
+with the highest average expression, then the smallest feature id; no averages were equal), 3,428 GO:BP sets (MSigDB 2026.2.Hs), both ends,
 collapsed, Benjamini-Hochberg at 0.05, 8 workers. The permutation
 engine is the last development build of 2.0.0 that had it (tag `adaptive-engine`), at its
 defaults: `target_hits = 50`, at most 137,120 shuffles per set size and end. The runs ran one
