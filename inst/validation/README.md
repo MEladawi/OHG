@@ -17,7 +17,7 @@ An empty result (no eligible leading edge, p = 1) is counted apart from an error
 | `exact_vs_adaptive.R` | The study in the README: the exact calculation against the permutation engine it replaced, over five seeds, and against direct sampling. Needs the earlier engine in a library of its own (tag `adaptive-engine`; the header has the commands). | 15 min |
 | `correlation_stress.R` | What within-pathway correlation does to a null of exchangeable genes. A known limitation, reported rather than tested. | 1 min |
 | `duplicate_stress.R` | What keeping the strongest of several features per gene does, with no signal: why duplicated ids are an error. Reported, apart from the row with one feature per gene. | 1 min |
-| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected, and `fdr.R` when no call is made; `case_study.R` reports a run with a discovery, one without and an empty one. | 1 min |
+| `selftest.R` | `level_package.R` and `fdr.R` fail when an error is injected, and `fdr.R` when no call is made; `case_study.R` reports a run with a discovery, one without and an empty one; the feature collapse of `case_inputs.R` ignores the row order and stops where it cannot decide. | 1 min |
 | `case_study.R` | The README case study: numbers, figures and leading-edge genes from one saved object, with five seeds of GSEA and three cutoff limits of OHG. | 1 min |
 | `make_goldens.R` | Regenerates the regression fixture of `test-exact.R`. | 1 min |
 
@@ -53,6 +53,8 @@ also need `dplyr` (1.2.1 used) and `msigdbr` (26.2.0), and the permutation engin
 needs `fgsea` (1.36.2, Bioconductor), `ggplot2` (4.0.5) and `stringr` (1.6.0). They read a
 differential-expression table with columns `gene`, `logFC` and `P.Value`, and stop if a
 `P.Value` is missing or outside 0 to 1. A gene with several rows keeps the one with the
-highest average expression (`AveExpr`), a rule that does not look at the contrast; the
-number of rows dropped this way is recorded with the results. The contrast
+highest average expression (`AveExpr`), and on equal averages the smallest feature id
+(`ensemblID` or `feature_id`): a rule that looks neither at the contrast nor at the row
+order. It stops when a duplicated gene lacks a finite numeric average or a unique feature
+id. The rule and the number of rows dropped are recorded with the results. The contrast
 used for the README is not distributed; its checksum is recorded with the results.

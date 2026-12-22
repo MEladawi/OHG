@@ -4,9 +4,11 @@
 #
 # de.csv needs columns gene, logFC, P.Value, one row per tested feature. A gene with
 # several features (rows) is collapsed to one before ranking, by COLLAPSE_RULE: the feature
-# with the highest average expression (column AveExpr, as limma writes it), the first row on
-# a tie. The rule does not look at the contrast. Keeping the strongest row would favour
-# genes with more features (duplicate_stress.R), and OHG refuses duplicated ids.
+# with the highest average expression (column AveExpr, as limma writes it), and on equal
+# averages the smallest feature id (column ensemblID or feature_id). The rule does not look
+# at the contrast, nor at the row order: a table sorted by p-value would otherwise decide
+# ties. Keeping the strongest row would favour genes with more features
+# (duplicate_stress.R), and OHG refuses duplicated ids.
 
 MIN_SIZE <- 15L
 MAX_SIZE <- 500L
@@ -19,7 +21,41 @@ CASE_ARGS <- list(
   min_set_size = MIN_SIZE, p_adjust_method = "BH", n_perm = 2000L, seed = 1L
 )
 
-COLLAPSE_RULE <- "one feature per gene: the highest average expression (AveExpr), the first row on a tie"
+COLLAPSE_RULE <- paste(
+  "one feature per gene: the highest average expression (AveExpr),",
+  "then the smallest feature id (ensemblID or feature_id, byte order)"
+)
+
+# The rows of `de` with one row per gene, by COLLAPSE_RULE, in their original order. Stops
+# when the rule cannot decide: a duplicated gene without a finite numeric average
+# expression in each of its rows, or without a unique feature id. Base R only.
+collapse_features <- function(de) {
+  dup <- unique(de$gene[duplicated(de$gene)])
+  if (length(dup) == 0L) {
+    return(de)
+  }
+  ave <- intersect(c("AveExpr", "AveExpr."), names(de))[1]
+  fid <- intersect(c("ensemblID", "feature_id"), names(de))[1]
+  if (is.na(ave) || is.na(fid)) {
+    stop(length(dup), " gene(s) have several rows; columns AveExpr and a feature id ",
+      "(ensemblID or feature_id) are needed to keep one.", call. = FALSE)
+  }
+  grp <- which(de$gene %in% dup)
+  a <- de[[ave]][grp]
+  f <- as.character(de[[fid]][grp])
+  if (!is.numeric(a) || !all(is.finite(a))) {
+    stop(ave, " must be a finite number in every row of a duplicated gene (",
+      paste(head(dup, 3), collapse = ", "), if (length(dup) > 3) ", ..." else "", ").",
+      call. = FALSE)
+  }
+  if (anyNA(f) || any(f == "") || anyDuplicated(f)) {
+    stop("The feature ids (", fid, ") of duplicated genes must be present and unique.",
+      call. = FALSE)
+  }
+  o <- grp[order(de$gene[grp], -a, f, method = "radix")]
+  drop <- o[duplicated(de$gene[o])]
+  de[-drop, , drop = FALSE]
+}
 
 # The seeds of repeated runs. The first one is the reported run.
 SEEDS <- 1L + 1000000L * 0:4
@@ -34,14 +70,7 @@ case_inputs <- function(de_csv) {
   kept <- dplyr::filter(de, !is.na(gene), gene != "", is.finite(logFC))
   dup <- unique(kept$gene[duplicated(kept$gene)])
   n_features <- nrow(kept)
-  if (length(dup) > 0L) {
-    ave <- intersect(c("AveExpr", "AveExpr."), names(kept))[1]
-    if (is.na(ave)) {
-      stop(length(dup), " gene(s) have several rows; an AveExpr column is needed to keep one.")
-    }
-    kept <- dplyr::slice_max(kept, .data[[ave]], n = 1L, by = gene, with_ties = FALSE)
-  }
-  ranked <- kept |>
+  ranked <- collapse_features(kept) |>
     dplyr::mutate(
       P.Value = pmax(P.Value, .Machine$double.xmin),
       rank_stat = sign(logFC) * -log10(P.Value), # signed significance

@@ -61,7 +61,8 @@ if (nzchar(arg$de) || nzchar(arg$from)) {
   }))[["elapsed"]] / length(SEEDS)
   saveRDS(list(
     ohg = ohg, gsea = tibble::as_tibble(gsea_runs[[1]]), inputs = inp,
-    settings = c(list(min_size = MIN_SIZE, max_size = MAX_SIZE, fdr = FDR_CUT), CASE_ARGS),
+    settings = c(list(min_size = MIN_SIZE, max_size = MAX_SIZE, fdr = FDR_CUT), CASE_ARGS,
+      list(collapse = COLLAPSE_RULE)),
     gsea_calls = lapply(gsea_runs, function(r) called(r$pathway, r$padj)), gsea_seeds = SEEDS,
     calls_by_limit = by_limit,
     workers = arg$workers, time = c(ohg = t_ohg, gsea = t_gsea), warnings = warned,

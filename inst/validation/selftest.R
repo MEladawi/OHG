@@ -5,7 +5,8 @@
 # in one replicate, and fdr.R with every call dropped, and checks the exit status. Then checks that the
 # report of case_study.R works for a run without any discovery, also in the directory of
 # an earlier run that had some (this one needs dplyr,
-# ggplot2 and stringr and is left out without them).
+# ggplot2 and stringr and is left out without them). Last, that the feature collapse of
+# case_inputs.R does not depend on the row order and stops where its rule cannot decide.
 script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
 source(file.path(script_dir, "common.R"))
 arg <- parse_args(list(lib = ""))
@@ -73,4 +74,20 @@ if (all(vapply(c("dplyr", "ggplot2", "stringr"), requireNamespace, logical(1), q
 } else {
   cat("SKIP case_study.R with zero discoveries: dplyr, ggplot2 or stringr is missing\n")
 }
+
+# --- the feature collapse of the case study ---
+source(file.path(script_dir, "case_inputs.R"))
+de <- data.frame(
+  gene = c("A", "A", "B", "B", "C"), ensemblID = c("E2", "E1", "E3", "E4", "E5"),
+  AveExpr = c(5, 5, 1, 2, 3), logFC = c(0.1, 3, 0.2, 0.3, 0.4)
+)
+fails <- function(d) inherits(try(collapse_features(d), silent = TRUE), "try-error")
+kept <- function(d) sort(collapse_features(d)$ensemblID)
+check("collapse keeps the highest average, then the smallest feature id, in any row order",
+  identical(kept(de), c("E1", "E4", "E5")) && identical(kept(de[5:1, ]), kept(de)))
+check("collapse stops on a missing average expression",
+  fails(within(de, AveExpr[2] <- NA)) && !fails(within(de, AveExpr[5] <- NA)))
+check("collapse stops on an average expression stored as text", fails(within(de, AveExpr <- as.character(AveExpr))))
+check("collapse stops without a unique feature id",
+  fails(de[setdiff(names(de), "ensemblID")]) && fails(within(de, ensemblID[2] <- "E2")))
 finish()
