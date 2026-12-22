@@ -63,7 +63,8 @@ leading edges can differ from 1.0.0 for some pathways.
   kind of collection, a matrix with more than one column where a vector
   is expected, `rank_stat` or `weight` whose names do not match `ranked_genes`, a
   `.gmt` file that is not UTF-8 or that holds a NUL byte, numbers with a class such as
-  `integer64` (as ids or values, in every function), and `NaN` as a gene id.
+  `integer64` (as ids or values, in every function), `NaN` as a gene id, and a factor
+  with dimensions.
 * New columns `tied_tails` (after `direction`) and `hits_pos`, `hits_neg`,
   `hits_zero` (after `leading_edge_fraction`); see *New features*.
 * Pathways with fewer genes than `min_hits` are no longer counted in the
@@ -172,6 +173,12 @@ leading edges can differ from 1.0.0 for some pathways.
 * The NLES warning counts the rows that are returned: with `collapse_both` it could name a
   discarded tail. The constant-weight warning says `NLES` is 1 where it is estimable.
 * `neg_log10_mHG`, `NLES_signed` and whole-number ids never show a negative zero.
+* `ranked_genes` accepts a factor and reads its labels, never its codes, as gene sets and
+  `plot_ohg_leading_edge()` already did.
+* The tie message counts every gene of a tie block: for `c(1, 1, 2, 2)` it said 50%.
+* `E_obs` is always a double; with integer weights an odd-sized leading edge gave an
+  integer. The overflow guard of the median and mean divides by the largest magnitude, so
+  three copies of the largest double no longer give `Inf`.
 * `plot_ohg_leading_edge()` validates `gene_set`, `max_cutoff_frac` and `min_hits`.
 * `NLES_status` is `"nonfinite"` when the ratio overflows (it reported `Inf` as
   `"ok"`); `E_null` is `NA`, not `NaN`, when no shuffle had a leading edge.
@@ -194,7 +201,8 @@ leading edges can differ from 1.0.0 for some pathways.
   small set sizes used to go to different workers.
 * Null draws are scored in bulk, and a tail probability that several of them need is
   computed once. All gene sets are matched to the ranking in one call, and `read_gmt()`
-  cleans each distinct gene id once (about ten times faster).
+  cleans each distinct gene id once (about ten times faster); a `.gmt` path given to
+  `ohg_enrichment()` is no longer cleaned a second time.
 * All of these leave the results identical.
 
 ## Dependencies
